@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Download,
+  FileText,
   MessageCircle,
   Paperclip,
   Plus,
@@ -9,10 +11,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { maxChatMessage } from "../shared/assistant-chat.mjs";
+import {
+  maxAssistantRules,
+  maxChatMessage,
+} from "../shared/assistant-chat.mjs";
 import { maxWorkFiles } from "../shared/assistant-work.mjs";
 import { AssistantPreview, type Work } from "./Assistant";
-import { api } from "./api";
+import { api, BASE as API_BASE, blobRequest, download } from "./api";
 import { MathText } from "./MathText";
 import { Button, IconButton } from "./ui";
 import "./assistant-chat.css";
@@ -24,6 +29,8 @@ type Turn = {
   text: string;
   attachments?: string[];
   projects?: Link[];
+  artifact?: { title: string; format: "html" | "docx" | "md" };
+  picture?: { id: string };
 };
 type Proposal = (
   | { action: "create" | "add"; work: Work; roundTitle?: string }
@@ -40,6 +47,7 @@ type Proposal = (
 type Thread = Link & {
   target: Link | null;
   messages: Turn[];
+  materials?: string[];
   proposal?: Proposal;
   pending?: { state: string; progress?: { block: number; total: number } };
 };
@@ -117,9 +125,13 @@ export default function AssistantChat({
   const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<boolean | null>(null);
   const [historyOnline, setHistoryOnline] = useState<boolean | null>(null);
+  const [imageOnline, setImageOnline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(initialThread));
   const [error, setError] = useState("");
+  const [rules, setRules] = useState<string | null>(null);
+  const [rulesBusy, setRulesBusy] = useState(false);
+  const [downloading, setDownloading] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const active = useRef(initialThread);
@@ -183,11 +195,13 @@ export default function AssistantChat({
           if (!live) return;
           setStatus(value.chatOnline === true);
           setHistoryOnline(value.historyOnline === true);
+          setImageOnline(value.imageOnline === true);
         })
         .catch(() => {
           if (!live) return;
           setStatus(false);
           setHistoryOnline(false);
+          setImageOnline(false);
         });
     void heartbeat();
     const timer = window.setInterval(heartbeat, 12_000);
@@ -323,6 +337,56 @@ export default function AssistantChat({
     }
   }
 
+  async function toggleRules() {
+    if (rulesBusy) return;
+    if (rules !== null) {
+      setRules(null);
+      return;
+    }
+    setRulesBusy(true);
+    setError("");
+    try {
+      setRules((await api(route + "/settings")).rules);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRulesBusy(false);
+    }
+  }
+
+  async function saveRules() {
+    if (rulesBusy || rules === null) return;
+    setRulesBusy(true);
+    setError("");
+    try {
+      await api(route + "/settings", { rules }, "PUT");
+      setRules(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRulesBusy(false);
+    }
+  }
+
+  async function downloadArtifact(turn: Turn) {
+    if (!thread || !turn.artifact || downloading) return;
+    setDownloading(turn.id);
+    setError("");
+    try {
+      const file = await blobRequest(
+        route + "/" + thread.id + "/turns/" + turn.id + "/document",
+      );
+      const name = turn.artifact.title
+        .replace(/[\\/:*?"<>|]/gu, "-")
+        .slice(0, 110);
+      download(file, name + "." + turn.artifact.format);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDownloading("");
+    }
+  }
+
   function attach(list: FileList | null) {
     if (!list) return;
     const incoming = Array.from(list).filter(
@@ -417,16 +481,52 @@ export default function AssistantChat({
                     : "Компьютер колледжа недоступен"}
             </span>
           </div>
-          {thread && (
-            <IconButton
-              title="Удалить чат"
-              disabled={busy}
-              onClick={() => setDeleting(!deleting)}
+          <div className="chat-header-actions">
+            <Button
+              disabled={!historyOnline || rulesBusy}
+              aria-expanded={rules !== null}
+              aria-controls={rules !== null ? "assistant-rules" : undefined}
+              onClick={() => void toggleRules()}
             >
-              <Trash2 size={18} />
-            </IconButton>
-          )}
+              Мои правила
+            </Button>
+            {thread && (
+              <IconButton
+                title="Удалить чат"
+                disabled={busy}
+                onClick={() => setDeleting(!deleting)}
+              >
+                <Trash2 size={18} />
+              </IconButton>
+            )}
+          </div>
         </header>
+        {rules !== null && (
+          <section
+            className="chat-rules"
+            id="assistant-rules"
+            aria-label="Правила помощника"
+          >
+            <label>
+              <span>Инструкции для новых запросов</span>
+              <textarea
+                rows={3}
+                maxLength={maxAssistantRules}
+                placeholder="Например, объясняй для студентов первого курса и добавляй критерии оценки"
+                value={rules}
+                disabled={rulesBusy}
+                onChange={(event) => setRules(event.target.value)}
+              />
+            </label>
+            <Button
+              kind="primary"
+              disabled={rulesBusy}
+              onClick={() => void saveRules()}
+            >
+              Сохранить правила
+            </Button>
+          </section>
+        )}
         {deleting && (
           <div className="chat-confirm">
             <span>Удалить переписку этого чата?</span>
@@ -484,6 +584,18 @@ export default function AssistantChat({
                 >
                   Обсудить тему
                 </Button>
+                <Button
+                  onClick={() => suggestion("Подготовь HTML-документ по теме ")}
+                >
+                  Сделать HTML
+                </Button>
+                {imageOnline && (
+                  <Button
+                    onClick={() => suggestion("Нарисуй учебную иллюстрацию ")}
+                  >
+                    Сделать иллюстрацию
+                  </Button>
+                )}
               </div>
             </div>
           ) : (
@@ -514,6 +626,56 @@ export default function AssistantChat({
                     {project.title} <ArrowUpRight size={16} />
                   </Button>
                 ))}
+                {turn.artifact && (
+                  <div className="chat-artifact">
+                    <FileText aria-hidden="true" size={18} />
+                    <strong>{turn.artifact.title}</strong>
+                    <Button
+                      disabled={Boolean(downloading)}
+                      onClick={() => void downloadArtifact(turn)}
+                    >
+                      <Download aria-hidden="true" size={16} />
+                      {downloading === turn.id
+                        ? "Загружаю…"
+                        : "Скачать " + turn.artifact.format.toUpperCase()}
+                    </Button>
+                  </div>
+                )}
+                {turn.picture && (
+                  <>
+                    <img
+                      className="chat-image"
+                      src={
+                        API_BASE +
+                        route +
+                        "/" +
+                        thread.id +
+                        "/turns/" +
+                        turn.id +
+                        "/image"
+                      }
+                      width={768}
+                      height={768}
+                      loading="lazy"
+                      alt="Сгенерированная иллюстрация"
+                    />
+                    <a
+                      className="button"
+                      href={
+                        API_BASE +
+                        route +
+                        "/" +
+                        thread.id +
+                        "/turns/" +
+                        turn.id +
+                        "/image"
+                      }
+                      download="illustration.png"
+                    >
+                      Скачать PNG
+                    </a>
+                  </>
+                )}
               </article>
             ))
           )}
@@ -557,6 +719,19 @@ export default function AssistantChat({
               ))}
             </select>
           </label>
+          {Boolean(thread?.materials?.length) && (
+            <div className="chat-materials">
+              <span title={thread?.materials?.join(", ")}>
+                Документы в чате · {thread?.materials?.length}
+              </span>
+              <Button
+                disabled={busy || Boolean(thread?.pending)}
+                onClick={() => void runAction("/clear-materials")}
+              >
+                Убрать из контекста
+              </Button>
+            </div>
+          )}
           {files.length > 0 && (
             <ul className="chat-attachments chat-uploaded">
               {files.map((file, index) => (
@@ -614,7 +789,7 @@ export default function AssistantChat({
               disabled={busy || loading || isWorking}
               onClick={() => fileInput.current?.click()}
             >
-              <Paperclip size={17} /> Лекции
+              <Paperclip size={17} /> Документы
             </Button>
             {thread?.pending && (
               <Button disabled={busy} onClick={() => void runAction("/cancel")}>

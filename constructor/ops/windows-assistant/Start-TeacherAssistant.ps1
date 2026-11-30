@@ -194,6 +194,8 @@ if ($Mode -eq 'Install') {
         (Join-Path $PSScriptRoot '..\..\shared\assistant.mjs') = (Join-Path $app 'shared\assistant.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-work.mjs') = (Join-Path $app 'shared\assistant-work.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-chat.mjs') = (Join-Path $app 'shared\assistant-chat.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-artifact.mjs') = (Join-Path $app 'shared\assistant-artifact.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-image.mjs') = (Join-Path $app 'shared\assistant-image.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-math.mjs') = (Join-Path $app 'shared\assistant-math.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-history.mjs') = (Join-Path $app 'shared\assistant-history.mjs')
     }
@@ -281,6 +283,9 @@ try {
         $env:GKTS_ASSISTANT_ORIGIN = $config.origin
         $env:GKTS_ASSISTANT_INTERFACE = $config.cabinetInterface
         $env:GKTS_ASSISTANT_HISTORY_FILE = Join-Path $root 'history\assistant-history.sqlite'
+        if (Test-Path -LiteralPath (Join-Path $root 'images.enabled') -PathType Leaf) {
+            $env:GKTS_ASSISTANT_IMAGE_PROVIDER = 'sdxl'
+        }
         $credential = (Get-Content -LiteralPath $secretPath -Raw).Trim() | ConvertTo-SecureString
         $env:GKTS_ASSISTANT_TOKEN = [Net.NetworkCredential]::new('', $credential).Password
         try {

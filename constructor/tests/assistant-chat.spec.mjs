@@ -203,6 +203,118 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     "Сохранено в редакторе",
   );
   assert.deepEqual(instance.store.list(historyKind), []);
+  const rulesResponse = await fetch(base + chats + "/settings", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: "constructor_session=" + owner.token,
+      "X-CSRF-Token": owner.csrf,
+    },
+    body: JSON.stringify({ rules: "Краткие задания для первого курса." }),
+  });
+  assert.equal(rulesResponse.status, 200);
+  assert.deepEqual(await call(chats + "/settings", undefined, reader), {
+    rules: "",
+  });
+  const documentThread = await call(
+    chats + "/message",
+    {
+      instruction: "Подготовь HTML-документ по теме дробей.",
+    },
+    owner,
+    202,
+  );
+  const documentRoute = chats + "/" + documentThread.id;
+  const documentJob = (await call(worker + "/claim", heartbeat, null)).job;
+  assert.equal(
+    documentJob.input.teacherRules,
+    "Краткие задания для первого курса.",
+  );
+  await call(
+    worker + "/complete",
+    {
+      id: documentJob.id,
+      lease: documentJob.lease,
+      decision: {
+        action: "artifact",
+        artifact: {
+          format: "html",
+          title: "Дроби",
+          summary: "Памятка",
+          sections: [
+            {
+              heading: "Сложение",
+              paragraphs: ["Сначала найдите общий знаменатель."],
+              bullets: [],
+            },
+          ],
+        },
+      },
+    },
+    null,
+  );
+  const documentTurn = (await call(documentRoute)).messages.at(-1);
+  assert.deepEqual(documentTurn.artifact, { format: "html", title: "Дроби" });
+  const downloadRoute =
+    documentRoute + "/turns/" + documentTurn.id + "/document";
+  await call(downloadRoute, undefined, reader, 404);
+  const exported = await fetch(base + downloadRoute, {
+    headers: { Cookie: "constructor_session=" + owner.token },
+  });
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get("content-disposition"), /attachment/u);
+  assert.match(await exported.text(), /общий знаменатель/u);
+
+  const imageThread = await call(
+    chats + "/message",
+    {
+      instruction: "Нарисуй учебную иллюстрацию вулкана.",
+    },
+    owner,
+    202,
+  );
+  const imageRoute = chats + "/" + imageThread.id;
+  const imageJob = (await call(worker + "/claim", heartbeat, null)).job;
+  assert.deepEqual(imageJob.input.imageScope, {
+    owner: user.id,
+    thread: imageThread.id,
+  });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+uHNEAAAAASUVORK5CYII=",
+    "base64",
+  );
+  localHistory.storePicture(user.id, imageThread.id, imageJob.id, png);
+  await call(
+    worker + "/complete",
+    {
+      id: imageJob.id,
+      lease: imageJob.lease,
+      decision: { action: "image", pictureId: imageJob.id },
+    },
+    null,
+  );
+  const imageTurn = (await call(imageRoute)).messages.at(-1);
+  const imageFileRoute = imageRoute + "/turns/" + imageTurn.id + "/image";
+  await call(imageFileRoute, undefined, reader, 404);
+  const image = await fetch(base + imageFileRoute, {
+    headers: { Cookie: "constructor_session=" + owner.token },
+  });
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  const deleted = await fetch(base + imageRoute, {
+    method: "DELETE",
+    headers: {
+      Cookie: "constructor_session=" + owner.token,
+      "X-CSRF-Token": owner.csrf,
+    },
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(
+    localHistory.perform({
+      operation: "picture_get",
+      value: { owner: user.id, thread: imageThread.id, id: imageJob.id },
+    }),
+    null,
+  );
   bridge.abort();
   await syncing;
   const device = localHistory.identity;

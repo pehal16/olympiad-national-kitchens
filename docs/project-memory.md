@@ -1,6 +1,14 @@
 # Project Memory
 
-Last updated: 2026-11-27
+Last updated: 2026-11-30
+
+## Teacher assistant documents, work profiles and illustrations (2026-11-30)
+
+- The chat prepares downloadable HTML, DOCX and Markdown from structured sections, paragraphs, lists and tables. The renderer provides offline responsive HTML and editable Word structure. Model text stays inert in exports. The active documents are available in the same chat across requests, and the teacher can remove them from context. Revisions can use the last generated document. Download and history access use the same teacher account.
+- «Мои правила» applies up to 2,000 characters of teacher-controlled guidance to future chat requests. The rules, extracted materials, generated document data and image bytes are kept in the local assistant SQLite database on iRU. This release uses the existing Qwen3.5 9B weights.
+- Exam, olympiad and linear quest prompts can produce an editable draft with named rounds and participant instructions. Explicit uniform counts preserve the number of rounds and tasks. Native tests and exams use test projects, and olympiads and linear quests use the olympiad project type. The existing validation, question limits and teacher confirmation apply.
+- The separate image provider uses a pinned local SDXL workflow on iRU. The chat checks provider availability, generates one PNG per request, and shows it in the conversation with a download. Image bytes are tied to the owning chat and removed with the chat. The local image service has its own loopback port and task.
+- Actual isolated invited-teacher checks returned an HTML from attached TXT and a Word document on the next request with the same reference fact. An unrelated account could not download either file. The same model and native services saved a six-question two-round olympiad and a four-task two-station interactive quest. The mobile chat layout, rules editor, download and document removal were checked at 390 px.
 
 ## Direct drafting in invited teacher chats (2026-11-27)
 

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { maxAssistantImageBytes } from "./assistant-image.mjs";
 
 export const historyKind = "assistant_chat";
 export const historyMarker = "assistantHistoryLocalV1";
@@ -80,12 +81,29 @@ export function openAssistantHistory(file) {
     PRAGMA journal_mode=WAL;
     PRAGMA synchronous=FULL;
     PRAGMA secure_delete=ON;
+    PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chats(
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL,
       data TEXT NOT NULL, updated TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS chats_owner_updated ON chats(owner, updated DESC);
+    CREATE TABLE IF NOT EXISTS pictures(
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL,
+      thread TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      png BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pictures_owner ON pictures(owner);
+    CREATE INDEX IF NOT EXISTS pictures_thread ON pictures(thread);
+    CREATE TRIGGER IF NOT EXISTS prune_chat_pictures AFTER UPDATE OF data ON chats
+    BEGIN
+      DELETE FROM pictures WHERE thread=NEW.id
+        AND id IS NOT json_extract(NEW.data, '$.pendingId')
+        AND NOT EXISTS (
+          SELECT 1 FROM json_each(NEW.data, '$.messages') AS message
+          WHERE json_extract(message.value, '$.picture.id') = pictures.id
+        );
+    END;
   `);
   db.prepare("INSERT OR IGNORE INTO metadata VALUES('identity', ?)").run(
     randomUUID(),
@@ -112,6 +130,19 @@ export function openAssistantHistory(file) {
     SELECT id, json_extract(data, '$.title') AS title, updated AS updatedAt
     FROM chats WHERE owner=? ORDER BY updated DESC, id
   `);
+
+  const readMeta = db.prepare("SELECT value FROM metadata WHERE key=?");
+  const writeMeta = db.prepare("INSERT OR REPLACE INTO metadata VALUES(?,?)");
+  const clearMeta = db.prepare("DELETE FROM metadata WHERE key=?");
+  const picture = db.prepare(
+    "SELECT png FROM pictures WHERE id=? AND owner=? AND thread=?",
+  );
+  const savePicture = db.prepare(
+    "INSERT OR IGNORE INTO pictures(id,owner,thread,png) VALUES(?,?,?,?)",
+  );
+  const pictureUsage = db.prepare(
+    "SELECT coalesce(sum(length(png)),0) AS size FROM pictures WHERE owner=?",
+  );
 
   function seal(expected) {
     const actual = historyFingerprint(db.prepare(sorted).iterate());
@@ -144,6 +175,25 @@ export function openAssistantHistory(file) {
   function perform({ operation, value }) {
     if (operation === "seal") return seal(value);
     if (!historyId(value?.owner)) throw issue("invalid_history");
+    if (operation === "picture_get") {
+      if (!historyId(value.id) || !historyId(value.thread))
+        throw issue("invalid_history");
+      const row = picture.get(value.id, value.owner, value.thread);
+      return row ? Buffer.from(row.png).toString("base64") : null;
+    }
+    if (operation === "rules_get" || operation === "rules_put") {
+      const key = "teacher_rules:" + value.owner;
+      if (operation === "rules_get") return readMeta.get(key)?.value ?? "";
+      if (
+        typeof value.rules !== "string" ||
+        Buffer.byteLength(value.rules) > 8192
+      )
+        throw issue("invalid_history");
+      const rules = value.rules.trim();
+      if (rules) writeMeta.run(key, rules);
+      else clearMeta.run(key);
+      return rules;
+    }
     if (operation === "list") return list.all(value.owner);
     if (!historyId(value.id)) throw issue("invalid_history");
     const previous = current.get(value.id, value.owner);
@@ -178,5 +228,30 @@ export function openAssistantHistory(file) {
     return current.get(id, owner);
   }
 
-  return { identity, perform, close: () => db.close() };
+  return {
+    identity,
+    perform,
+    storePicture(owner, thread, key, image) {
+      if (
+        ![owner, thread, key].every(historyId) ||
+        !(image instanceof Uint8Array)
+      )
+        throw issue("invalid_image");
+      const bytes = Buffer.from(image);
+      if (
+        bytes.length < 33 ||
+        bytes.length > maxAssistantImageBytes ||
+        bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a"
+      )
+        throw issue("invalid_image");
+      const chat = current.get(thread, owner);
+      if (!chat || JSON.parse(chat.data).pendingId !== key)
+        throw issue("cancelled_image");
+      if (picture.get(key, owner, thread)) return;
+      if (pictureUsage.get(owner).size + bytes.length > 48 * 1024 * 1024)
+        throw issue("image_storage_full");
+      savePicture.run(key, owner, thread, bytes);
+    },
+    close: () => db.close(),
+  };
 }

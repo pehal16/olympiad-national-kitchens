@@ -2,6 +2,8 @@ import { request as httpsRequest } from "node:https";
 import { networkInterfaces } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { artifactIntent, artifactRequest, readArtifact } from "../../shared/assistant-artifact.mjs";
+import { generateImage, imageGeneratorReady } from "../../shared/assistant-image.mjs";
 import {
   chatMathRequest,
   chatRequest,
@@ -128,10 +130,10 @@ async function generate(input) {
   }
 }
 
-async function structured(body) {
+async function structured(body, timeout = 100_000) {
   const result = await json(ollama + "/api/generate", {
     body,
-    timeout: 100_000,
+    timeout,
   });
   if (result.done !== true || result.done_reason === "length") return null;
   try {
@@ -406,6 +408,13 @@ async function completeCalculation(input, decision) {
 }
 
 async function generateChat(input) {
+  const format = input.artifactEnabled && artifactIntent(input);
+  if (format) {
+    const request = artifactRequest(input, model, format);
+    const candidate = await structured(request);
+    const artifact = readArtifact(candidate && { ...candidate, format });
+    return { action: "artifact", artifact };
+  }
   if (isNewWorkRequest(input.message, Boolean(input.history?.length)))
     return readChatDecision({ action: "create", instruction: input.message });
   if (input.mathEnabled) {
@@ -474,9 +483,10 @@ async function work() {
     return payload.data;
   };
   const historyFile = process.env.GKTS_ASSISTANT_HISTORY_FILE;
+  let history;
   if (historyFile) {
     try {
-      const history = openAssistantHistory(historyFile);
+      history = openAssistantHistory(historyFile);
       void serveHistory(endpoint, history);
     } catch {
       console.error("Локальная история ИИ-чата недоступна.");
@@ -491,18 +501,49 @@ async function work() {
   while (true) {
     try {
       const ready = await modelPresent().catch(() => false);
+      const supportsImages = Boolean(history && await imageGeneratorReady().catch(() => false));
       const { job } = await endpoint("/claim", {
         ready,
         supportsTests: true,
         supportsWork: true,
         supportsChat: true,
-      });
+        supportsImages,
+      }, 5000, 384 * 1024);
       status(ready ? "Помощник подключён." : "Ожидание локальной модели.");
       if (job) {
         let completion;
         try {
           if (job.input?.kind === "work") {
             completion = await generateWork(job, endpoint);
+          } else if (job.input?.imageScope) {
+            const { owner, thread } = job.input.imageScope;
+            let decision = { action: "image", reason: "offline" };
+            if (supportsImages) {
+              try {
+                const described = await structured({
+                  model,
+                  stream: false,
+                  think: false,
+                  keep_alive: 0,
+                  options: { num_ctx: 4096, num_predict: 240, temperature: 0.1 },
+                  format: {
+                    type: "object",
+                    properties: { prompt: { type: "string" } },
+                    required: ["prompt"],
+                    additionalProperties: false,
+                  },
+                  system: "Describe the requested illustration in clear English for an image generator. Keep the objects, spatial relations and style specified by the user. Return only prompt. Avoid extra text, captions and invented labels.",
+                  prompt: JSON.stringify({ request: job.input.message.slice(0, 2400) }),
+                }, 19_000).catch(() => null);
+                const image = await generateImage({ message: job.input.message, prompt: described?.prompt });
+                history.storePicture(owner, thread, job.id, image);
+                decision = { action: "image", pictureId: job.id };
+              } catch (error) {
+                decision.reason = error.historyCode ||
+                  (error.code === "assistant_image_description" ? "description" : "generation_failed");
+              }
+            }
+            completion = { decision };
           } else if (job.input?.kind === "chat") {
             const decision = await generateChat(job.input);
             completion = decision ? { decision } : { failure: "local_failure" };

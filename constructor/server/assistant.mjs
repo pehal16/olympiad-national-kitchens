@@ -13,6 +13,7 @@ import {
   readWorkInstruction,
   readWorkPlan,
   readWorkResult,
+  workProfile,
 } from "../shared/assistant-work.mjs";
 import { assistantQuestions } from "../shared/authoring.js";
 import { project as draftProject } from "../shared/catalog.js";
@@ -52,6 +53,7 @@ export function registerAssistant(
   let lastTestReady = 0;
   let lastWorkReady = 0;
   let lastChatReady = 0;
+  let lastImageReady = 0;
   let chat;
   const reading = new Set();
 
@@ -159,6 +161,8 @@ export function registerAssistant(
       if (supportsTests) lastTestReady = lastReady;
       if (supportsWork) lastWorkReady = lastReady;
       if (supportsChat) lastChatReady = lastReady;
+      lastImageReady =
+        supportsChat && req.body?.supportsImages === true ? lastReady : 0;
       if (!ready || [...jobs.values()].some((job) => job.state === "running")) {
         return send(res, { job: null });
       }
@@ -278,6 +282,8 @@ export function registerAssistant(
         workOnline: enabled && online(false, true),
         chatOnline: enabled && online(false, false, true) && history.online(),
         historyOnline: history.online(),
+        imageOnline:
+          history.online() && Date.now() - lastImageReady < heartbeatMs,
       });
     }),
   );
@@ -534,6 +540,7 @@ export function registerAssistant(
           contexts: [],
           input: {
             kind: "work",
+            profile: workProfile(instruction),
             instruction,
             replies: [],
             inProject: Boolean(projectId),

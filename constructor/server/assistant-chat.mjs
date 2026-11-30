@@ -1,11 +1,26 @@
+import express from "express";
 import { assistantRounds } from "../shared/authoring.js";
 import { project as draftProject, TYPES } from "../shared/catalog.js";
 import {
   chatEditFields,
+  maxAssistantRules,
   maxChatMessage,
   readChatDecision,
 } from "../shared/assistant-chat.mjs";
-import { maxWorkFiles, maxWorkInstruction } from "../shared/assistant-work.mjs";
+import {
+  artifactDownload,
+  artifactIntent,
+  readArtifact,
+} from "../shared/assistant-artifact.mjs";
+import {
+  imageIntent,
+  maxAssistantImageBytes,
+} from "../shared/assistant-image.mjs";
+import {
+  maxWorkFiles,
+  maxWorkInstruction,
+  workProfile,
+} from "../shared/assistant-work.mjs";
 import { validateProject } from "./domain.mjs";
 import { maxLectureText } from "./assistant-documents.mjs";
 import {
@@ -122,7 +137,10 @@ export function createAssistantProjects(service, user, work) {
     titles.get(group.workTitle).push(group);
   }
   return [...titles].map(([title, groups]) => {
-    const project = draftProject(title, "test");
+    const kind = ["olympiad", "quest"].includes(work.profile)
+      ? "olympiad"
+      : "test";
+    const project = draftProject(title, kind);
     project.rounds = assistantRounds(groups);
     return service.createProject(user, { project });
   });
@@ -203,7 +221,15 @@ export function registerAssistantChat(
       id: thread.id,
       title: thread.title,
       target: thread.target,
-      messages: thread.messages,
+      messages: thread.messages.map(({ artifact, ...message }) =>
+        artifact
+          ? {
+              ...message,
+              artifact: { title: artifact.title, format: artifact.format },
+            }
+          : message,
+      ),
+      materials: (thread.materials || []).map(({ title }) => title),
       proposal: thread.proposal,
       pending: job ? { state: job.state, progress: job.progress } : null,
     };
@@ -235,6 +261,91 @@ export function registerAssistantChat(
     proposal: null,
     pendingId: null,
   });
+
+  app.get(
+    route + "/settings",
+    auth,
+    privateRoute(async (req, res) =>
+      send(res, { rules: await history.rules(req.user.id) }),
+    ),
+  );
+
+  app.put(
+    route + "/settings",
+    auth,
+    express.json({ limit: "16kb" }),
+    privateRoute(async (req, res) => {
+      const rules = req.body?.rules;
+      fail(
+        typeof rules === "string" && rules.length <= maxAssistantRules,
+        "Сократите правила до 2000 символов.",
+      );
+      send(res, { rules: await history.saveRules(req.user.id, rules) });
+    }),
+  );
+
+  app.get(
+    route + "/:threadId/turns/:turnId/document",
+    auth,
+    privateRoute(async (req, res) => {
+      const thread = await current(req.user, req.params.threadId);
+      const turn = thread.messages.find(({ id }) => id === req.params.turnId);
+      const artifact = readArtifact(turn?.artifact);
+      fail(artifact, "Документ не найден.", 404);
+      const file = await artifactDownload(artifact);
+      res.set("Cache-Control", "private, no-store");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set(
+        "Content-Security-Policy",
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      );
+      res.attachment("document." + file.extension);
+      res.set("Content-Type", file.contentType);
+      res.send(Buffer.from(file.bytes));
+    }),
+  );
+
+  app.post(
+    route + "/:threadId/clear-materials",
+    auth,
+    privateRoute(async (req, res) => {
+      const thread = await active(await current(req.user, req.params.threadId));
+      fail(
+        !thread.pendingId,
+        "Сначала дождитесь ответа или остановите запрос.",
+        409,
+      );
+      send(res, detail(await save(thread, { materials: [] })));
+    }),
+  );
+
+  app.get(
+    route + "/:threadId/turns/:turnId/image",
+    auth,
+    privateRoute(async (req, res) => {
+      const thread = await current(req.user, req.params.threadId);
+      const picture = thread.messages.find(
+        ({ id }) => id === req.params.turnId,
+      )?.picture;
+      fail(
+        picture && typeof picture.id === "string",
+        "Изображение не найдено.",
+        404,
+      );
+      const encoded = await history.picture(req.user.id, thread.id, picture.id);
+      fail(typeof encoded === "string", "Изображение не найдено.", 404);
+      const png = Buffer.from(encoded, "base64");
+      fail(
+        png.length <= maxAssistantImageBytes &&
+          png.subarray(0, 8).toString("hex") === "89504e470d0a1a0a",
+        "Изображение не удалось открыть.",
+        404,
+      );
+      res.set("Cache-Control", "private, no-store");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.type("png").send(png);
+    }),
+  );
 
   app.get(
     route,
@@ -346,7 +457,9 @@ export function registerAssistantChat(
       const attachments = incoming.map(({ title }) => title);
       const documents = pending
         ? [...pending.documents, ...incoming]
-        : incoming;
+        : incoming.length
+          ? incoming
+          : thread.materials || [];
       if (pending) {
         fail(
           text.length <= 2500,
@@ -364,8 +477,27 @@ export function registerAssistantChat(
           "Суммарный текст превышает 240 000 символов. Разделите материалы.",
         );
       }
-      if (pending?.work && (targetId || "") === (thread.target?.id || "")) {
-        const updated = await append(thread, "user", text, {}, { attachments });
+      const previousArtifact = thread.messages.findLast(
+        (item) => item.artifact,
+      )?.artifact;
+      const artifactFormat = artifactIntent({
+        message: text,
+        previousArtifact,
+      });
+      const wantsImage = !artifactFormat && imageIntent({ message: text });
+      if (
+        !artifactFormat &&
+        !wantsImage &&
+        pending?.work &&
+        (targetId || "") === (thread.target?.id || "")
+      ) {
+        const updated = await append(
+          thread,
+          "user",
+          text,
+          { materials: documents },
+          { attachments },
+        );
         pending.documents = documents;
         pending.input.lectures = lectureList(
           pending.documents,
@@ -374,6 +506,7 @@ export function registerAssistantChat(
         resume(pending, text);
         return send(res.status(202), detail(updated));
       }
+      const teacherRules = await history.rules(user.id);
       const recentMessages = historyContext(thread.messages);
       const job = enqueue({
         actor: user.id,
@@ -390,6 +523,12 @@ export function registerAssistantChat(
         },
         input: {
           kind: "chat",
+          artifactEnabled: true,
+          teacherRules,
+          previousArtifact: artifactFormat ? previousArtifact : undefined,
+          ...(wantsImage
+            ? { imageScope: { owner: user.id, thread: thread.id } }
+            : {}),
           mathEnabled: true,
           message: text,
           ...(pending?.chat.mathClarification
@@ -441,6 +580,7 @@ export function registerAssistantChat(
           text,
           {
             title,
+            materials: documents,
             target: target ? links([target])[0] : null,
             pendingId: job.id,
           },
@@ -559,6 +699,44 @@ export function registerAssistantChat(
       const thread = await jobThread(job);
       const user = ownerOf(job);
       if (!thread || !user) return false;
+      if (value?.action === "image" && job.input.imageScope) {
+        if (value.pictureId === job.id) {
+          await settle(
+            job,
+            "Иллюстрация готова.",
+            {},
+            { picture: { id: job.id } },
+          );
+        } else {
+          const notice =
+            value.reason === "image_storage_full"
+              ? "Место для иллюстраций закончилось. Освободите место, удалив старый чат с изображениями."
+              : value.reason === "description"
+                ? "Укажите, что должно быть на иллюстрации, в пределах 2000 символов."
+                : value.reason === "offline"
+                  ? "Генератор изображений на компьютере колледжа сейчас недоступен."
+                  : "Помощник не смог подготовить изображение. Попробуйте упростить описание.";
+          await settle(job, notice);
+        }
+        return false;
+      }
+      if (value?.action === "artifact") {
+        const artifact = readArtifact(value.artifact);
+        if (artifact && artifact.format === artifactIntent(job.input)) {
+          await settle(
+            job,
+            artifact.summary || "Документ готов.",
+            {},
+            { artifact },
+          );
+        } else {
+          await settle(
+            job,
+            "Помощник не смог собрать документ. Уточните тему или попросите подготовить его по частям.",
+          );
+        }
+        return false;
+      }
       const decision = readChatDecision(value);
       if (!decision) {
         await settle(job, modelFailure);
@@ -683,6 +861,11 @@ export function registerAssistantChat(
       job.contexts = [];
       job.input = {
         kind: "work",
+        profile:
+          workProfile(job.input.message) ||
+          workProfile(job.chat.original) ||
+          workProfile(instruction),
+        teacherRules: job.input.teacherRules,
         instruction: job.chat.original.slice(0, maxWorkInstruction),
         contextInstruction:
           instruction === job.chat.original ? "" : instruction,

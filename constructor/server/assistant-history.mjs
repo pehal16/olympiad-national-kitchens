@@ -192,6 +192,9 @@ export function registerAssistantHistory(
 
   return {
     online,
+    rules: (owner) => call("rules_get", { owner }),
+    saveRules: (owner, rules) => call("rules_put", { owner, rules }),
+    picture: (owner, thread, id) => call("picture_get", { owner, thread, id }),
     list: (owner) => call("list", { owner }),
     async get(owner, id) {
       return decode(await call("get", { owner, id }));

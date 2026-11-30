@@ -63,6 +63,7 @@ export function assistantQuestions(draft) {
 export function assistantRounds(groups) {
   return groups.map((group) => ({
     ...round(group.title),
+    instructions: group.instructions || "",
     questions: group.questions.map((item) => {
       const q = blankQuestion(item.type);
       const items = item.items.map((label, index) => ({
