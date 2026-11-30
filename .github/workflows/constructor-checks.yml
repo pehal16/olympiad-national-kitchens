@@ -22,10 +22,20 @@ jobs:
           cache: npm
           cache-dependency-path: constructor/package-lock.json
       - run: npm ci --ignore-scripts --no-fund --no-audit
-      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npx playwright install --with-deps chromium
       - run: bash -n ops/install-service.sh
       - run: npm run build
-      - run: npm test
+      - name: Run tests with the pinned Chromium browser
+        run: |
+          export CONSTRUCTOR_CHROME_BINARY="$(node -p 'require("playwright").chromium.executablePath()')"
+          test -x "$CONSTRUCTOR_CHROME_BINARY"
+          export CONSTRUCTOR_CHROMIUM="$RUNNER_TEMP/constructor-chromium"
+          cat > "$CONSTRUCTOR_CHROMIUM" <<'EOF'
+          #!/usr/bin/env bash
+          exec "$CONSTRUCTOR_CHROME_BINARY" --no-sandbox --disable-dev-shm-usage "$@"
+          EOF
+          chmod +x "$CONSTRUCTOR_CHROMIUM"
+          npm test
       - run: npm run verify
         env:
           CONSTRUCTOR_OFFLINE_ACCEPTANCE: '1'
