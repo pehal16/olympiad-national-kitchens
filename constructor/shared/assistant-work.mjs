@@ -354,6 +354,17 @@ function explicitWorkInstruction(input) {
   return instruction;
 }
 
+function trailingCountTopic(prefix) {
+  const task = compact(prefix).replace(workOrder, "");
+  const profileNoun = task.match(workProfileNoun);
+  const prior = profileNoun ? task.slice(profileNoun[0].length).trim() : task;
+  const marked = prior.match(topicMarker);
+  if (!marked || (!profileNoun && marked.index !== 0)) return "";
+  return marked[1]
+    .replace(/(?:[\s.,;:!?—–-]+(?:на|из|всего|ровно))?[\s.,;:!?—–-]*$/iu, "")
+    .trim();
+}
+
 function explicitWorkBlocks(instruction, profile = "") {
   if (!instruction) return [];
   const matches = [...instruction.matchAll(countedTopic)];
@@ -363,7 +374,10 @@ function explicitWorkBlocks(instruction, profile = "") {
       .slice(match.index + match[0].length, end)
       .split(/[,.;\n]/u)[0];
     const details = clause.replace(/\s+и(?:\s+ровно)?\s*$/iu, "").trim();
-    const namedTopic = details.match(topicMarker)?.[1];
+    const namedTopic =
+      details.match(topicMarker)?.[1] ||
+      (matches.length === 1 &&
+        trailingCountTopic(instruction.slice(0, match.index)));
     if (namedTopic && referencedTopic.test(namedTopic)) return [];
     if (matches.length === 1 && !namedTopic) return [];
     const topic = namedTopic || details.replace(/^на\s+/iu, "");
@@ -400,8 +414,15 @@ export function isNewWorkRequest(message, hasHistory = false) {
     return false;
   const order = value.match(workOrder);
   const task = order ? value.slice(order[0].length) : value;
-  const first = [...task.matchAll(countedTopic)][0];
+  const [first, another] = task.matchAll(countedTopic);
   if (first?.index === 0 && (order || explicitWorkBlocks(task).length))
+    return true;
+  if (
+    order &&
+    first &&
+    !another &&
+    trailingCountTopic(task.slice(0, first.index))
+  )
     return true;
   return Boolean(
     order &&

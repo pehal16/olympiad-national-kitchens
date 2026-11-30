@@ -2,6 +2,10 @@
 
 Last updated: 2026-11-30
 
+## Teacher work requests with a trailing question count (2026-11-30)
+
+- The native work planner accepts a topic followed by an item count, including colloquial «сделай мне тестирование по … 10 тестов». When the request names one test, that wording keeps the subject and asks for ten questions in one draft. Explicitly separate works and mixed requests keep their existing grouping.
+
 ## Multi-turn teacher assistant context (2026-11-30)
 
 - Clarification is persisted in the same local chat as its original instruction, subject, attachments and replies. A reply can complete the original work after the worker reconnects or the queued job expires. A clearly independent request leaves the old clarification. Count-only requests with a generic purpose, such as «Подготовь 3 вопроса для зачёта», ask for the topic before generating a plan.

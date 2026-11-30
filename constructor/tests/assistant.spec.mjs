@@ -28,6 +28,51 @@ test("an explicit single request keeps its topic and count when planning returns
   );
 });
 
+test("a count after the topic makes one native test without a model plan", () => {
+  for (const [instruction, topic, count] of [
+    [
+      "сделай мне тестирование по простым французским формам нарезки 10 тестов",
+      "простым французским формам нарезки",
+      10,
+    ],
+    ["Составь по истории театра 8 вопросов.", "истории театра", 8],
+    [
+      "Составь тест по строению клетки, ровно 6 тестов для первого курса.",
+      "строению клетки",
+      6,
+    ],
+  ]) {
+    assert.equal(isNewWorkRequest(instruction), true);
+    for (const candidate of [
+      null,
+      { state: "clarify", question: "Какая тема?" },
+    ]) {
+      const plan = resolveWorkPlan(candidate, { instruction, replies: [] });
+      assert.equal(plan.state, "plan");
+      assert.deepEqual(
+        plan.groups.map(({ count, topic, format, workTitle }) => ({
+          count,
+          topic,
+          format,
+          workTitle,
+        })),
+        [{ count, topic, format: "test", workTitle: "" }],
+      );
+    }
+  }
+  assert.equal(
+    resolveWorkPlan(null, {
+      instruction: "Сделай тестирование по истории театра 10 отдельных тестов.",
+      replies: [],
+    }),
+    null,
+  );
+  assert.equal(
+    isNewWorkRequest("Сделай тестирование по этой же теме, 10 вопросов.", true),
+    false,
+  );
+});
+
 test("a supplied textbook chapter remains usable when plan keywords are in another language", async () => {
   const chapter = new URL(
     "https://openstax.org/books/chemistry-2e/pages/10-1-intermolecular-forces",
