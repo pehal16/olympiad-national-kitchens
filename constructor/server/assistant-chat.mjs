@@ -13,7 +13,11 @@ import {
   artifactIntent,
   readArtifact,
 } from "../shared/assistant-artifact.mjs";
-import { explicitIntent, readIntent } from "../shared/assistant-intent.mjs";
+import {
+  explicitIntent,
+  readIntent,
+  readWorkBrief,
+} from "../shared/assistant-intent.mjs";
 import { readEvidence } from "../shared/assistant-evidence.mjs";
 import { assistantFailure } from "../shared/assistant-jobs.mjs";
 import {
@@ -1207,12 +1211,17 @@ export function registerAssistantChat(
       job.cache = new Map();
       job.contexts = [];
       const previousWork = continuation ? job.input.previousWork : undefined;
+      const workBrief =
+        action === "create" && intent?.action === "create" && !continuation
+          ? readWorkBrief(value.workBrief, job.input)
+          : null;
       job.input = {
         kind: "work",
         profile:
           continuation?.profile ||
           workProfile(job.input.message) ||
           workProfile(job.chat.original) ||
+          workBrief?.profile ||
           workProfile(instruction),
         teacherRules: job.input.teacherRules,
         instruction: job.chat.original.slice(0, maxWorkInstruction),
@@ -1226,6 +1235,7 @@ export function registerAssistantChat(
           .slice(0, 9_000),
         replies: [...job.chat.replies],
         inProject: Boolean(target),
+        ...(workBrief ? { workBrief } : {}),
         ...(continuation
           ? { workContinuation: continuation, previousWork }
           : {}),

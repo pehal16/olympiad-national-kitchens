@@ -735,6 +735,47 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     decision: { action: "answer", text: "Название уточнили." },
   });
 
+  for (const [countQuote, accepted] of [
+    ["шесть", true],
+    ["двенадцать", false],
+  ]) {
+    const request =
+      "К паре нужна проверачка. Раздел — деление дробей. Шесть пунктов с выбором ответа.";
+    const incoming = await ask(chats, request);
+    await complete(await claim(), {
+      decision: {
+        action: "create",
+        instruction: request,
+        intent: { action: "create" },
+        workBrief: {
+          profile: "test",
+          groups: [
+            {
+              topicQuote: "деление дробей",
+              countQuote,
+              format: "test",
+              workTitleQuote: "",
+            },
+          ],
+        },
+      },
+    });
+    const planned = await claim();
+    assert.equal(planned.input.kind, "work");
+    assert.equal(planned.input.instruction, request);
+    if (accepted) {
+      assert.equal(planned.input.workBrief?.profile, "test");
+      assert.equal(
+        planned.input.workBrief.plan.groups[0].topic,
+        "деление дробей",
+      );
+      assert.equal(planned.input.workBrief.plan.groups[0].count, 6);
+    } else {
+      assert.equal(planned.input.workBrief, undefined);
+    }
+    await call(chats + "/" + incoming.id + "/cancel", {});
+  }
+
   const paused = await ask(chats, "Нарисуй картинку.");
   const pausedRoute = chats + "/" + paused.id;
   await complete(await claim(), {

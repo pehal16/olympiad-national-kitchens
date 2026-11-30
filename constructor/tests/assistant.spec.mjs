@@ -11,8 +11,10 @@ import { validateProject } from "../server/domain.mjs";
 import { researchWorkGroup } from "../server/assistant-sources.mjs";
 import {
   isNewWorkRequest,
+  parseWorkQuantity,
   readWorkPlan,
   resolveWorkPlan,
+  workHasExplicitSeparate,
 } from "../shared/assistant-work.mjs";
 
 test("an explicit single request keeps its topic and count when planning returns no usable plan", () => {
@@ -71,6 +73,74 @@ test("a count after the topic makes one native test without a model plan", () =>
     isNewWorkRequest("Сделай тестирование по этой же теме, 10 вопросов.", true),
     false,
   );
+});
+
+test("bounded work grammar keeps literal topics and quantities despite typos and word order", () => {
+  for (const [instruction, topic, count] of [
+    ["Сдлеай мне тсет по Авнтью, пятнадцать вапросов.", "Авнтью", 15],
+    ["Можешь саставь пo физике 7 тестовв", "физике", 7],
+    ["Дай по истории театра пятнацать вопросов.", "истории театра", 15],
+    ["Соствь контрльную по механике из семнадцати вопросов", "механике", 17],
+    [
+      "Мне нужно составить двадцать три вопроса по русской литературе",
+      "русской литературе",
+      23,
+    ],
+  ]) {
+    assert.equal(isNewWorkRequest(instruction), true);
+    const plan = resolveWorkPlan(null, { instruction });
+    assert.equal(plan.state, "plan");
+    assert.equal(
+      plan.groups.reduce((sum, group) => sum + group.count, 0),
+      count,
+    );
+    assert.ok(plan.groups.every((group) => group.topic === topic));
+    assert.ok(
+      plan.groups.every((group) => group.count <= 20 && !group.workTitle),
+    );
+  }
+  assert.equal(parseWorkQuantity("двадцати трёх"), 23);
+  assert.equal(parseWorkQuantity("пятнацать"), 15);
+  assert.equal(parseWorkQuantity("8-й"), null);
+  assert.equal(parseWorkQuantity("41"), null);
+});
+
+test("amount detection ignores incidental numbers and keeps explicit negation and separation", () => {
+  for (const instruction of [
+    "Сделай тест по разбору пяти заданий ЕГЭ",
+    "Сделай тест по разбору пяти заданий",
+    "Сделай тест по трём законам Ньютона",
+    "Сделай тест по фотосинтезу для 8-го класса, 4 варианта ответа",
+  ])
+    assert.equal(resolveWorkPlan(null, { instruction }), null);
+  for (const instruction of [
+    "Не надо составлять двенадцать вопросов по истории.",
+    "Как составить двенадцать вопросов по истории?",
+    "Сделай текст о том, как составить 10 вопросов по истории.",
+    "Подготовь 10 текстов по истории.",
+  ])
+    assert.equal(isNewWorkRequest(instruction), false);
+  const instruction = "Сделай десять отдельных тестов по истории.";
+  assert.equal(workHasExplicitSeparate({ instruction }), true);
+  assert.equal(
+    workHasExplicitSeparate({ instruction, replies: ["В одной работе."] }),
+    false,
+  );
+});
+
+test("the model cannot replace a directly recognized subject with an unrelated one", () => {
+  const plan = resolveWorkPlan(
+    {
+      state: "plan",
+      title: "Площадь",
+      groups: [
+        { title: "Площадь", topic: "Геометрия", count: 8, format: "test" },
+      ],
+    },
+    { instruction: "Подготовь восемь вопросов по истории театра." },
+  );
+  assert.equal(plan.groups[0].topic, "истории театра");
+  assert.equal(plan.groups[0].query, "истории театра");
 });
 
 test("a supplied textbook chapter remains usable when plan keywords are in another language", async () => {

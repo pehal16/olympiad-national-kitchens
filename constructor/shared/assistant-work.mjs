@@ -183,22 +183,231 @@ const numberWords = new Map([
   ["десять", 10],
   ["одиннадцать", 11],
   ["двенадцать", 12],
+  ["тринадцать", 13],
+  ["четырнадцать", 14],
+  ["пятнадцать", 15],
+  ["шестнадцать", 16],
+  ["семнадцать", 17],
+  ["восемнадцать", 18],
+  ["девятнадцать", 19],
+  ["двадцать", 20],
+  ["тридцать", 30],
+  ["сорок", 40],
 ]);
-const countedTopic =
-  /(?<![\p{L}\p{N}])(\d{1,3}|один|одно|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать)\s+((?:[а-яё-]+\s+){0,3})(вопрос(?:ов|а)?|тест(?:а|ов)?|задани[еяй])(?=$|[^\p{L}\p{N}])/giu;
+const inflectedNumbers = new Map([
+  ["одну", 1],
+  ["одного", 1],
+  ["одной", 1],
+  ["двух", 2],
+  ["трех", 3],
+  ["трёх", 3],
+  ["четырех", 4],
+  ["четырёх", 4],
+  ["пяти", 5],
+  ["шести", 6],
+  ["семи", 7],
+  ["восьми", 8],
+  ["девяти", 9],
+  ["десяти", 10],
+  ["одиннадцати", 11],
+  ["двенадцати", 12],
+  ["тринадцати", 13],
+  ["четырнадцати", 14],
+  ["пятнадцати", 15],
+  ["шестнадцати", 16],
+  ["семнадцати", 17],
+  ["восемнадцати", 18],
+  ["девятнадцати", 19],
+  ["двадцати", 20],
+  ["тридцати", 30],
+  ["сорока", 40],
+]);
+for (const [word, count] of inflectedNumbers) numberWords.set(word, count);
+const digitWords = [...numberWords]
+  .filter(([, count]) => count < 10)
+  .map(([word]) => word);
+const countPattern =
+  "(?:\\d{1,3}|(?:двадцат[ьи]|тридцат[ьи])\\s+(?:" +
+  digitWords.join("|") +
+  ")|" +
+  [...numberWords.keys()].join("|") +
+  ")";
+const countNoun = "вопрос(?:ов|а|ы)?|тест(?:а|ов|ы)?|задани[еяй]";
+const countedTopic = new RegExp(
+  "(?<![\\p{L}\\p{N}])(" +
+    countPattern +
+    ")\\s+((?:[а-яё-]+\\s+){0,3})(" +
+    countNoun +
+    ")(?![\\p{L}\\p{N}])",
+  "giu",
+);
+const quantityHead = new RegExp(
+  "(?<![\\p{L}\\p{N}])" + countPattern + "(?=\\s)",
+  "giu",
+);
 const oneWorkReply =
   /^(?:(?:да|нет)[,\s]+)?(?:(?:тестовые\s+)?(?:вопросы|задания)(?:\s+(?:в|внутри)\s+одной\s+работ[еы])?|(?:в\s+|внутри\s+)?одн(?:а|у|ой)\s+работ[аеуы]|все вместе)[.!\s]*$/iu;
 const separateWorks =
   /(?<!не\s)(?<!\p{L})(?:отдельн|самостоятельн|разн)\p{L}*\s+(?:(?:учебн|проверочн)\p{L}*\s+)?(?:работ|тест)\p{L}*|^(?:да[,\s]+)?отдельно[.!\s]*$/iu;
 const oneWork =
   /(?:в|внутри)\s+одной\s+работ[еы]|(?:в|внутри)\s+одном\s+тесте/iu;
-const topicMarker = /(?:^|\s)(?:по|о|об|про|на тему)\s+(.+)$/iu;
+const topicMarker = /(?:^|\s)(?:п[оo]|о|об|про|на тему)\s+(.+)$/iu;
 const referencedTopic =
   /^(?:(?:эт(?:ой|ому|ом)(?:\s+же)?|той же|предыдущ\p{L}*|обсужд[её]нн\p{L}*)\s+(?:тем|материал|текст|ответ|лекци)|(?:тем[еыу]|материал[аеу]?)\s+(?:выше|из чата))/iu;
-const workOrder =
-  /^(?:(?:пожалуйста|можешь|можете)[,\s]+)?(?:сделай(?:те)?|составь(?:те)?|создай(?:те)?|подготовь(?:те)?|разработай(?:те)?|сгенерируй(?:те)?|собери(?:те)?|придумай(?:те)?)[,\s]+(?:(?:мне|пожалуйста)[,\s]+)*/iu;
+const workCommands = [
+  "сделай",
+  "составь",
+  "создай",
+  "подготовь",
+  "разработай",
+  "сгенерируй",
+  "собери",
+  "придумай",
+  "напиши",
+  "накидай",
+  "дай",
+];
+const requestHead =
+  /^(?:(?:пожалуйста|можешь|можете|ты|мне|нам|попробуй(?:те)?)[,\s]+)*/iu;
+const workOrder = new RegExp(
+  "^(?:" +
+    workCommands.join("|") +
+    ")(?:те)?[,\\s]+(?:(?:мне|нам|пожалуйста)[,\\s]+)*",
+  "iu",
+);
+const workNeed =
+  /^(?:хочу|хотелось\s+бы|нуж[а-яё]+|надо)[,\s]+(?:(?:мне|нам)[,\s]+)*/iu;
+const workInfinitive =
+  /^(?:сделать|составить|создать|подготовить|разработать|сгенерировать|собрать|придумать|написать)[,\s]+/iu;
+const workModifiers =
+  /^(?:(?:нов|учебн|проверочн|итогов|вступительн|тренировочн|интерактивн|предметн|письменн|устн|прост|полноценн|готов)\p{L}*\s+)*/iu;
+const profileWords = [
+  [
+    "тест",
+    "тесты",
+    "тестирование",
+    "викторина",
+    "викторину",
+    "контрольная",
+    "контрольную",
+  ],
+  ["экзамен", "экзамены", "зачет", "зачеты"],
+  ["олимпиада", "олимпиаду", "олимпиады"],
+  ["квест", "квесты"],
+];
+const countedWords = [
+  ["вопрос", "вопроса", "вопросов", "вопросы"],
+  ["тест", "теста", "тестов", "тесты"],
+  ["задание", "задания", "заданий"],
+];
 const workProfileNoun =
-  /^(?:(?:нов|учебн|проверочн|итогов|вступительн|тренировочн|интерактивн|предметн|письменн|устн|прост|полноценн|готов)\p{L}*\s+)*(тест(?:ы|ирование)?|викторин[ау]|контрольн(?:ая|ую)|экзамен(?:ы)?|зач[её]т(?:ы)?|олимпиад[ауы]|(?:(?:веб|мини)-)?квест(?:ы)?)(?=$|[^\p{L}\p{N}])/iu;
+  /^(тест(?:ы|ирование)?|викторин[ау]|контрольн(?:ая|ую)|экзамен(?:ы)?|зач[её]т(?:ы)?|олимпиад[ауы]|(?:(?:веб|мини)-)?квест(?:ы)?)(?![\p{L}\p{N}])/iu;
+const qualifierPattern =
+  "(?:(?:тестов|интерактивн|разн|отдельн|самостоятельн|прост|сложн|коротк|закрыт|открыт|л[её]гк)(?:ых|их|ые|ие|ого|ому|ой|ым|им)\\s+){0,3}";
+const itemQualifier = new RegExp("^" + qualifierPattern, "iu");
+const quantitySlot = new RegExp(
+  "(?<![\\p{L}\\p{N}])[а-яё]{4,18}(?=\\s+" +
+    qualifierPattern +
+    "(?:" +
+    countNoun +
+    ")(?![\\p{L}\\p{N}]))",
+  "giu",
+);
+const numberVariants = [];
+for (const [word, count] of numberWords) {
+  (numberVariants[count] ??= []).push(word.replaceAll("ё", "е"));
+}
+const commandWords = [workCommands.flatMap((word) => [word, word + "те"])];
+
+function isWorkTypo(word, known) {
+  if (word === known) return true;
+  const shared = Math.min(word.length, known.length);
+  let index = 0;
+  while (index < shared && word[index] === known[index]) index += 1;
+  if (word.length === known.length) {
+    return (
+      (shared >= 5 && word.slice(index + 1) === known.slice(index + 1)) ||
+      (shared >= 4 &&
+        word[index] === known[index + 1] &&
+        word[index + 1] === known[index] &&
+        word.slice(index + 2) === known.slice(index + 2))
+    );
+  }
+  const [longer, shorter] =
+    word.length > known.length ? [word, known] : [known, word];
+  return (
+    shared >= 4 &&
+    longer.length - shorter.length === 1 &&
+    longer.slice(index + 1) === shorter.slice(index)
+  );
+}
+
+function knownWorkWord(word, groups) {
+  const normalized = word.toLowerCase().replaceAll("ё", "е");
+  if (!/^[а-я]{4,18}$/u.test(normalized) || /^текст/u.test(normalized))
+    return "";
+  const choices = groups.flatMap((group) => {
+    const exact = group.find((item) => item === normalized);
+    const close = exact || group.find((item) => isWorkTypo(normalized, item));
+    return close ? [close] : [];
+  });
+  return choices.length === 1 ? choices[0] : "";
+}
+
+function workParts(value) {
+  const head = value.trimStart().replace(requestHead, "");
+  const exact = head.match(workOrder);
+  if (exact) return { ordered: true, task: head.slice(exact[0].length) };
+  const need = head.match(workNeed);
+  if (need)
+    return {
+      ordered: true,
+      task: head.slice(need[0].length).replace(workInfinitive, ""),
+    };
+  const typo = head.match(
+    /^([а-яё]+)[,\s]+(?:(?:мне|нам|пожалуйста)[,\s]+)*/iu,
+  );
+  if (typo && knownWorkWord(typo[1], commandWords))
+    return { ordered: true, task: head.slice(typo[0].length) };
+  return { ordered: false, task: head };
+}
+
+function workNoun(task) {
+  const tail = task.replace(workModifiers, "");
+  const exact = tail.match(workProfileNoun);
+  const first = exact?.[1] || tail.match(/^[а-яё]+/iu)?.[0];
+  if (!first) return null;
+  const noun = exact ? first.toLowerCase() : knownWorkWord(first, profileWords);
+  return noun ? { noun, rest: tail.slice(first.length).trimStart() } : null;
+}
+
+function workCountView(value) {
+  value = value.replace(quantitySlot, (word) =>
+    Number.isInteger(countWord(word))
+      ? word
+      : knownWorkWord(word, numberVariants) || word,
+  );
+  const corrections = [];
+  for (const quantity of value.matchAll(quantityHead)) {
+    const start = quantity.index + quantity[0].length;
+    const suffix = value.slice(start);
+    const whitespace = suffix.match(/^\s*/u)[0].length;
+    const tail = suffix.slice(whitespace);
+    const prefix = tail.match(itemQualifier)[0].length;
+    const noun = tail.slice(prefix).match(/^[а-яё]+/iu)?.[0];
+    if (
+      !noun ||
+      countedWords.some((group) => group.includes(noun.toLowerCase()))
+    )
+      continue;
+    const corrected = knownWorkWord(noun, countedWords);
+    if (corrected)
+      corrections.push([start + whitespace + prefix, noun.length, corrected]);
+  }
+  for (const [index, size, corrected] of corrections.reverse())
+    value = value.slice(0, index) + corrected + value.slice(index + size);
+  return value;
+}
 const profileDetails = {
   exam: {
     label: "Экзамен",
@@ -241,10 +450,7 @@ function validatedProfile(value) {
 
 export function workProfile(instruction) {
   if (typeof instruction !== "string") return "";
-  const noun = compact(instruction)
-    .replace(workOrder, "")
-    .match(workProfileNoun)?.[1]
-    ?.toLowerCase();
+  const noun = workNoun(workParts(compact(instruction)).task)?.noun;
   if (!noun) return "";
   if (/экзамен|зач[её]т/u.test(noun)) return "exam";
   if (noun.startsWith("олимпиад")) return "olympiad";
@@ -264,7 +470,27 @@ function requestedProfile(input) {
 }
 
 function countWord(value) {
-  return numberWords.get(value.toLowerCase()) ?? Number(value);
+  if (typeof value !== "string") return NaN;
+  const phrase = compact(value).toLowerCase();
+  if (/^\d+$/u.test(phrase)) return Number(phrase);
+  const [head, unit, extra] = phrase.split(" ");
+  const first = numberWords.get(head);
+  if (!unit) return first ?? NaN;
+  const last = numberWords.get(unit);
+  return !extra && [20, 30].includes(first) && last > 0 && last < 10
+    ? first + last
+    : NaN;
+}
+
+export function parseWorkQuantity(value) {
+  const parsed = countWord(value);
+  const count =
+    Number.isInteger(parsed) || typeof value !== "string"
+      ? parsed
+      : countWord(knownWorkWord(value.trim(), numberVariants));
+  return Number.isInteger(count) && count > 0 && count <= maxWorkQuestions
+    ? count
+    : null;
 }
 
 function blockFormat(noun, wording, profile) {
@@ -320,19 +546,19 @@ function workTopicMissing(input) {
     input.lectures?.length
   )
     return false;
-  const task = compact(input.instruction)
-    .replace(workOrder, "")
-    .replace(/[.!?]+$/u, "");
+  const task = workCountView(
+    workParts(compact(input.instruction)).task,
+  ).replace(/[.!?]+$/u, "");
   return (
     bareCountedTask(task) ||
-    task.match(workProfileNoun)?.[0] === task ||
+    workNoun(task)?.rest === "" ||
     /^(?:(?:учебную|новую|новый|учебный|итоговый)\s+)?(?:тест|работу|олимпиаду|викторину|контрольную(?: работу)?|задания|вопросы|экзамен|зач[её]т|квест)$/iu.test(
       task,
     )
   );
 }
 
-function wantsSeparateWorks(input) {
+export function workHasExplicitSeparate(input) {
   const scope = [input.instruction, ...(input.replies || [])].findLast(
     (line) =>
       separateWorks.test(line) || oneWorkReply.test(line) || oneWork.test(line),
@@ -341,23 +567,26 @@ function wantsSeparateWorks(input) {
 }
 
 function explicitWorkInstruction(input) {
-  if (wantsSeparateWorks(input)) return "";
+  if (workHasExplicitSeparate(input)) return "";
   const reply = input.replies?.findLast(
     (line) => !oneWorkReply.test(line.trim()),
   );
   let instruction = reply || input.instruction;
   if (reply && /^(?:по|о|об|про|на тему)\s+/iu.test(reply)) {
     const original = compact(input.instruction).replace(/[.!?]+$/u, "");
-    if (bareCountedTask(original.replace(workOrder, "")))
+    if (bareCountedTask(workCountView(workParts(original).task)))
       instruction = original + " " + reply;
   }
   return instruction;
 }
 
-function trailingCountTopic(prefix) {
-  const task = compact(prefix).replace(workOrder, "");
-  const profileNoun = task.match(workProfileNoun);
-  const prior = profileNoun ? task.slice(profileNoun[0].length).trim() : task;
+const amountSeparator = /(?:[,;:—–-]|\s(?:на|из|всего|ровно))\s*$/iu;
+
+function trailingCountTopic(prefix, suffix = "") {
+  if (suffix && !/^(?:для|с|без|на|и|в|к)\s+/iu.test(suffix)) return "";
+  const { task } = workParts(compact(prefix));
+  const profileNoun = workNoun(task);
+  const prior = profileNoun?.rest ?? task;
   const marked = prior.match(topicMarker);
   if (!marked || (!profileNoun && marked.index !== 0)) return "";
   return marked[1]
@@ -367,6 +596,7 @@ function trailingCountTopic(prefix) {
 
 function explicitWorkBlocks(instruction, profile = "") {
   if (!instruction) return [];
+  instruction = workCountView(instruction);
   const matches = [...instruction.matchAll(countedTopic)];
   const groups = matches.flatMap((match, index) => {
     const end = matches[index + 1]?.index ?? instruction.length;
@@ -374,16 +604,22 @@ function explicitWorkBlocks(instruction, profile = "") {
       .slice(match.index + match[0].length, end)
       .split(/[,.;\n]/u)[0];
     const details = clause.replace(/\s+и(?:\s+ровно)?\s*$/iu, "").trim();
+    const prefix = instruction.slice(0, match.index);
+    if (
+      inflectedNumbers.has(match[1].toLowerCase().split(/\s+/u)[0]) &&
+      topicMarker.test(prefix.trim()) &&
+      !amountSeparator.test(prefix)
+    )
+      return [];
     const namedTopic =
       details.match(topicMarker)?.[1] ||
-      (matches.length === 1 &&
-        trailingCountTopic(instruction.slice(0, match.index)));
+      (matches.length === 1 && trailingCountTopic(prefix, details));
     if (namedTopic && referencedTopic.test(namedTopic)) return [];
     if (matches.length === 1 && !namedTopic) return [];
     const topic = namedTopic || details.replace(/^на\s+/iu, "");
     const count = countWord(match[1]);
     const label = text(topic, 180, 3);
-    if (!label || count < 1 || count > 20) return [];
+    if (!label || count < 1 || count > maxWorkQuestions) return [];
     const format = blockFormat(match[3], match[2] + " " + details, profile);
     return [
       {
@@ -412,21 +648,22 @@ export function isNewWorkRequest(message, hasHistory = false) {
     )
   )
     return false;
-  const order = value.match(workOrder);
-  const task = order ? value.slice(order[0].length) : value;
-  const [first, another] = task.matchAll(countedTopic);
-  if (first?.index === 0 && (order || explicitWorkBlocks(task).length))
+  const { ordered, task } = workParts(value);
+  const counted = workCountView(task);
+  const [first, another] = counted.matchAll(countedTopic);
+  if (first?.index === 0 && (ordered || explicitWorkBlocks(task).length))
     return true;
   if (
-    order &&
+    ordered &&
     first &&
     !another &&
-    trailingCountTopic(task.slice(0, first.index))
+    trailingCountTopic(counted.slice(0, first.index)) &&
+    explicitWorkBlocks(task).length
   )
     return true;
   return Boolean(
-    order &&
-    (workProfileNoun.test(task) ||
+    ordered &&
+    (workNoun(task) ||
       /^(?:(?:нов|учебн|проверочн|итогов|тренировочн|интерактивн)\p{L}*\s+)*(?:тест|работ[ауые]|задани|вопрос|олимпиад|викторин|контрольн)\p{L}*(?=$|[^\p{L}])/iu.test(
         task,
       )),
@@ -651,39 +888,70 @@ export function resolveWorkPlan(candidate, input) {
         directions: "",
       }))
     : explicitWorkBlocks(instruction, profile);
-  if (interpreted?.groups && !wantsSeparateWorks(input)) {
+  if (interpreted?.groups && !workHasExplicitSeparate(input)) {
     for (const group of interpreted.groups) group.workTitle = "";
   }
   if (!explicit.length) return interpreted;
   if (
+    explicit.reduce((total, group) => total + group.count, 0) > maxWorkQuestions
+  )
+    return {
+      state: "clarify",
+      question: "В одной работе помещается до 40 заданий. Сколько оставить?",
+    };
+  if (
     interpreted?.state === "plan" &&
-    ((interpreted.groups.length === explicit.length &&
-      interpreted.groups.every(
-        (g, i) =>
-          g.count === explicit[i].count && g.format === explicit[i].format,
-      )) ||
-      (details &&
-        !repeated &&
-        explicit.length === 1 &&
-        interpreted.groups.every(
-          (group) => group.format === explicit[0].format,
-        ) &&
-        interpreted.groups.reduce((n, group) => n + group.count, 0) ===
-          explicit[0].count))
-  ) {
-    return interpreted;
-  }
-  const groups = explicit.map((group, index) => ({
-    ...group,
-    title:
+    interpreted.groups.length === explicit.length &&
+    interpreted.groups.every(
+      (group, index) =>
+        group.count === explicit[index].count &&
+        group.format === explicit[index].format,
+    )
+  )
+    return {
+      ...interpreted,
+      groups: interpreted.groups.map((group, index) => ({
+        ...group,
+        topic: explicit[index].topic,
+        query: explicit[index].topic.slice(0, 140),
+      })),
+    };
+  if (
+    interpreted?.state === "plan" &&
+    details &&
+    !repeated &&
+    explicit.length === 1 &&
+    interpreted.groups.every((group) => group.format === explicit[0].format) &&
+    interpreted.groups.reduce((n, group) => n + group.count, 0) ===
+      explicit[0].count
+  )
+    return {
+      ...interpreted,
+      groups: interpreted.groups.map((group) => ({
+        ...group,
+        topic: explicit[0].topic,
+        query: explicit[0].topic.slice(0, 140),
+      })),
+    };
+  const groups = explicit.flatMap((group, index) => {
+    const title =
       details && explicit.length > 1 && !repeated
         ? details.round + " " + (index + 1) + ". " + group.title
-        : group.title,
-    englishSubject: interpreted?.groups?.[index]?.englishSubject || "",
-    englishQuery: interpreted?.groups?.[index]?.englishQuery || "",
-    query: group.topic,
-    workTitle: "",
-  }));
+        : group.title;
+    const sections = group.count > 20 ? [20, group.count - 20] : [group.count];
+    return sections.map((count, section) => ({
+      ...group,
+      count,
+      title:
+        sections.length > 1
+          ? title.slice(0, 146) + ". Часть " + (section + 1)
+          : title.slice(0, 160),
+      englishSubject: interpreted?.groups?.[index]?.englishSubject || "",
+      englishQuery: interpreted?.groups?.[index]?.englishQuery || "",
+      query: group.topic.slice(0, 140),
+      workTitle: "",
+    }));
+  });
   return readWorkPlan(
     {
       state: "plan",

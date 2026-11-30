@@ -23,6 +23,7 @@ import {
   explicitIntent,
   intentRequest,
   readIntent,
+  readWorkBrief,
 } from "../../shared/assistant-intent.mjs";
 import {
   verificationRequest,
@@ -191,20 +192,23 @@ function workItemType(group, index) {
 
 async function generateWork(job, endpoint) {
   const input = job.input;
-  const localPlan = resolveWorkPlan(null, input);
+  const localPlan = resolveWorkPlan(input.workBrief?.plan ?? null, input);
   if (localPlan?.state === "clarify")
     return { clarify: localPlan.question };
-  const request = workPlanRequest(input, model);
-  let plan = resolveWorkPlan(await structured(request).catch(() => null), input);
-  if (!plan || (plan.state === "clarify" && input.replies.length)) {
-    const retried = resolveWorkPlan(
-      await structured({
-        ...request,
-        options: { ...request.options, temperature: 0.05, num_predict: 3200 },
-      }).catch(() => null),
-      input,
-    );
-    plan = retried || localPlan || plan;
+  let plan = input.workBrief && localPlan;
+  if (!plan) {
+    const request = workPlanRequest(input, model);
+    plan = resolveWorkPlan(await structured(request).catch(() => null), input);
+    if (!plan || (plan.state === "clarify" && input.replies.length)) {
+      const retried = resolveWorkPlan(
+        await structured({
+          ...request,
+          options: { ...request.options, temperature: 0.05, num_predict: 3200 },
+        }).catch(() => null),
+        input,
+      );
+      plan = retried || localPlan || plan;
+    }
   }
   if (!plan) return { failure: "invalid_plan" };
   if (plan.state === "clarify") return { clarify: plan.question };
@@ -664,12 +668,22 @@ async function generateIntentChat(input, runtime) {
     if (original?.action === "create")
       return { action: "create", instruction: firstRequest, intent: original };
   }
-  const decision =
-    direct ||
-    readIntent(
-      await structured(intentRequest(context, model), 20_000).catch(() => null),
-      context,
-    );
+  const needsBrief =
+    direct?.action === "create" &&
+    !context.clarification &&
+    !resolveWorkPlan(null, {
+      instruction: context.message,
+      replies: [],
+      lectures: context.attachments,
+    });
+  const classified = !direct || needsBrief
+    ? await structured(intentRequest(context, model), 20_000).catch(() => null)
+    : null;
+  const decision = direct || readIntent(classified, context);
+  if (decision?.action === "create" && classified?.action === "create" &&
+      readWorkBrief(classified.work, context)) {
+    return { action: "create", instruction: input.message, intent: decision, workBrief: classified.work };
+  }
   if (direct?.action === "create" && !context.clarification)
     return { action: "create", instruction: input.message, intent: decision };
   if (decision?.action === "image" || decision?.action === "diagram")

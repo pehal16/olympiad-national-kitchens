@@ -2,9 +2,15 @@
 
 Last updated: 2026-11-30
 
+## Natural-language teacher requests (2026-11-30)
+
+- The native work parser handles the order in which teachers say the topic and quantity, spoken quantities and narrow spelling errors in command or item words. Subject text stays in the teacher's wording. The recognition rules distinguish a work request from a question about how to make one, and retain separate or mixed works when the teacher asks for them.
+- When the fast rules cannot supply a complete native plan, the local model can send a short structured brief. The server checks its topic and number against the request or its active clarification before passing it to the work generator. A uniquely specified item count can fill an omitted count in a single topic. Counts of answer options are excluded. Existing draft revisions, format prohibitions and the original conversation stay in the established paths.
+
 ## Teacher work requests with a trailing question count (2026-11-30)
 
 - The native work planner accepts a topic followed by an item count, including colloquial «сделай мне тестирование по … 10 тестов». When the request names one test, that wording keeps the subject and asks for ten questions in one draft. Explicitly separate works and mixed requests keep their existing grouping.
+- Timeweb activated `242ee347266c53e573e8d83daf274dd9fc79f06d` in run `46398147144`. The exact reported teaching request produced one draft with ten questions in 49.260 s in the protected cabinet. An isolated invited-teacher check saved one native test with all ten questions.
 
 ## Multi-turn teacher assistant context (2026-11-30)
 

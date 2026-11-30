@@ -8,6 +8,7 @@ import {
   explicitIntent,
   intentRequest,
   readIntent,
+  readWorkBrief,
 } from "../shared/assistant-intent.mjs";
 
 test("unambiguous teacher commands preserve the request, formats, negations and target", () => {
@@ -143,4 +144,82 @@ test("the model router receives limited context and compact result metadata", ()
   assert.equal(context.previousWork.groups[0].count, 3);
   assert.equal(context.clarification.question, "По какой теме?");
   assert.doesNotMatch(request.prompt, /private|expired/);
+});
+
+test("a semantic brief keeps quoted topics and exact counts in the native plan", () => {
+  const input = {
+    message: "Первый курс путается в строении клетки. К паре бы семнадцать коротких карточек с выбором ответа.",
+  };
+  const group = {
+    topicQuote: "строении клетки",
+    countQuote: "семнадцать",
+    workTitleQuote: "",
+    format: "test",
+  };
+  const brief = (change) => readWorkBrief({ profile: "test", groups: [{ ...group, ...change }] }, input);
+  const result = brief({});
+  assert.equal(result?.profile, "test");
+  assert.deepEqual(result.plan.groups.map(({ topic, count }) => ({ topic, count })), [
+    { topic: "строении клетки", count: 17 },
+  ]);
+  assert.equal(brief({ topicQuote: "фотосинтезе" }), null);
+  assert.equal(brief({ countQuote: "пятнадцать" }), null);
+  assert.equal(brief({ countQuote: "" })?.plan.groups[0].count, 17);
+  assert.equal(brief({ topicQuote: "клет" }), null);
+  assert.equal(
+    readWorkBrief({ profile: "test", groups: [{ ...group, countQuote: "2" }] }, {
+      message: "К занятию для 2 курса нужен материал о строении клетки.",
+    }),
+    null,
+  );
+  assert.equal(
+    readWorkBrief({ profile: "test", groups: [group] }, {
+      message: "Объясни, как самому написать семнадцать карточек о строении клетки.",
+    }),
+    null,
+  );
+});
+
+test("one grounded item quantity fills an omitted count, but multiple amounts do not", () => {
+  const group = { topicQuote: "По строению клетки", countQuote: "", workTitleQuote: "", format: "test" };
+  const model = { profile: "test", groups: [group] };
+  const result = readWorkBrief(model, {
+    message: "Хочится к концу пары проверачку. По строению клетки, пять пунктов, в каждом выберают один правельный вариант.",
+  });
+  assert.equal(result?.plan.groups[0]?.topic, "строению клетки");
+  assert.equal(result?.plan.groups[0]?.count, 5);
+  assert.equal(readWorkBrief(model, {
+    message: "По строению клетки, пять пунктов и ещё семь заданий.",
+  }), null);
+  assert.equal(readWorkBrief({ ...model, groups: [{ ...group, countQuote: "один" }] }, {
+    message: "По строению клетки, пять пунктов, в каждом выбирают один правильный вариант.",
+  }), null);
+});
+
+test("answer-option and work-variant counts are not question counts", () => {
+  const group = { topicQuote: "строению клетки", countQuote: "", workTitleQuote: "", format: "test" };
+  const model = { profile: "test", groups: [group] };
+  const input = { message: "К занятию пригодится проверка по строению клетки. В каждом вопросе 4 варианта, один правильный вариант." };
+  assert.equal(readWorkBrief(model, input)?.plan.groups[0].count, 10);
+  for (const countQuote of ["4", "один"]) {
+    assert.equal(readWorkBrief({ ...model, groups: [{ ...group, countQuote }] }, input), null);
+  }
+  assert.equal(readWorkBrief({ ...model, groups: [{ ...group, countQuote: "2" }] }, {
+    message: "К занятию пригодятся 2 варианта теста по строению клетки.",
+  }), null);
+});
+
+test("a semantic brief uses the current reply and keeps attachment names out of search queries", () => {
+  const group = { topicQuote: "дробях", countQuote: "семь", format: "test", workTitleQuote: "" };
+  const revised = readWorkBrief({ profile: "test", groups: [group] }, {
+    message: "Передумал, семь карточек.",
+    clarification: { instruction: "О дробях сделайте восемь карточек.", replies: [] },
+  });
+  assert.equal(revised?.plan.groups[0].count, 7);
+  const title = "Закрытая лекция о дробях.txt";
+  const attached = readWorkBrief({ profile: "test", groups: [{ ...group, topicQuote: title, countQuote: "" }] }, {
+    message: "К завтрашнему занятию пригодится проверка по этому материалу.", attachments: [{ title }],
+  });
+  assert.equal(attached?.plan.groups[0]?.topic, title);
+  assert.equal(attached.plan.groups[0].query, "");
 });
