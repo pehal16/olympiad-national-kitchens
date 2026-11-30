@@ -1,4 +1,5 @@
 import express from "express";
+import { assistantStages } from "../shared/assistant-jobs.mjs";
 import multer from "multer";
 import { fail, id, safeEqual, token } from "./util.mjs";
 import {
@@ -148,6 +149,93 @@ export function registerAssistant(
 
   const body = express.json({ limit: "24kb" });
   app.post(
+    api + "/assistant/worker/pulse",
+    workerAuth,
+    body,
+    wrap((req, res) => {
+      const at = Date.now();
+      if (req.body?.ready === true) lastReady = lastChatReady = at;
+      lastImageReady = req.body?.supportsImages === true ? at : 0;
+      send(res, {});
+    }),
+  );
+  app.post(
+    api + "/assistant/worker/progress",
+    workerAuth,
+    body,
+    wrap((req, res) => {
+      prune();
+      const job = jobs.get(req.body?.id);
+      const active = Boolean(
+        job?.state === "running" &&
+        job.lease &&
+        safeEqual(req.body?.lease || "", job.lease),
+      );
+      const stage = req.body?.stage;
+      if (active && Object.hasOwn(assistantStages, stage)) job.stage = stage;
+      send(res, { active });
+    }),
+  );
+  app.post(
+    api + "/assistant/worker/evidence",
+    workerAuth,
+    body,
+    wrap(async (req, res) => {
+      const job = jobs.get(req.body?.id);
+      fail(
+        job?.chat &&
+          !job.work &&
+          job.state === "running" &&
+          safeEqual(req.body?.lease || "", job.lease),
+        "Запрос завершён.",
+        409,
+      );
+      const input = job.input;
+      const message = input.message;
+      const code = message.match(/(?<!\d)\d{2}\.\d{2}\.\d{2}(?!\d)/u)?.[0];
+      const urls = message.match(/https:\/\/[^\s<>"]+/giu) || [];
+      if (!urls.length && !(code && /фгос/iu.test(message)))
+        return send(res, { attachments: input.attachments });
+      const terms =
+        message.match(
+          /(?:компетенц|учебн|час|программ|раздел|дисциплин|практик|результат)[а-яё]*/giu,
+        ) || [];
+      const topic = [code, ...new Set(terms)]
+        .filter(Boolean)
+        .slice(0, 6)
+        .join(" ");
+      const context = await researchWorkGroup(
+        { instruction: message, replies: [] },
+        { topic, query: "", englishQuery: "" },
+        [],
+        new Map(),
+      );
+      if (job.input !== input || job.state !== "running")
+        return send(res, { attachments: [] });
+      const references = context.sources
+        .filter(
+          ({ kind, excerpt, url }) =>
+            excerpt &&
+            url &&
+            ["standard", "standard_excerpt", "official", "textbook"].includes(
+              kind,
+            ),
+        )
+        .slice(0, 3)
+        .map(({ title, url, kind, locator, excerpt }) => ({
+          title,
+          url,
+          kind,
+          excerpts: [{ locator, text: excerpt }],
+        }));
+      input.attachments = [...references, ...(input.attachments || [])].slice(
+        0,
+        5,
+      );
+      send(res, { attachments: input.attachments });
+    }),
+  );
+  app.post(
     api + "/assistant/worker/claim",
     workerAuth,
     body,
@@ -175,13 +263,21 @@ export function registerAssistant(
       );
       if (!job) return send(res, { job: null });
       job.state = "running";
+      job.stage = "plan";
       job.lease = token();
       job.replyId = id("turn");
       job.testWorker = supportsTests;
       job.workWorker = supportsWork;
       job.chatWorker = supportsChat;
       job.expires =
-        Date.now() + (job.work ? workRunMs : job.test ? testRunMs : runMs);
+        Date.now() +
+        (job.work
+          ? workRunMs
+          : job.test
+            ? testRunMs
+            : job.input.intentV2
+              ? 5 * 60_000
+              : runMs);
       send(res, { job: { id: job.id, lease: job.lease, input: job.input } });
     }),
   );
@@ -284,6 +380,9 @@ export function registerAssistant(
         historyOnline: history.online(),
         imageOnline:
           history.online() && Date.now() - lastImageReady < heartbeatMs,
+        imageBusy: [...jobs.values()].some(
+          (job) => job.state === "running" && job.stage === "image",
+        ),
       });
     }),
   );
@@ -465,6 +564,7 @@ export function registerAssistant(
   function resume(job, reply) {
     if (reply) job.input.replies.push(reply);
     job.result = undefined;
+    job.stage = undefined;
     job.state = "queued";
     job.expires = Date.now() + waitMs;
   }

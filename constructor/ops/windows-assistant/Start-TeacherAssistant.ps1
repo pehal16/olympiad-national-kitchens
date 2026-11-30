@@ -196,6 +196,10 @@ if ($Mode -eq 'Install') {
         (Join-Path $PSScriptRoot '..\..\shared\assistant-chat.mjs') = (Join-Path $app 'shared\assistant-chat.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-artifact.mjs') = (Join-Path $app 'shared\assistant-artifact.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-image.mjs') = (Join-Path $app 'shared\assistant-image.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-diagram.mjs') = (Join-Path $app 'shared\assistant-diagram.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-intent.mjs') = (Join-Path $app 'shared\assistant-intent.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-evidence.mjs') = (Join-Path $app 'shared\assistant-evidence.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-jobs.mjs') = (Join-Path $app 'shared\assistant-jobs.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-math.mjs') = (Join-Path $app 'shared\assistant-math.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-history.mjs') = (Join-Path $app 'shared\assistant-history.mjs')
     }

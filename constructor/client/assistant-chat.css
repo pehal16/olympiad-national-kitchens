@@ -130,6 +130,30 @@
   margin-top: 0.75rem;
   border-radius: 8px;
 }
+.chat-feedback,
+.chat-evidence {
+  margin-top: 0.7rem;
+  color: #3c6252;
+  font-size: 0.9rem;
+}
+.chat-feedback form,
+.chat-feedback label {
+  display: grid;
+  gap: 0.4rem;
+}
+.chat-feedback textarea,
+.chat-feedback select {
+  min-width: 0;
+  width: 100%;
+}
+.chat-evidence blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.55rem;
+  border-left: 2px solid #b9dcca;
+}
+.chat-picture .button {
+  margin-top: 0.5rem;
+}
 .chat-transcript {
   display: flex;
   flex-direction: column;

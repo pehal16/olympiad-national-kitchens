@@ -1,0 +1,52 @@
+export const assistantStages = {
+  plan: "Разбираю поручение…",
+  generate: "Создаю результат…",
+  image: "Генерирую изображение…",
+  validate: "Проверяю результат…",
+  save: "Сохраняю результат…",
+};
+
+const failures = {
+  offline:
+    "Генератор изображений на компьютере колледжа недоступен. Повторите запрос после подключения.",
+  timeout: "Генерация превысила время ожидания. Запрос можно повторить.",
+  invalid_image: "Генератор вернул повреждённый файл. Запрос можно повторить.",
+  image_storage_full:
+    "Хранилище иллюстраций заполнено. Чтобы сохранить новую, освободите место в истории.",
+  description:
+    "Укажите, что должно быть на иллюстрации, в пределах 2000 символов.",
+  source_image:
+    "Предыдущая иллюстрация недоступна. Выберите её в этом чате или опишите новую.",
+  dimensions: "Попробуйте квадратный, альбомный или портретный формат.",
+  image_count: "За один запрос можно создать до трёх вариантов.",
+  image_size: "Файл получился слишком большим. Повторите запрос с меньшим размером кадра.",
+  image_connection: "Связь с генератором прервалась. Запрос можно повторить.",
+  gpu: "Генератору не хватило видеопамяти. Повторите запрос с одним вариантом.",
+  delivery: "Не удалось сохранить результат. Запрос можно повторить.",
+  diagram:
+    "Не удалось построить схему. Укажите подписи и связи или приложите таблицу с данными.",
+  generation_failed: "Не удалось завершить генерацию. Запрос можно повторить.",
+};
+
+export function assistantFailure(reason) {
+  return Object.hasOwn(failures, reason)
+    ? failures[reason]
+    : failures.generation_failed;
+}
+
+export function assistantReason(error) {
+  const code = error?.historyCode || error?.code || "";
+  if (Object.hasOwn(failures, code)) return code;
+  if (error?.name === "TimeoutError" || /timeout$/u.test(code))
+    return "timeout";
+  if (/unavailable|offline/u.test(code)) return "offline";
+  if (/_transport$/u.test(code)) return "image_connection";
+  if (/_count$/u.test(code)) return "image_count";
+  if (/_size$/u.test(code)) return "image_size";
+  if (/size|dimension/u.test(code)) return "dimensions";
+  if (/gpu|oom|memory|_resource/u.test(code)) return "gpu";
+  if (/result|invalid_image/u.test(code)) return "invalid_image";
+  if (/description/u.test(code)) return "description";
+  if (/^assistant_diagram_/u.test(code)) return "diagram";
+  return "generation_failed";
+}

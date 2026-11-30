@@ -16,6 +16,7 @@ import {
   maxChatMessage,
 } from "../shared/assistant-chat.mjs";
 import { maxWorkFiles } from "../shared/assistant-work.mjs";
+import { assistantStages } from "../shared/assistant-jobs.mjs";
 import { AssistantPreview, type Work } from "./Assistant";
 import { api, BASE as API_BASE, blobRequest, download } from "./api";
 import { MathText } from "./MathText";
@@ -23,6 +24,8 @@ import { Button, IconButton } from "./ui";
 import "./assistant-chat.css";
 
 type Link = { id: string; title: string };
+type Picture = { id: string; width?: number; height?: number };
+type Feedback = { note: string; choice: "note" | "example" | "rule" };
 type Turn = {
   id: string;
   role: "user" | "assistant";
@@ -30,7 +33,16 @@ type Turn = {
   attachments?: string[];
   projects?: Link[];
   artifact?: { title: string; format: "html" | "docx" | "md" };
-  picture?: { id: string };
+  picture?: Picture;
+  pictures?: Picture[];
+  retry?: string;
+  citations?: {
+    title: string;
+    locator?: string;
+    quote: string;
+    url?: string;
+  }[];
+  feedback?: Feedback;
 };
 type Proposal = (
   | { action: "create" | "add"; work: Work; roundTitle?: string }
@@ -49,7 +61,11 @@ type Thread = Link & {
   messages: Turn[];
   materials?: string[];
   proposal?: Proposal;
-  pending?: { state: string; progress?: { block: number; total: number } };
+  pending?: {
+    state: string;
+    stage?: keyof typeof assistantStages;
+    progress?: { block: number; total: number };
+  };
 };
 
 const route = "/assistant/chats";
@@ -313,12 +329,16 @@ export default function AssistantChat({
     }
   }
 
-  async function runAction(action: string, method = "POST") {
+  async function runAction(
+    action: string,
+    method = "POST",
+    body: unknown = {},
+  ) {
     if (busy || !thread) return;
     setError("");
     setBusy(true);
     try {
-      const value = await api(route + "/" + thread.id + action, {}, method);
+      const value = await api(route + "/" + thread.id + action, body, method);
       if (method === "DELETE") {
         setThreads((current) =>
           current.filter((item) => item.id !== thread.id),
@@ -384,6 +404,28 @@ export default function AssistantChat({
       setError((e as Error).message);
     } finally {
       setDownloading("");
+    }
+  }
+
+  async function saveFeedback(turn: Turn, form: HTMLFormElement) {
+    if (!thread || busy) return;
+    setBusy(true);
+    setError("");
+    const fields = new FormData(form);
+    try {
+      receive(
+        await api(
+          route + "/" + thread.id + "/turns/" + turn.id + "/feedback",
+          { note: fields.get("note"), choice: fields.get("choice") },
+          "PUT",
+        ),
+      );
+      form.closest("details")?.removeAttribute("open");
+      setRules(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -641,40 +683,117 @@ export default function AssistantChat({
                     </Button>
                   </div>
                 )}
-                {turn.picture && (
-                  <>
-                    <img
-                      className="chat-image"
-                      src={
-                        API_BASE +
-                        route +
-                        "/" +
-                        thread.id +
-                        "/turns/" +
-                        turn.id +
-                        "/image"
-                      }
-                      width={768}
-                      height={768}
-                      loading="lazy"
-                      alt="Сгенерированная иллюстрация"
-                    />
-                    <a
-                      className="button"
-                      href={
-                        API_BASE +
-                        route +
-                        "/" +
-                        thread.id +
-                        "/turns/" +
-                        turn.id +
-                        "/image"
-                      }
-                      download="illustration.png"
+                {(turn.pictures || (turn.picture ? [turn.picture] : [])).map(
+                  (picture, index) => {
+                    const imageUrl =
+                      API_BASE +
+                      route +
+                      "/" +
+                      thread.id +
+                      "/turns/" +
+                      turn.id +
+                      "/image" +
+                      (index ? "/" + index : "");
+                    return (
+                      <div className="chat-picture" key={picture.id}>
+                        <img
+                          className="chat-image"
+                          src={imageUrl}
+                          width={picture.width || 768}
+                          height={picture.height || 768}
+                          loading="lazy"
+                          alt="Сгенерированная иллюстрация"
+                        />
+                        <a
+                          className="button"
+                          href={imageUrl}
+                          download={"illustration-" + (index + 1) + ".png"}
+                        >
+                          Скачать PNG
+                        </a>
+                      </div>
+                    );
+                  },
+                )}
+                {turn.citations?.length ? (
+                  <details className="chat-evidence">
+                    <summary>Источники · {turn.citations.length}</summary>
+                    {turn.citations.map((citation, index) => (
+                      <blockquote key={index}>
+                        <cite>
+                          {citation.url &&
+                          /^https:\/\//iu.test(citation.url) ? (
+                            <a
+                              href={citation.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {citation.title}
+                            </a>
+                          ) : (
+                            citation.title
+                          )}
+                          {citation.locator ? " · " + citation.locator : ""}
+                        </cite>
+                        <p>{citation.quote}</p>
+                      </blockquote>
+                    ))}
+                  </details>
+                ) : null}
+                {turn.retry && (
+                  <Button
+                    disabled={busy || isWorking}
+                    onClick={() =>
+                      turn.artifact?.format === "html"
+                        ? void runAction(
+                            "/turns/" + turn.id + "/retry-image",
+                            "POST",
+                            { instruction: turn.retry },
+                          )
+                        : suggestion(turn.retry!)
+                    }
+                  >
+                    {turn.artifact?.format === "html"
+                      ? "Доделать иллюстрацию"
+                      : "Повторить запрос"}
+                  </Button>
+                )}
+                {turn.role === "assistant" && (
+                  <details className="chat-feedback">
+                    <summary>
+                      {turn.feedback ? "Замечание сохранено" : "Что исправить"}
+                    </summary>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveFeedback(turn, event.currentTarget);
+                      }}
                     >
-                      Скачать PNG
-                    </a>
-                  </>
+                      <textarea
+                        name="note"
+                        aria-label="Замечание к ответу"
+                        rows={2}
+                        maxLength={1200}
+                        defaultValue={turn.feedback?.note}
+                      />
+                      <label>
+                        Сохранить
+                        <select
+                          name="choice"
+                          defaultValue={turn.feedback?.choice || "note"}
+                        >
+                          <option value="note">Как замечание</option>
+                          <option value="example">
+                            Как пример для проверки
+                          </option>
+                          <option value="rule">В «Мои правила»</option>
+                        </select>
+                      </label>
+                      <Button type="submit" disabled={busy || isWorking}>
+                        Сохранить замечание
+                      </Button>
+                    </form>
+                  </details>
                 )}
               </article>
             ))
@@ -685,7 +804,10 @@ export default function AssistantChat({
                 ? `Готовлю и проверяю блок ${progress.block} из ${progress.total}…`
                 : thread?.pending?.state === "queued"
                   ? "Запрос в очереди…"
-                  : "Помощник работает…"}
+                  : thread?.pending?.stage
+                    ? assistantStages[thread.pending.stage] ||
+                      "Помощник работает…"
+                    : "Помощник работает…"}
             </div>
           )}
           {thread?.proposal && (

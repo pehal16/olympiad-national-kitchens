@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   generateImage,
+  imageOptions,
   imageGeneratorReady,
   imageIntent,
   maxAssistantImageBytes,
 } from "../shared/assistant-image.mjs";
 
 const loopback = "http://127.0.0.1:8188";
-const promptId = "6ccf5ac0-3952-404c-ae84-82737b80f42f";
 const image = {
   filename: "ComfyUI_temp_pic_00001_.png",
   subfolder: "",
@@ -20,6 +20,7 @@ const header = Buffer.from(
 );
 const png = Buffer.concat([
   header,
+  Buffer.alloc(4),
   Buffer.from("0000000049454e44ae426082", "hex"),
 ]);
 
@@ -50,6 +51,44 @@ test("drawing commands are distinct from requests for tasks and documents", () =
   assert.equal(imageIntent({ message: "Составь тест с изображением" }), false);
   assert.equal(imageIntent({ message: "Сделай файл с иллюстрациями" }), false);
   assert.equal(imageIntent({ message: "Что нарисовать к уроку?" }), false);
+  assert.equal(imageIntent({ message: "Можешь нарисовать яблоко?" }), true);
+  assert.equal(imageIntent({ message: "Сделайте красивую иллюстрацию" }), true);
+  assert.equal(imageIntent({ message: "Мне нужна картинка яблока" }), true);
+  assert.equal(
+    imageIntent({ message: "Не рисуй картинку, а объясни процесс" }),
+    false,
+  );
+});
+
+test("image options keep explicit layout and count distinct from object count", () => {
+  assert.deepEqual(
+    imageOptions({ message: "Нарисуй три яблока в формате 16:9" }),
+    {
+      width: 1024,
+      height: 576,
+      count: 1,
+      seed: undefined,
+    },
+  );
+  assert.deepEqual(
+    imageOptions({ message: "Сделай два варианта, 768×1024", seed: 123 }),
+    {
+      width: 768,
+      height: 1024,
+      count: 2,
+      seed: 123,
+    },
+  );
+  assert.deepEqual(
+    imageOptions({ message: "Сделай портретную иллюстрацию для урока" }),
+    { width: 768, height: 1024, count: 1, seed: undefined },
+  );
+  assert.throws(() => imageOptions({ message: "Нарисуй пять картинок" }), {
+    code: "assistant_image_count",
+  });
+  assert.throws(() => imageOptions({ message: "Нарисуй яблоко в 2048x2048" }), {
+    code: "assistant_image_dimensions",
+  });
 });
 
 test("the image worker stays disabled unless its local provider is configured", async (t) => {
@@ -80,12 +119,16 @@ test("readiness requires the pinned SDXL model", async (t) => {
 });
 
 function provider(t, output, readImage) {
+  let promptId;
   return t.mock.method(globalThis, "fetch", async (url, options) => {
     const target = new URL(url);
     assert.equal(target.origin, loopback);
     if (target.pathname === "/prompt") {
       assert.equal(options.method, "POST");
-      const { prompt } = JSON.parse(options.body);
+      const submitted = JSON.parse(options.body);
+      const { prompt } = submitted;
+      promptId = submitted.prompt_id;
+      assert.match(promptId, /^[a-f0-9-]{36}$/u);
       assert.equal(
         prompt.loader.inputs.ckpt_name,
         "sd_xl_base_1.0.safetensors",
@@ -122,13 +165,22 @@ test("a request queues a fixed workflow and reads a single bounded PNG", async (
     image,
     () => new Response(png, { headers: { "Content-Type": "image/png" } }),
   );
+  const stages = [];
   const result = await generateImage({
     message: "Нарисуй глобус",
     prompt: "A diagram of a globe",
+    seed: 17,
+    onStage: (stage) => stages.push(stage),
   });
   assert.ok(result instanceof Uint8Array);
   assert.deepEqual(Buffer.from(result), png);
   assert.equal(network.mock.callCount(), 4);
+  assert.deepEqual(
+    stages.map((stage) => stage.stage),
+    ["rendering", "saving"],
+  );
+  assert.equal(stages[0].promptId, stages[1].promptId);
+  assert.equal(stages[0].seed, 17);
 });
 
 test("the provider rejects unexpected filenames and oversized responses", async (t) => {
@@ -150,6 +202,81 @@ test("the provider rejects unexpected filenames and oversized responses", async 
       }),
   );
   await assert.rejects(generateImage({ prompt: "A diagram of a globe" }), {
-    code: "assistant_image_result",
+    code: "assistant_image_size",
   });
+});
+
+test("a lost submit acknowledgment and a temporary history failure keep one provider job", async (t) => {
+  config(t, "sdxl");
+  let promptId;
+  let submits = 0;
+  let history = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === loopback + "/prompt") {
+      submits += 1;
+      promptId = JSON.parse(options.body).prompt_id;
+      throw new TypeError("socket closed after submit");
+    }
+    if (url === loopback + "/history/" + promptId) {
+      if (++history === 1) return new Response(null, { status: 503 });
+      return Response.json({
+        [promptId]: { outputs: { output: { images: [image] } } },
+      });
+    }
+    if (url.startsWith(loopback + "/view?"))
+      return new Response(png, { headers: { "Content-Type": "image/png" } });
+    assert.equal(url, loopback + "/free");
+    return new Response(null);
+  });
+  assert.deepEqual(await generateImage({ prompt: "A globe" }), png);
+  assert.equal(submits, 1);
+  assert.equal(history, 2);
+});
+
+test("owned prior images use a fixed edit graph and cancellation targets only their prompt", async (t) => {
+  config(t, "sdxl");
+  const aborter = new AbortController();
+  const controls = [];
+  let filename;
+  let promptId;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === loopback + "/upload/image") {
+      assert.equal(options.body.get("type"), "temp");
+      const uploaded = options.body.get("image");
+      filename = uploaded.name;
+      assert.match(filename, /^[a-f0-9-]{36}\.png$/u);
+      assert.deepEqual(Buffer.from(await uploaded.arrayBuffer()), png);
+      return Response.json({ name: filename, subfolder: "", type: "temp" });
+    }
+    if (url === loopback + "/prompt") {
+      const submitted = JSON.parse(options.body);
+      const { prompt } = submitted;
+      promptId = submitted.prompt_id;
+      assert.equal(prompt.prior.inputs.image, filename + " [temp]");
+      assert.equal(prompt.latent.class_type, "VAEEncode");
+      assert.equal(prompt.size.inputs.width, 768);
+      assert.equal(prompt.sample.inputs.denoise, 0.76);
+      assert.equal(prompt.sample.inputs.cfg, 7.5);
+      return Response.json({ prompt_id: promptId });
+    }
+    if (url === loopback + "/history/" + promptId) {
+      aborter.abort();
+      throw new DOMException("cancelled", "AbortError");
+    }
+    controls.push([new URL(url).pathname, JSON.parse(options.body)]);
+    return new Response(null);
+  });
+  await assert.rejects(
+    generateImage({
+      prompt: "Keep the globe and use a blue background",
+      priorImage: png,
+      signal: aborter.signal,
+    }),
+    { code: "assistant_image_cancelled" },
+  );
+  assert.deepEqual(controls, [
+    ["/queue", { delete: [promptId] }],
+    ["/interrupt", { prompt_id: promptId }],
+    ["/free", { unload_models: true, free_memory: true }],
+  ]);
 });

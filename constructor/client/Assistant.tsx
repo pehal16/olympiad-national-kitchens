@@ -23,6 +23,7 @@ type Item = {
   answer: number[];
   explanation: string;
   calculationChecked?: boolean;
+  maxScore?: number;
   evidence?: Source;
 };
 type Group = {
@@ -34,8 +35,14 @@ type Group = {
   standardStatus: string;
   sources: Source[];
   comparisons: { lecture: Source; reference: Source; remark: string }[];
+  issues?: { index: number; message: string }[];
 };
-export type Work = { title: string; placement: Placement; groups: Group[] };
+export type Work = {
+  title: string;
+  placement: Placement;
+  groups: Group[];
+  warnings?: string[];
+};
 type Job =
   | { state: "queued" | "running"; progress?: { block: number; total: number } }
   | { state: "clarify"; question: string }
@@ -163,6 +170,13 @@ export function AssistantPreview({ work }: { work: Work }) {
     <>
       <h3>{work.title}</h3>
       <p className="muted">Посмотрите ключи и источники перед сохранением.</p>
+      {work.warnings?.length ? (
+        <ul className="muted">
+          {work.warnings.map((warning, index) => (
+            <li key={index}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
       {work.groups.map((group, index) => (
         <section className="assistant-block" key={index}>
           <h4>{group.title}</h4>
@@ -182,7 +196,19 @@ export function AssistantPreview({ work }: { work: Work }) {
             <ol className="assistant-questions">
               {group.questions.map((item, index) => (
                 <li key={index}>
-                  <p className="muted">{types[item.type]}</p>
+                  <p className="muted">
+                    {types[item.type]}
+                    {item.maxScore === undefined
+                      ? ""
+                      : " · " + item.maxScore + " б."}
+                  </p>
+                  {group.issues
+                    ?.filter((issue) => issue.index === index)
+                    .map((issue, issueIndex) => (
+                      <p className="muted" key={issueIndex}>
+                        {issue.message}
+                      </p>
+                    ))}
                   <strong>
                     <MathText text={item.prompt} />
                   </strong>

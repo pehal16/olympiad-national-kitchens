@@ -7,6 +7,7 @@ import {
   mathSchema,
   readMath,
 } from "./assistant-math.mjs";
+import { relatedEvidence } from "./assistant-evidence.mjs";
 
 export const maxWorkInstruction = 12000;
 export const maxWorkFiles = 5;
@@ -410,6 +411,7 @@ export function resolveWorkPlan(candidate, input) {
   const profile = requestedProfile(input);
   const details = profileDetails[profile];
   const instruction = explicitWorkInstruction(input);
+  const scoring = explicitScoring(input);
   const repeated = instruction && uniformRoundSpec(instruction, profile);
   if (
     repeated &&
@@ -423,7 +425,7 @@ export function resolveWorkPlan(candidate, input) {
         "В одном запросе помещается до 20 разделов, до 20 заданий в разделе и до 40 заданий всего. Как распределить задания?",
     };
   const interpreted = readWorkPlan(
-    candidate && { ...candidate, profile },
+    candidate && { ...candidate, profile, ...scoring },
     input.inProject,
   );
   const repeatedTopic =
@@ -474,6 +476,7 @@ export function resolveWorkPlan(candidate, input) {
     {
       state: "plan",
       profile,
+      ...scoring,
       title:
         interpreted?.title ||
         (repeatedTopic
@@ -490,6 +493,38 @@ export function resolveWorkPlan(candidate, input) {
         : "new_rounds",
     },
     input.inProject,
+  );
+}
+
+function explicitScoring(input) {
+  const lines = [input.instruction, ...(input.replies || [])].reverse();
+  for (const line of lines) {
+    const entry = String(line || "");
+    const individual =
+      /(?<!\p{L})(?:по\s+)?(\d{1,4}(?:[,.]\d{1,2})?)\s*балл\p{L}*\s+за\s+кажд\p{L}*\s+(?:вопрос|задани)\p{L}*(?!\p{L})|(?<!\p{L})кажд\p{L}*\s+(?:вопрос|задани)\p{L}*\s+(?:(?:стоит|весит)\s+|[—–:-]\s*)?(?:по\s+)?(\d{1,4}(?:[,.]\d{1,2})?)\s*балл\p{L}*/iu.exec(
+        entry,
+      );
+    const total =
+      /(?<!\p{L})(?:всего|в сумме|общий балл(?: за работу)?)\s*[:—–-]?\s*(\d{1,5}(?:[,.]\d{1,2})?)\s*балл\p{L}*/iu.exec(
+        entry,
+      );
+    if (individual || total) {
+      const convert = (value) => Number(value?.replace(",", "."));
+      return {
+        maxScore: convert(individual?.[1] || individual?.[2]),
+        totalScore: convert(total?.[1]),
+      };
+    }
+  }
+  return { maxScore: undefined, totalScore: undefined };
+}
+
+function validScore(value, maximum = 1000) {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= maximum
   );
 }
 
@@ -573,11 +608,24 @@ export function readWorkPlan(input, inProject = false) {
       : merged.length === 1
         ? "selected"
         : "new_rounds";
+  const count = merged.reduce((sum, group) => sum + group.count, 0);
+  const totalScore = validScore(input.totalScore, 40000)
+    ? input.totalScore
+    : null;
+  const split =
+    totalScore == null ? null : Math.round(totalScore * 100) / count;
+  const maxScore = validScore(input.maxScore)
+    ? input.maxScore
+    : Number.isInteger(split) && validScore(split / 100)
+      ? split / 100
+      : null;
   return {
     state: "plan",
     title,
     groups: merged,
     placement,
+    ...(maxScore !== null ? { maxScore } : {}),
+    ...(totalScore !== null ? { totalScore } : {}),
     ...(profile ? { profile } : {}),
   };
 }
@@ -737,9 +785,53 @@ function safeQuote(source, value, kinds) {
   };
 }
 
+function matchingQuestion(left, right) {
+  if (left.type !== right.type) return false;
+  const tokens = (value) =>
+    (
+      value
+        .toLocaleLowerCase("ru")
+        .replaceAll("ё", "е")
+        .match(/[\p{L}\p{N}]+/gu) || []
+    ).filter((word) => word.length > 2 || /^\d+$/u.test(word));
+  const leftWords = new Set(tokens(left.prompt));
+  const rightWords = new Set(tokens(right.prompt));
+  const numeric = (value) => value.match(/\d+(?:[,.]\d+)?/gu)?.join(" ") || "";
+  if (
+    numeric(left.prompt) !== numeric(right.prompt) ||
+    Math.min(leftWords.size, rightWords.size) < 5
+  )
+    return false;
+  const overlap = [...leftWords].filter((word) => rightWords.has(word)).length;
+  return (
+    overlap / new Set([...leftWords, ...rightWords]).size >= 0.85 &&
+    left.items
+      .map((value) => compact(value).toLowerCase())
+      .sort()
+      .join("\n") ===
+      right.items
+        .map((value) => compact(value).toLowerCase())
+        .sort()
+        .join("\n")
+  );
+}
+
+function answerClaim(question) {
+  if (question.type === "single_choice") {
+    const answer = question.items[question.answer[0]];
+    return /^(?:да|нет|верно|неверно)[.!]?$/iu.test(answer)
+      ? question.prompt
+      : answer;
+  }
+  return question.type === "ordering"
+    ? question.items.join(" ")
+    : [...question.items, ...question.targets].join(" ");
+}
+
 export function readWorkResult(raw, plan, contexts) {
   if (!Array.isArray(raw) || raw.length !== plan.groups.length) return null;
   const groups = [];
+  const prior = [];
   for (let i = 0; i < plan.groups.length; i++) {
     const group = plan.groups[i];
     const result = raw[i];
@@ -748,25 +840,49 @@ export function readWorkResult(raw, plan, contexts) {
     if (!questions || !context || typeof result.reviewed !== "boolean")
       return null;
     const source = (id) => context.sources.find((s) => s.id === id);
+    const issues = [];
     const items = questions.map((q, j) => {
       const { sourceId, quote } = result.questions[j];
       const verified = q.calculation && evaluateMath(q.calculation);
       const { calculation, ...question } = q;
+      const evidence = result.reviewed
+        ? safeQuote(source(sourceId), quote, [
+            "lecture",
+            "textbook",
+            "official",
+          ])
+        : undefined;
+      if (
+        prior.some((earlier) => matchingQuestion(earlier, q)) &&
+        issues.length < 12
+      )
+        issues.push({
+          index: j,
+          message: "Похожее задание уже есть в черновике.",
+        });
+      if (
+        evidence &&
+        !relatedEvidence(answerClaim(q), evidence.quote) &&
+        issues.length < 12
+      )
+        issues.push({
+          index: j,
+          message: "Проверьте, подтверждает ли цитата ключ задания.",
+        });
+      prior.push(q);
       return {
         ...question,
+        ...(validScore(plan.maxScore) ? { maxScore: plan.maxScore } : {}),
         ...(verified
           ? {
               calculationChecked: true,
               explanation: mathReply(verified, calculation.operation),
             }
           : {}),
-        evidence: result.reviewed
-          ? safeQuote(source(sourceId), quote, [
-              "lecture",
-              "textbook",
-              "official",
-            ])
-          : undefined,
+        evidence:
+          evidence && relatedEvidence(answerClaim(q), evidence.quote)
+            ? evidence
+            : undefined,
       };
     });
     const standard = result.reviewed
@@ -809,16 +925,30 @@ export function readWorkResult(raw, plan, contexts) {
       ...(group.instructions ? { instructions: group.instructions } : {}),
       questions: items,
       reviewed: result.reviewed,
+      ...(issues.length ? { issues } : {}),
       standard,
       comparisons,
       sources: used,
       standardStatus: context.standardStatus,
     });
   }
+  const actualScore =
+    (validScore(plan.maxScore) ? plan.maxScore : 2) *
+    groups.reduce((sum, group) => sum + group.questions.length, 0);
+  const scoreMismatch =
+    validScore(plan.totalScore, 40000) &&
+    Math.abs(actualScore - plan.totalScore) > 0.0001;
   return {
     title: plan.title,
     groups,
     placement: plan.placement,
+    ...(scoreMismatch
+      ? {
+          warnings: [
+            "Указанная сумма баллов требует ручного распределения между заданиями.",
+          ],
+        }
+      : {}),
     ...(plan.profile ? { profile: plan.profile } : {}),
   };
 }
@@ -922,6 +1052,7 @@ export function workReviewRequest(group, questions, sources, model) {
     model,
     [
       "Независимо проверь каждое задание и ключ по доступным источникам. Исправь ошибки, двусмысленность, повтор и несогласованный ключ, сохраняя количество и формат блока.",
+      "Проверь правдоподобность неверных вариантов, наличие всех нужных исходных данных и единственную правильную трактовку. Предпочитай разные учебные действия, а не перестановку слов в одинаковых вопросах.",
       "В prompt оставляй полный вопрос или условие, а в title короткую метку. Сохрани исходные позиции и числа ключей, когда они корректны.",
       "Для интерактивов исходные items/targets/answer — ключ черновика. В ответе верни ключ содержательно: steps в верном порядке, pairs как пары item–target, либо categories с их items. Используй схему результата.",
       "Сопоставь лекцию и внешний учебный или официальный источник по общему утверждению. Если видишь существенное согласие или расхождение, верни comparison с дословной цитатой из каждого источника и пояснением remark. Иначе comparisons=[].",
