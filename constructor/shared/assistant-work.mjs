@@ -194,7 +194,7 @@ const oneWork =
   /(?:в|внутри)\s+одной\s+работ[еы]|(?:в|внутри)\s+одном\s+тесте/iu;
 const topicMarker = /(?:^|\s)(?:по|о|об|про|на тему)\s+(.+)$/iu;
 const referencedTopic =
-  /^(?:(?:эт(?:ой|ому|ом)|той же|предыдущ\p{L}*|обсужд[её]нн\p{L}*)\s+(?:тем|материал|текст|ответ|лекци)|(?:тем[еыу]|материал[аеу]?)\s+(?:выше|из чата))/iu;
+  /^(?:(?:эт(?:ой|ому|ом)(?:\s+же)?|той же|предыдущ\p{L}*|обсужд[её]нн\p{L}*)\s+(?:тем|материал|текст|ответ|лекци)|(?:тем[еыу]|материал[аеу]?)\s+(?:выше|из чата))/iu;
 const workOrder =
   /^(?:(?:пожалуйста|можешь|можете)[,\s]+)?(?:сделай(?:те)?|составь(?:те)?|создай(?:те)?|подготовь(?:те)?|разработай(?:те)?|сгенерируй(?:те)?|собери(?:те)?|придумай(?:те)?)[,\s]+(?:(?:мне|пожалуйста)[,\s]+)*/iu;
 const workProfileNoun =
@@ -256,6 +256,7 @@ function requestedProfile(input) {
   if (input.inProject) return "";
   return (
     workProfile(input.replies?.at(-1)) ||
+    validatedProfile(input.workContinuation?.profile) ||
     validatedProfile(input.profile) ||
     workProfile(input.instruction) ||
     workProfile(input.contextInstruction)
@@ -301,13 +302,19 @@ function uniformRoundSpec(instruction, profile) {
 
 function bareCountedTask(value) {
   const [only, another] = value.matchAll(countedTopic);
+  const rest = only ? value.slice(only[0].length).trim() : "";
   return Boolean(
-    only && !another && only.index === 0 && only[0].length === value.length,
+    only &&
+      !another &&
+      only.index === 0 &&
+      (!rest ||
+        /^(?:для|к)\s+(?:зач[её]т|экзамен|контрольн|аттестаци|олимпиад|тестировани)\p{L}*(?:\s+(?:работ[ыае]|заняти[яю]))?$/iu.test(rest)),
   );
 }
 
 function workTopicMissing(input) {
   if (
+    input.workContinuation ||
     input.contextInstruction ||
     input.replies?.length ||
     input.lectures?.length
@@ -405,6 +412,160 @@ export function isNewWorkRequest(message, hasHistory = false) {
   );
 }
 
+const continuationLead =
+  /^(?:(?:а|и|тогда|теперь|нет|давай(?:те)?|пожалуйста)[,\s]+)+/iu;
+const sameWork =
+  /^(?:так(?:ой|ая|ое|ую|ие|их)\s+же|так\s+же|аналогичн\p{L}*|ещ[её]\s+один\s+вариант)(?=$|[^\p{L}])/iu;
+const sameWorkTopic =
+  /(?:^|\s)(?:по|про|на тему)\s+([^.!?;]+)/iu;
+const sameTopicLead =
+  /^(?:(?:по\s+)?(?:та\s+же|той\s+же|этой|предыдущей)\s+тем[аеу]|на\s+ту\s+же\s+тему)[,.!—\s]+/iu;
+const draftCorrection =
+  /^(?:(?:переделай(?:те)?\s*[,—]?\s*|сделай(?:те)?\s+)?(?:чуть\s+)?(?:сложнее|посложнее|проще|попроще|полегче|потруднее)|переделай(?:те)?|без\s+подсказок)[.!\s]*$/iu;
+const countCorrection =
+  /^(?:всего\s+|ровно\s+|на\s+|до\s+)?(\d{1,2})(?:\s+(?:вопрос(?:ов|а)?|задани[еяй]|тест(?:а|ов)?))?[.!\s]*$/iu;
+const addWorkLead =
+  /^(?:добавь(?:те)?(?:\s+(?:туда|ещ[её]|в\s+(?:этот\s+)?(?:тест|черновик|тур))){0,2}|(?:сделай(?:те)?\s+)?ещ[её])\s+/iu;
+
+/**
+ * Complete compact, unambiguous instructions using a validated prior work.
+ * Leave less explicit references to the full conversation model.
+ */
+export function continueWork(input) {
+  const previous = input.previousWork;
+  if (input.clarification || !["draft", "saved"].includes(previous?.state))
+    return null;
+  const original = text(input.message, maxWorkInstruction);
+  const firstHead = compact(original).replace(continuationLead, "");
+  const sameTopic = sameTopicLead.test(firstHead);
+  const head = firstHead
+    .replace(sameTopicLead, "")
+    .replace(continuationLead, "");
+  const withoutOrder = head.replace(workOrder, "");
+  const another = sameWork.test(withoutOrder);
+  const addition = another ? null : head.match(addWorkLead);
+  const body = addition
+    ? head.slice(addition[0].length)
+    : withoutOrder;
+  const entry = [...body.matchAll(countedTopic)][0];
+  const afterCount = entry ? body.slice(entry[0].length).trim() : "";
+  const shortCount =
+    body.match(countCorrection)?.[1] ||
+    (!addition && entry?.index === 0 &&
+      (/^вместо\s+(?:\d+|\p{L}+)(?=$|[^\p{L}\p{N}])/iu.test(afterCount) ||
+        (sameTopic && (!afterCount || /^(?:[.!;,]|и\s+сохрани|и\s+выгрузи|и\s+оформи)/iu.test(afterCount))))
+      ? entry[1]
+      : "");
+  const revise =
+    previous.state === "draft" &&
+    (draftCorrection.test(head) || (shortCount && !addition));
+  const repeatCount = previous.state === "saved" && sameTopic && shortCount;
+  if (!addition && !another && !revise && !repeatCount) return null;
+
+  const oldGroups = previous.groups;
+  if (!Array.isArray(oldGroups) || !oldGroups.length) return null;
+  const groups = oldGroups.map((group) => ({
+    title: text(group.title, 160),
+    workTitle: text(group.workTitle, 160),
+    topic: text(group.topic || group.title, 280),
+    directions: text(group.directions, 480),
+    format: group.format,
+    count: group.count,
+  }));
+  if (
+    groups.some(
+      (group) =>
+        !group.title ||
+        !group.topic ||
+        !["test", "interactive", "mixed"].includes(group.format) ||
+        !Number.isInteger(group.count) ||
+        group.count < 1 ||
+        group.count > 20,
+    )
+  ) {
+    return null;
+  }
+  const title = text(previous.title, 160);
+  if (!title) return null;
+  const continuation = {
+    mode: another || repeatCount ? "repeat" : "revise",
+    groups,
+    title,
+  };
+  let action = "create";
+  if (another) {
+    const tail = body.replace(sameWork, "");
+    const topic = text(tail.match(sameWorkTopic)?.[1], 180);
+    if (topic && !referencedTopic.test(topic)) {
+      if (groups.length !== 1) return null;
+      continuation.title = topic[0].toUpperCase() + topic.slice(1);
+      groups[0].topic = topic;
+      groups[0].title = continuation.title;
+      groups[0].workTitle = "";
+      groups[0].directions = "";
+    } else if (tail && !topic && !/^[.!\s]+$/u.test(tail)) {
+      return null;
+    }
+  } else if (addition) {
+    const entry = [...body.matchAll(countedTopic)][0];
+    const count =
+      entry?.index === 0 ? countWord(entry[1]) : Number(shortCount);
+    if (!Number.isInteger(count) || count < 1 || count > 20) return null;
+    const topic = text(body.match(sameWorkTopic)?.[1], 180);
+    const previousGroup = groups.length === 1 ? groups[0] : null;
+    const newTopic = topic && !referencedTopic.test(topic) ? topic : "";
+    if (!previousGroup && !newTopic) return null;
+    if (previous.state === "saved") {
+      if (
+        !previous.projectId ||
+        (input.currentProjectId && input.currentProjectId !== previous.projectId)
+      )
+        return null;
+      action = "add";
+    } else if (
+      previous.action !== "create" ||
+      new Set(groups.map((group) => group.workTitle || title)).size > 1 ||
+      groups.reduce((total, group) => total + group.count, count) >
+        maxWorkQuestions
+    ) {
+      return null;
+    }
+    const format =
+      entry?.index === 0 && (/^вопрос|^тест/iu.test(entry[3]) || entry[2].trim())
+        ? blockFormat(entry[3], entry[2], "")
+        : previousGroup?.format || "test";
+    continuation.mode = "append";
+    continuation.groups = [
+      {
+        ...(previousGroup || {}),
+        title: newTopic || previousGroup.title,
+        topic: newTopic || previousGroup.topic,
+        workTitle: "",
+        format,
+        count,
+        directions: newTopic ? "" : previousGroup.directions,
+      },
+    ];
+  } else if (shortCount) {
+    const count = countWord(shortCount);
+    if (groups.length !== 1 || count < 1 || count > 20) return null;
+    groups[0].count = count;
+  }
+  if (continuation.mode === "revise" && previous.action === "add") {
+    if (!previous.projectId) return null;
+    action = "add";
+  }
+  if (action === "create") continuation.profile = validatedProfile(previous.profile);
+  return {
+    action,
+    instruction: original,
+    ...(action === "add"
+      ? { projectId: previous.projectId, roundId: previous.roundId || "" }
+      : {}),
+    workContinuation: continuation,
+  };
+}
+
 export function resolveWorkPlan(candidate, input) {
   if (workTopicMissing(input))
     return { state: "clarify", question: "По какой теме подготовить работу?" };
@@ -428,6 +589,36 @@ export function resolveWorkPlan(candidate, input) {
     candidate && { ...candidate, profile, ...scoring },
     input.inProject,
   );
+  const continuation = input.workContinuation;
+  if (
+    ["repeat", "revise", "append"].includes(continuation?.mode) &&
+    Array.isArray(continuation.groups)
+  ) {
+    const supplied = interpreted?.groups;
+    const priorScore = input.previousWork?.maxScore;
+    const contextPlan = readWorkPlan(
+      {
+        state: "plan",
+        profile: validatedProfile(continuation.profile) || profile,
+        ...scoring,
+        maxScore:
+          validScore(scoring.maxScore) || validScore(scoring.totalScore, 40000)
+            ? scoring.maxScore
+            : priorScore,
+        title: continuation.title,
+        placement: supplied?.length === 1 ? interpreted.placement : undefined,
+        groups: continuation.groups.map((group, i) => ({
+          ...group,
+          query: group.topic,
+          englishSubject: supplied?.[i]?.englishSubject,
+          englishQuery: supplied?.[i]?.englishQuery,
+          instructions: supplied?.[i]?.instructions,
+        })),
+      },
+      input.inProject,
+    );
+    if (contextPlan) return contextPlan;
+  }
   const repeatedTopic =
     repeated && (repeated.topic || interpreted?.groups?.[0]?.topic);
   const explicit = repeatedTopic
@@ -922,6 +1113,9 @@ export function readWorkResult(raw, plan, contexts) {
     groups.push({
       title: group.title,
       workTitle: group.workTitle || plan.title,
+      topic: group.topic,
+      format: group.format,
+      ...(group.directions ? { directions: group.directions } : {}),
       ...(group.instructions ? { instructions: group.instructions } : {}),
       questions: items,
       reviewed: result.reviewed,
@@ -982,6 +1176,7 @@ export function workPlanRequest(input, model) {
       input.teacherRules ? teacherRuleGuidance : "",
       "Если уже есть тема, предмет или приложенная лекция, составь план сразу. «10 тестов по теме» означает 10 тестовых вопросов одной работы. Для количества, формата и аудитории, которые не указаны, используй учебные значения по умолчанию.",
       "contextInstruction поясняет ссылки на предыдущие сообщения чата. При расхождении используй прямые требования из instruction и последнего уточнения.",
+      "Когда есть workContinuation, его groups — согласованный состав новой работы или добавляемой части. Сохраняй количество, темы и форматы этих блоков. previousWork даёт прежние ограничения и контекст; сохраняй их там, где поручение их не изменяет.",
       "Сохрани тему и все числа из первоначальной просьбы, если ответ уточняет лишь часть поручения. «Вопросы» или «в одной работе» уточняет формат. Если преподаватель меняет тему или число, используй новое требование.",
       "При явном запросе отдельных работ задавай для их блоков разные workTitle, иначе оставляй workTitle пустым. В существующем проекте выделяй блоки турами.",
       "В существующем проекте placement=selected для запроса добавить в текущий тур или одного простого блока. Для раздельных блоков или явно нового тура используй placement=new_rounds.",
@@ -1018,6 +1213,7 @@ export function workQuestionsRequest(
     [
       "Подготовь только один указанный блок учебной работы. Ровно group.count разных заданий по group.topic. Остальные темы и количества в исходном поручении относятся к другим блокам.",
       input.teacherRules ? teacherRuleGuidance : "",
+      "instruction и replies сообщают актуальные изменения. contextInstruction дополняет их контекстом. priorInstruction — ранние требования к работе; применяй их, если они совместимы с текущим запросом и темой блока.",
       "title — короткая метка для редактора, prompt — полный содержательный вопрос или условие. Не помещай сам вопрос в title. Текст «Выберите правильный вариант» сам по себе не является вопросом.",
       "Если задан group.itemType, используй именно этот тип. Для matching в pairs запиши прямо три разные пары item–target. Для ordering в steps перечисли правильную последовательность шагов. Для classification перечисли две разные categories, у каждой name и её items.",
       "При format=test создай single_choice. При interactive используй ordering, matching, classification. При mixed используй оба вида.",
@@ -1034,6 +1230,17 @@ export function workQuestionsRequest(
       .join(" "),
     {
       instruction: input.instruction.slice(0, 2700),
+      contextInstruction: input.contextInstruction?.slice(0, 1700),
+      priorInstruction: input.workContinuation
+        ? [
+            input.previousWork?.instruction,
+            input.previousWork?.contextInstruction,
+            ...(input.previousWork?.replies || []),
+          ]
+            .filter(Boolean)
+            .join("\n")
+            .slice(0, 2500)
+        : undefined,
       replies: input.replies,
       teacherRules: text(input.teacherRules, 2000),
       group,

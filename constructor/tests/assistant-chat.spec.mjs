@@ -12,6 +12,7 @@ import {
   openAssistantHistory,
   removeMigratedHistory,
 } from "../shared/assistant-history.mjs";
+import { continueWork } from "../shared/assistant-work.mjs";
 
 test("chat decisions stay private and proposed edits apply once to the reviewed revision", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "constructor-chat-"));
@@ -521,6 +522,231 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     { received: true },
   );
   assert.deepEqual((await call(documentRoute)).messages, cancelled.messages);
+
+  const ask = (selectedRoute, instruction) =>
+    call(selectedRoute + "/message", { instruction }, owner, 202);
+  const claim = async () =>
+    (await call(worker + "/claim", heartbeat, null)).job;
+  const complete = (job, response) =>
+    call(
+      worker + "/complete",
+      { id: job.id, lease: job.lease, ...response },
+      null,
+    );
+  const original = "Подготовь один вопрос для зачёта";
+  const subject = "По сравнению обыкновенных дробей, для первого курса.";
+  const question = "По какой теме подготовить работу?";
+  const continuous = await ask(chats, original);
+  const continuousRoute = chats + "/" + continuous.id;
+  await complete(await claim(), {
+    decision: {
+      action: "create",
+      instruction: original,
+      intent: { action: "create" },
+    },
+  });
+  const initialWork = await claim();
+  assert.equal(initialWork.input.kind, "work");
+  await complete(initialWork, { clarify: question });
+  const awaiting = await call(continuousRoute);
+  assert.equal(awaiting.pending.state, "clarify");
+  assert.equal(awaiting.messages.at(-1).text, question);
+  assert.equal(awaiting.clarification, undefined);
+  const saved = localHistory.perform({
+    operation: "get",
+    value: { owner: user.id, id: continuous.id },
+  });
+  const remembered = JSON.parse(saved.data);
+  assert.deepEqual(remembered.clarification, {
+    kind: "work",
+    instruction: original,
+    question,
+    replies: [],
+  });
+  const restarted = "chat_context_restart";
+  localHistory.perform({
+    operation: "put",
+    value: {
+      owner: user.id,
+      id: restarted,
+      revision: null,
+      data: saved.data,
+    },
+  });
+  await call(continuousRoute + "/cancel", {});
+  const restartedRoute = chats + "/" + restarted;
+  const recovered = await call(restartedRoute);
+  assert.deepEqual(recovered.messages, awaiting.messages);
+  assert.equal(recovered.pending.state, "clarify");
+  await ask(restartedRoute, subject);
+  const resumed = await claim();
+  assert.deepEqual(resumed.input.clarification, remembered.clarification);
+  assert.equal(resumed.input.message, subject);
+  await complete(resumed, {
+    decision: {
+      action: "create",
+      instruction: original + ". " + subject,
+      intent: { action: "create" },
+    },
+  });
+  const continuedWork = await claim();
+  assert.equal(continuedWork.input.kind, "work");
+  assert.equal(continuedWork.input.instruction, original);
+  assert.deepEqual(continuedWork.input.replies, [subject]);
+
+  async function finishWithQuestion(job, prompt) {
+    await call(
+      worker + "/research",
+      {
+        id: job.id,
+        lease: job.lease,
+        group: 0,
+        plan: {
+          state: "plan",
+          title: "Зачёт по дробям",
+          profile: "exam",
+          groups: [
+            {
+              title: "Дроби",
+              topic: "сравнение дробей",
+              format: "test",
+              count: 1,
+            },
+          ],
+        },
+      },
+      null,
+    );
+    await complete(job, {
+      results: [
+        {
+          reviewed: false,
+          questions: [
+            {
+              title: "Сравнение дробей",
+              prompt,
+              type: "single_choice",
+              items: ["Первое", "Второе", "Равны", "Нельзя определить"],
+              targets: [],
+              answer: [0],
+              explanation:
+                "У первой дроби больше числитель при равных знаменателях.",
+            },
+          ],
+        },
+      ],
+    });
+  }
+  const firstPrompt = "Сравните дроби 5/9 и 2/9.";
+  const addedPrompt = "Сравните дроби 6/7 и 5/7.";
+  await finishWithQuestion(continuedWork, firstPrompt);
+  const initialProposal = (await call(restartedRoute)).proposal;
+  assert.equal(initialProposal.work.groups[0].questions[0].prompt, firstPrompt);
+  await ask(
+    restartedRoute,
+    "Та же тема. Теперь сделай один вопрос и сохрани в Word для студентов без ответов.",
+  );
+  const revisionJob = await claim();
+  const revisionDecision = continueWork(revisionJob.input);
+  assert.equal(revisionDecision.workContinuation.mode, "revise");
+  await complete(revisionJob, {
+    decision: {
+      ...revisionDecision,
+      intent: { action: "create", format: "", exportFormat: "docx" },
+    },
+  });
+  await finishWithQuestion(await claim(), firstPrompt);
+  const revised = await call(restartedRoute);
+  const revisionTurn = revised.messages.at(-1);
+  assert.equal(revisionTurn.artifact.format, "docx");
+  assert.notEqual(revised.proposal.id, initialProposal.id);
+  const revisionFile = await download(
+    restartedRoute + "/turns/" + revisionTurn.id + "/document",
+  );
+  assert.equal(revisionFile.status, 200);
+  assert.match(
+    revisionFile.headers.get("content-disposition"),
+    /document\.docx/u,
+  );
+  await ask(restartedRoute, "Добавь ещё 1 вопрос.");
+  const addition = await claim();
+  assert.equal(addition.input.previousWork.state, "draft");
+  assert.match(
+    addition.input.previousWork.contextInstruction,
+    /обыкновенных дробей, для первого курса/u,
+  );
+  assert.equal(addition.input.previousWork.groups[0].topic, "сравнение дробей");
+  const decision = continueWork(addition.input);
+  assert.equal(decision.workContinuation.mode, "append");
+  await complete(addition, {
+    decision: { ...decision, intent: { action: "create" } },
+  });
+  const added = await claim();
+  assert.equal(added.input.workContinuation.mode, "append");
+  assert.deepEqual(added.input.previousQuestionTitles, [firstPrompt]);
+  await finishWithQuestion(added, addedPrompt);
+  const amended = (await call(restartedRoute)).proposal;
+  assert.notEqual(amended.id, revised.proposal.id);
+  assert.deepEqual(
+    amended.work.groups.flatMap(({ questions }) =>
+      questions.map(({ prompt }) => prompt),
+    ),
+    [firstPrompt, addedPrompt],
+  );
+  const savedWork = await call(restartedRoute + "/apply/" + amended.id, {});
+  const savedId = savedWork.target.id;
+  await ask(restartedRoute, "Сделай такой же тест по процентам.");
+  const savedContext = await claim();
+  assert.equal(savedContext.input.previousWork.state, "saved");
+  assert.equal(savedContext.input.previousWork.projectId, savedId);
+  assert.equal(savedContext.input.clarification, undefined);
+  await complete(savedContext, {
+    decision: { action: "answer", text: "Продолжение." },
+  });
+
+  const isolated = await ask(chats, "Переименуй работу.");
+  const isolatedRoute = chats + "/" + isolated.id;
+  await complete(await claim(), {
+    decision: {
+      action: "clarify",
+      text: "Какое название должно быть у работы?",
+    },
+  });
+  await ask(isolatedRoute, "А теперь как рассчитать площадь треугольника?");
+  const independent = await claim();
+  assert.equal(independent.input.clarification, undefined);
+  assert.equal(independent.input.pendingClarification, undefined);
+  await complete(independent, {
+    decision: { action: "answer", text: "Объяснение." },
+  });
+  assert.equal((await call(isolatedRoute)).pending, null);
+
+  await ask(isolatedRoute, "Переименуй работу.");
+  await complete(await claim(), {
+    decision: {
+      action: "clarify",
+      text: "Какое название должно быть у работы?",
+    },
+  });
+  await ask(isolatedRoute, "Как в предыдущем.");
+  const reference = await claim();
+  assert.equal(reference.input.clarification.instruction, "Переименуй работу.");
+  await complete(reference, {
+    decision: { action: "answer", text: "Название уточнили." },
+  });
+
+  const paused = await ask(chats, "Нарисуй картинку.");
+  const pausedRoute = chats + "/" + paused.id;
+  await complete(await claim(), {
+    decision: {
+      action: "image",
+      intent: { action: "image", format: "" },
+      reason: "image_paused",
+    },
+  });
+  const pausedTurn = (await call(pausedRoute)).messages.at(-1);
+  assert.match(pausedTurn.text, /временно отключена/u);
+  assert.equal(pausedTurn.retry, undefined);
   bridge.abort();
   await syncing;
   const device = localHistory.identity;

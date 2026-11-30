@@ -106,7 +106,7 @@ test("the model router receives limited context and compact result metadata", ()
       message: "Теперь сократи раздел",
       history: Array.from({ length: 30 }, (_, i) => ({
         role: "user",
-        text: (i < 26 ? "expired" : "recent").repeat(200),
+        text: (i < 22 ? "expired" : "recent").repeat(200),
       })),
       attachments: [
         { title: "Памятка.txt", excerpts: [{ text: "privateAttachment" }] },
@@ -117,15 +117,30 @@ test("the model router receives limited context and compact result metadata", ()
         sections: ["privateArtifact"],
       },
       previousPicture: { bytes: "privateImage" },
+      previousWork: {
+        state: "draft",
+        title: "Обыкновенные дроби",
+        instruction: "Составь три вопроса",
+        groups: [{ title: "Дроби", topic: "дроби", format: "test", count: 3 }],
+        answers: ["privateAnswerKey"],
+      },
+      clarification: {
+        kind: "work",
+        instruction: "Подготовь 3 вопроса.",
+        question: "По какой теме?",
+        replies: [],
+      },
       imageScope: { owner: "privateOwner" },
     },
     "fixture-model",
   );
   assert.equal(request.format.additionalProperties, false);
   const context = JSON.parse(request.prompt);
-  assert.equal(context.history.length, 4);
-  assert.ok(context.history.every(({ text }) => text.length <= 600));
+  assert.equal(context.history.length, 8);
+  assert.ok(context.history.every(({ text }) => text.length <= 1000));
   assert.equal(context.previousPicture, true);
   assert.equal(context.previousArtifact.format, "html");
+  assert.equal(context.previousWork.groups[0].count, 3);
+  assert.equal(context.clarification.question, "По какой теме?");
   assert.doesNotMatch(request.prompt, /private|expired/);
 });

@@ -2,6 +2,12 @@
 
 Last updated: 2026-11-30
 
+## Multi-turn teacher assistant context (2026-11-30)
+
+- Clarification is persisted in the same local chat as its original instruction, subject, attachments and replies. A reply can complete the original work after the worker reconnects or the queued job expires. A clearly independent request leaves the old clarification. Count-only requests with a generic purpose, such as «Подготовь 3 вопроса для зачёта», ask for the topic before generating a plan.
+- The follow-up router and worker receive the recent discussion and a bounded summary of the current native draft or selected work. A same-topic revision can carry the topic, changed count and the requested export together. Explicit append continues an unsaved draft with the earlier questions intact. References to lecture content search using the relevant earlier prompts.
+- SDXL illustration generation and its scheduled autostart are paused on the college iRU. The local marker was renamed to `images.paused`. Explicit illustration requests report the pause without retries, and the cabinet hides the illustration suggestion and the HTML illustration retry while the image provider is offline. Existing PNG downloads and the independent deterministic diagram renderer remain available.
+
 ## Request routing, reliable images and checked outputs (2026-11-30)
 
 - A validated intent routes conversational and explicit requests to chat, work, document, image or diagram. The worker preserves format prohibitions and identifies revision context. Compound requests can export the same reviewed native draft or embed an image in HTML. A failed illustration can be retried against the saved HTML turn without regenerating its text.

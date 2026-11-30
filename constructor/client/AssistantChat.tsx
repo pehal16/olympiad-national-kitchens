@@ -740,24 +740,25 @@ export default function AssistantChat({
                     ))}
                   </details>
                 ) : null}
-                {turn.retry && (
-                  <Button
-                    disabled={busy || isWorking}
-                    onClick={() =>
-                      turn.artifact?.format === "html"
-                        ? void runAction(
-                            "/turns/" + turn.id + "/retry-image",
-                            "POST",
-                            { instruction: turn.retry },
-                          )
-                        : suggestion(turn.retry!)
-                    }
-                  >
-                    {turn.artifact?.format === "html"
-                      ? "Доделать иллюстрацию"
-                      : "Повторить запрос"}
-                  </Button>
-                )}
+                {turn.retry &&
+                  (imageOnline || turn.artifact?.format !== "html") && (
+                    <Button
+                      disabled={busy || isWorking}
+                      onClick={() =>
+                        turn.artifact?.format === "html"
+                          ? void runAction(
+                              "/turns/" + turn.id + "/retry-image",
+                              "POST",
+                              { instruction: turn.retry },
+                            )
+                          : suggestion(turn.retry!)
+                      }
+                    >
+                      {turn.artifact?.format === "html"
+                        ? "Доделать иллюстрацию"
+                        : "Повторить запрос"}
+                    </Button>
+                  )}
                 {turn.role === "assistant" && (
                   <details className="chat-feedback">
                     <summary>

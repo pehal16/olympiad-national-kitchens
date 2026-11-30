@@ -55,6 +55,7 @@ import {
 } from "../../shared/assistant.mjs";
 import {
   assembleWorkQuestions,
+  continueWork,
   isNewWorkRequest,
   resolveWorkPlan,
   readWorkQuestions,
@@ -190,17 +191,20 @@ function workItemType(group, index) {
 
 async function generateWork(job, endpoint) {
   const input = job.input;
+  const localPlan = resolveWorkPlan(null, input);
+  if (localPlan?.state === "clarify")
+    return { clarify: localPlan.question };
   const request = workPlanRequest(input, model);
-  let plan = resolveWorkPlan(await structured(request), input);
+  let plan = resolveWorkPlan(await structured(request).catch(() => null), input);
   if (!plan || (plan.state === "clarify" && input.replies.length)) {
     const retried = resolveWorkPlan(
       await structured({
         ...request,
         options: { ...request.options, temperature: 0.05, num_predict: 3200 },
-      }),
+      }).catch(() => null),
       input,
     );
-    plan = retried || plan;
+    plan = retried || localPlan || plan;
   }
   if (!plan) return { failure: "invalid_plan" };
   if (plan.state === "clarify") return { clarify: plan.question };
@@ -234,9 +238,17 @@ async function generateWork(job, endpoint) {
         count: Math.min(batchSize, group.count - offset),
         itemType: workItemType(group, offset),
       };
-      const previous = questions.map(
-        ({ title, prompt }) => title + ". " + prompt.slice(0, 150),
-      );
+      const previous = [
+        ...(input.workContinuation?.mode === "append" &&
+        Array.isArray(input.previousQuestionTitles)
+          ? input.previousQuestionTitles
+              .slice(0, 24)
+              .map((entry) => String(entry || "").slice(0, 170))
+          : []),
+        ...questions.map(
+          ({ title, prompt }) => title + ". " + prompt.slice(0, 150),
+        ),
+      ];
       const drafted = workQuestionsRequest(
         input,
         batch,
@@ -547,6 +559,8 @@ async function createPictures(input, intent, runtime, single = false) {
       });
       return { pictures };
     }
+    if (!process.env.GKTS_ASSISTANT_IMAGE_PROVIDER)
+      return { pictures, reason: "image_paused" };
     if (!(await imageGeneratorReady())) return { pictures, reason: "offline" };
     if (input.message.length > 2000) return { pictures, reason: "description" };
     const priorImage =
@@ -633,13 +647,30 @@ async function generateIntentChat(input, runtime) {
     };
   const { scope, imageScope, ...context } = input;
   const { setStage } = runtime;
+  const direct = explicitIntent(context);
+  if (!direct || ["chat", "create", "artifact"].includes(direct.action)) {
+    const continued = continueWork(context);
+    if (continued)
+      return continued.action === "create" && direct?.action === "artifact"
+        ? {
+            ...continued,
+            intent: { action: "create", format: "", exportFormat: direct.format },
+          }
+        : continued;
+  }
+  if (context.clarification?.kind === "work") {
+    const firstRequest = context.clarification.instruction;
+    const original = explicitIntent({ message: firstRequest });
+    if (original?.action === "create")
+      return { action: "create", instruction: firstRequest, intent: original };
+  }
   const decision =
-    explicitIntent(context) ||
+    direct ||
     readIntent(
       await structured(intentRequest(context, model), 20_000).catch(() => null),
       context,
     );
-  if (decision?.action === "create")
+  if (direct?.action === "create" && !context.clarification)
     return { action: "create", instruction: input.message, intent: decision };
   if (decision?.action === "image" || decision?.action === "diagram")
     return {
@@ -669,8 +700,26 @@ async function generateIntentChat(input, runtime) {
     };
   }
   setStage("generate");
+  const { previousArtifact, previousPicture, ...chat } = context;
+  if (
+    previousArtifact &&
+    /(?<!\p{L})(?:документ|файл|раздел|абзац|в\s+конце|в\s+начале)\p{L}*(?!\p{L})/iu.test(input.message)
+  ) {
+    chat.relatedDocument = {
+      title: previousArtifact.title,
+      sections: previousArtifact.sections?.map((section) => ({
+        heading: section.heading,
+        text: [...(section.paragraphs || []), ...(section.bullets || [])]
+          .join("\n")
+          .slice(0, 450),
+      })),
+    };
+  }
   const reply = await generateChat(
-    { ...context, previousArtifact: undefined, previousPicture: undefined },
+    {
+      ...chat,
+      suggestedAction: decision?.action === "create" ? "create" : undefined,
+    },
     false,
   );
   if (wantsEvidence(context) && (!reply || reply.action === "answer")) {
@@ -686,7 +735,9 @@ async function generateIntentChat(input, runtime) {
     ).catch(() => null);
     return { action: "evidence", evidence };
   }
-  return reply;
+  return reply?.action === "create" && decision?.action === "create"
+    ? { ...reply, intent: decision }
+    : reply;
 }
 
 async function serveHistory(endpoint, history) {

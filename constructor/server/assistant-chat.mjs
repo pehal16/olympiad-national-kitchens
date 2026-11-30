@@ -21,8 +21,10 @@ import {
   maxAssistantImageBytes,
 } from "../shared/assistant-image.mjs";
 import {
+  continueWork,
   maxWorkFiles,
   maxWorkInstruction,
+  maxWorkQuestions,
   workProfile,
 } from "../shared/assistant-work.mjs";
 import { validateProject } from "./domain.mjs";
@@ -39,6 +41,16 @@ import { fail, id } from "./util.mjs";
 const modelFailure = "Помощник не закончил запрос. Попробуйте ещё раз.";
 const normalize = (value) => value.toLowerCase().replace(/ё/g, "е").trim();
 const links = (projects) => projects.map(({ id, title }) => ({ id, title }));
+const freshSubject =
+  /^(?:(?:а\s+)?теперь[,:\s]+|давай(?:те)?[,:\s]+|пожалуйста[,:\s]+)*(?:(?:совсем\s+)?(?:нов[а-яё]+|друг[а-яё]+)\s+(?:задан|вопрос|тем|поручен)|(?:забудь(?:те)?|отмени(?:те)?)\s+(?:предыдущ|прошл)|(?:объясни(?:те)?|расскажи(?:те)?|что\s+такое|почему|зачем)(?!\p{L})|как\s+(?!(?:и\s+)?(?:раньше|обычно|прежде|(?:в|на|у)\s+(?:предыдущ|прошл)\p{L}*)(?!\p{L})))/iu;
+const referringToEarlier =
+  /^(?:(?:а|и|да|нет|теперь|ещё|еще|ну|хорошо|давай(?:те)?)[,\s]+)*(?:так\s+же|такую\s+же|такой\s+же|то\s+же|аналогично|продолж|добав|замен|передел|исправ|сократ|дополни|упрости|усложни|по\s+(?:этой|той\s+же)|для\s+(?:первого|второго|третьего|студентов|участников))|(?<!\p{L})(?:это|его|её|предыдущее|предыдущую|ту\s+же|те\s+же|той\s+же|ещё\s+\d+|еще\s+\d+)(?!\p{L})/iu;
+const compactContext = (value, limit) =>
+  typeof value === "string"
+    ? value.replace(/\s+/gu, " ").trim().slice(0, limit)
+    : "";
+const canRetryPicture = (reason) =>
+  Boolean(reason && reason !== "image_paused");
 const lectureList = (documents, request) =>
   documents.map((document) => ({
     title: document.title,
@@ -46,6 +58,82 @@ const lectureList = (documents, request) =>
       .map(({ excerpt, locator }) => locator + " · " + excerpt)
       .join("\n"),
   }));
+
+function summaryOfWork(work, planned = []) {
+  return {
+    title: compactContext(work.title, 240),
+    profile: work.profile,
+    groups: work.groups.slice(0, 20).map((group, index) => {
+      const block = planned[index];
+      const types = [...new Set(group.questions.map(({ type }) => type))];
+      const tests = types.filter(
+        (type) => type === "single_choice" || type === "multiple_choice",
+      );
+      return {
+        title: compactContext(group.title, 160),
+        workTitle: compactContext(group.workTitle, 200),
+        topic: compactContext(block?.topic || group.title, 230),
+        count: group.questions.length,
+        format:
+          block?.format ||
+          (tests.length === types.length
+            ? "test"
+            : tests.length
+              ? "mixed"
+              : "interactive"),
+        ...(types.length === 1 ? { itemType: types[0] } : {}),
+        ...(block?.directions
+          ? { directions: compactContext(block.directions, 250) }
+          : {}),
+      };
+    }),
+  };
+}
+
+function earlierWork(thread, target) {
+  const saved = thread.lastWork;
+  const proposal = thread.proposal;
+  if (proposal?.work) {
+    const remembered = saved?.state === "draft" ? saved : null;
+    return {
+      ...(remembered || summaryOfWork(proposal.work)),
+      action: proposal.action,
+      state: "draft",
+      projectId: proposal.target?.id,
+      roundId: proposal.roundId,
+    };
+  }
+  if (saved?.state === "saved" && saved.projectId === target?.id) return saved;
+  if (!target) return undefined;
+  const rounds = target.rounds || [];
+  return {
+    ...summaryOfWork({
+      title: target.title,
+      profile: target.kind === "test" ? "test" : "olympiad",
+      groups: rounds.map((round) => ({ ...round, workTitle: target.title })),
+    }),
+    action: "create",
+    state: "saved",
+    projectId: target.id,
+    ...(rounds.length === 1 ? { roundId: rounds[0].id } : {}),
+  };
+}
+
+function followupSearch(thread, text, clarification) {
+  if (clarification)
+    return [
+      text,
+      ...clarification.replies.slice().reverse(),
+      clarification.instruction,
+    ].join("\n");
+  if (!referringToEarlier.test(text)) return text;
+  const prior = thread.messages
+    .filter((message) => message.role === "user")
+    .slice(-2)
+    .reverse()
+    .map((message) => compactContext(message.text, 1800));
+  return [text, ...prior].join("\n");
+}
 
 function context(project) {
   let remaining = 24;
@@ -237,7 +325,9 @@ export function registerAssistantChat(
       proposal: thread.proposal,
       pending: job
         ? { state: job.state, progress: job.progress, stage: job.stage }
-        : null,
+        : thread.clarification
+          ? { state: "clarify" }
+          : null,
     };
   }
 
@@ -250,6 +340,7 @@ export function registerAssistantChat(
       ["preparing", "queued", "running", "clarify"].includes(job.state)
     )
       return thread;
+    if (thread.clarification) return save(thread, { pendingId: null });
     return append(
       thread,
       "assistant",
@@ -438,7 +529,15 @@ export function registerAssistantChat(
       const thread = await active(await current(req.user, req.params.threadId));
       const job = jobs.get(thread.pendingId);
       if (job) await cancel(job);
-      send(res, detail(job ? await current(req.user, thread.id) : thread));
+      const cancelled = job
+        ? await current(req.user, thread.id)
+        : thread.clarification
+          ? await append(thread, "assistant", "Запрос остановлен.", {
+              clarification: null,
+              pendingId: null,
+            })
+          : thread;
+      send(res, detail(cancelled));
     }),
   );
 
@@ -503,6 +602,9 @@ export function registerAssistantChat(
           : req.body.projectId;
       const visible = service.visible(user, "project");
       const target = visible.find((project) => project.id === targetId) || null;
+      const changedTarget =
+        req.body?.projectId !== undefined &&
+        (targetId || "") !== (thread.target?.id || "");
       const textForSearch = normalize(text);
       const words = textForSearch.match(/[\p{L}\p{N}]{4,}/gu) || [];
       const rank = (project) => {
@@ -526,28 +628,6 @@ export function registerAssistantChat(
         ? thread.title
         : text.replace(/\s+/g, " ").slice(0, 84);
       const attachments = incoming.map(({ title }) => title);
-      const documents = pending
-        ? [...pending.documents, ...incoming]
-        : incoming.length
-          ? incoming
-          : thread.materials || [];
-      if (pending) {
-        fail(
-          text.length <= 2500,
-          "Сократите ответ на уточнение до 2500 символов.",
-        );
-        fail(
-          documents.length <= maxWorkFiles,
-          "До 5 лекций на одно поручение.",
-        );
-        fail(
-          documents
-            .flatMap(({ pages }) => pages)
-            .reduce((size, page) => size + page.text.length, 0) <=
-            maxLectureText,
-          "Суммарный текст превышает 240 000 символов. Разделите материалы.",
-        );
-      }
       const previousArtifact = thread.messages.findLast(
         (item) => item.artifact,
       )?.artifact;
@@ -572,14 +652,46 @@ export function registerAssistantChat(
         history: thread.messages,
       });
       const wantsImage = !artifactFormat && imageIntent({ message: text });
-      const independent =
-        Boolean(illustrate) ||
-        (requestIntent && requestIntent.action !== "chat") ||
-        /^(?:нов[а-яё]+\s+задан|друг[а-яё]+\s+вопрос|объясни|расскажи|как\s+)/iu.test(
+      const unanswered = thread.clarification;
+      const choosesFormat =
+        unanswered &&
+        /формат|(?:word|docx).{0,30}html|html.{0,30}(?:word|docx)/iu.test(
+          unanswered.question,
+        ) &&
+        /^(?:(?:да|нет)[,\s]+)?(?:выбираю\s+|в\s+(?:формате\s+)?)?(?:docx|word|ворд|html|markdown|md)[.!\s]*$/iu.test(
           text,
         );
+      const independent =
+        Boolean(illustrate) ||
+        (!choosesFormat && requestIntent && requestIntent.action !== "chat") ||
+        freshSubject.test(text) ||
+        changedTarget;
+      const clarification = independent ? null : unanswered;
+      const documents = clarification
+        ? [...(thread.materials || []), ...incoming]
+        : incoming.length
+          ? incoming
+          : thread.materials || [];
+      if (clarification) {
+        fail(
+          text.length <= 2500,
+          "Сократите ответ на уточнение до 2500 символов.",
+        );
+        fail(
+          documents.length <= maxWorkFiles,
+          "До 5 лекций на одно поручение.",
+        );
+        fail(
+          documents
+            .flatMap(({ pages }) => pages)
+            .reduce((size, page) => size + page.text.length, 0) <=
+            maxLectureText,
+          "Суммарный текст превышает 240 000 символов. Разделите материалы.",
+        );
+      }
+      const searchText = followupSearch(thread, text, clarification);
       if (
-        !independent &&
+        clarification?.kind === "work" &&
         !artifactFormat &&
         !wantsImage &&
         pending?.work &&
@@ -589,14 +701,11 @@ export function registerAssistantChat(
           thread,
           "user",
           text,
-          { materials: documents },
+          { materials: documents, clarification: null },
           { attachments },
         );
         pending.documents = documents;
-        pending.input.lectures = lectureList(
-          pending.documents,
-          pending.input.instruction + "\n" + text,
-        );
+        pending.input.lectures = lectureList(documents, searchText);
         resume(pending, text);
         return send(res.status(202), detail(updated));
       }
@@ -608,11 +717,9 @@ export function registerAssistantChat(
         chat: {
           threadId: thread.id,
           ...(illustrate ? { illustrate: illustrate.id } : {}),
-          original: (!independent && pending?.chat.original) || text,
-          replies:
-            pending && !independent
-              ? [...(pending.input.replies || pending.chat.replies), text]
-              : [],
+          original: clarification?.instruction || text,
+          replies: clarification ? [...clarification.replies, text] : [],
+          ...(thread.proposal?.work ? { proposalId: thread.proposal.id } : {}),
           revisions: Object.fromEntries(
             projectList.map((p) => [p.id, p.revision]),
           ),
@@ -631,15 +738,27 @@ export function registerAssistantChat(
             : {}),
           mathEnabled: true,
           message: text,
-          ...(!independent && pending?.chat.mathClarification
+          ...(clarification
             ? {
-                calculationContext: [
-                  pending.chat.original,
-                  ...pending.chat.replies,
-                ],
+                clarification,
+                pendingClarification: true,
+                ...(clarification.kind === "math"
+                  ? {
+                      calculationContext: [
+                        clarification.instruction,
+                        ...clarification.replies,
+                      ],
+                    }
+                  : {}),
               }
             : {}),
           history: recentMessages,
+          previousWork: earlierWork(
+            changedTarget
+              ? { ...thread, proposal: null, lastWork: null }
+              : thread,
+            target,
+          ),
           projects: links(projectList),
           currentProjectId: target?.id || "",
           details: detailed.map(context),
@@ -667,7 +786,7 @@ export function registerAssistantChat(
             pages: document.pages.length,
             excerpts: retrieveExcerpts(
               document,
-              text,
+              searchText,
               Math.min(12, Math.floor(16 / documents.length)),
             ).map(({ excerpt, locator }) => ({ text: excerpt, locator })),
           })),
@@ -682,6 +801,7 @@ export function registerAssistantChat(
             title,
             materials: documents,
             target: target ? links([target])[0] : null,
+            clarification: null,
             pendingId: job.id,
           },
           { attachments },
@@ -774,6 +894,20 @@ export function registerAssistantChat(
         {
           proposal: null,
           target: projects.length === 1 ? links(projects)[0] : null,
+          ...(proposal.work && projects.length === 1
+            ? {
+                lastWork: {
+                  ...earlierWork(thread, null),
+                  state: "saved",
+                  projectId: projects[0].id,
+                  roundId:
+                    proposal.roundId ||
+                    (projects[0].rounds.length === 1
+                      ? projects[0].rounds[0].id
+                      : undefined),
+                },
+              }
+            : {}),
         },
         { projects: links(projects), applied: proposalId },
       );
@@ -788,7 +922,7 @@ export function registerAssistantChat(
         thread,
         "assistant",
         text,
-        { pendingId: null, ...data },
+        { pendingId: null, clarification: null, ...data },
         { id: job.replyId, ...extra },
       );
   }
@@ -846,7 +980,9 @@ export function registerAssistantChat(
             : null;
         await settle(job, note, changed ? { messages: changed } : {}, {
           ...(pictures.length ? { picture: pictures[0], pictures } : {}),
-          ...(value.reason && !job.chat.illustrate
+          ...(canRetryPicture(value.reason) &&
+          (intent?.action === "diagram" || value.reason !== "offline") &&
+          !job.chat.illustrate
             ? { retry: job.input.message }
             : {}),
         });
@@ -876,7 +1012,8 @@ export function registerAssistantChat(
             {
               artifact,
               ...(illustration ? { illustrationId: illustration.id } : {}),
-              ...(value.reason && typeof value.retry === "string"
+              ...(canRetryPicture(value.reason) &&
+              typeof value.retry === "string"
                 ? { retry: value.retry.slice(0, maxChatMessage) }
                 : {}),
             },
@@ -906,10 +1043,17 @@ export function registerAssistantChat(
         return false;
       }
       const { action, text, instruction, roundId, edits } = decision;
-      if (action === "clarify" && job.chat.replies.length < (job.input.intentV2 && !decision.mathClarification ? 1 : 3)) {
+      if (
+        action === "clarify" &&
+        job.chat.replies.length <
+          (job.input.intentV2 && !decision.mathClarification ? 1 : 3)
+      ) {
         job.chat.mathClarification = decision.mathClarification === true;
         const firstQuestion = text.indexOf("?");
-        await waitForReply(job, firstQuestion < 0 ? text : text.slice(0, firstQuestion + 1));
+        await waitForReply(
+          job,
+          firstQuestion < 0 ? text : text.slice(0, firstQuestion + 1),
+        );
         return true;
       }
       if (action === "calculate") {
@@ -1012,6 +1156,34 @@ export function registerAssistantChat(
         return false;
       }
       if (target) await save(thread, { target });
+      const interpreted = value?.workContinuation && continueWork(job.input);
+      const continuation =
+        interpreted?.action === action &&
+        interpreted.workContinuation.mode === value.workContinuation.mode
+          ? interpreted.workContinuation
+          : null;
+      const appendProposal =
+        action === "create" &&
+        continuation?.mode === "append" &&
+        thread.proposal?.id === job.chat.proposalId &&
+        thread.proposal?.action === "create"
+          ? thread.proposal
+          : null;
+      const clarification = job.input.clarification;
+      const originalIntent = clarification
+        ? explicitIntent({
+            message: clarification.instruction,
+            previousArtifact: job.input.previousArtifact,
+          })
+        : undefined;
+      const contextualExport =
+        action === "create" &&
+        continuation &&
+        intent?.action === "artifact" &&
+        value.intent?.action === "create" &&
+        value.intent.exportFormat === intent.format
+          ? intent.format
+          : undefined;
       job.chat.work = {
         action,
         target,
@@ -1019,31 +1191,66 @@ export function registerAssistantChat(
         roundId: round?.id,
         roundTitle: round?.title,
         exportFormat:
-          intent?.action === "create" ? intent.exportFormat : undefined,
+          contextualExport ||
+          (intent?.action === "create" && intent.exportFormat) ||
+          (originalIntent?.action === "create" &&
+            originalIntent.exportFormat) ||
+          undefined,
         includeKeys:
           !/(?:без\s+(?:ответов|ключей)|для\s+(?:учеников|студентов|участников))/iu.test(
-            job.input.message,
+            [job.chat.original, ...job.chat.replies].join("\n"),
           ),
+        ...(appendProposal ? { appendProposalId: appendProposal.id } : {}),
       };
       job.projectId = target?.id || null;
       job.work = true;
       job.cache = new Map();
       job.contexts = [];
+      const previousWork = continuation ? job.input.previousWork : undefined;
       job.input = {
         kind: "work",
         profile:
+          continuation?.profile ||
           workProfile(job.input.message) ||
           workProfile(job.chat.original) ||
           workProfile(instruction),
         teacherRules: job.input.teacherRules,
         instruction: job.chat.original.slice(0, maxWorkInstruction),
-        contextInstruction:
+        contextInstruction: [
           instruction === job.chat.original ? "" : instruction,
+          previousWork?.instruction,
+          previousWork?.contextInstruction,
+        ]
+          .filter(Boolean)
+          .join("\n")
+          .slice(0, 9_000),
         replies: [...job.chat.replies],
         inProject: Boolean(target),
+        ...(continuation
+          ? { workContinuation: continuation, previousWork }
+          : {}),
+        ...(appendProposal
+          ? {
+              previousQuestionTitles: appendProposal.work.groups
+                .flatMap((group) =>
+                  group.questions.map(({ prompt }) =>
+                    compactContext(prompt, 160),
+                  ),
+                )
+                .filter(Boolean)
+                .slice(0, 24),
+            }
+          : {}),
         lectures: lectureList(
           job.documents,
-          [job.chat.original, ...job.chat.replies].join("\n"),
+          [
+            job.input.message,
+            ...job.chat.replies.slice(0, -1).reverse(),
+            job.chat.original !== job.input.message ? job.chat.original : "",
+            previousWork?.instruction,
+          ]
+            .filter(Boolean)
+            .join("\n"),
         ),
       };
       resume(job);
@@ -1053,7 +1260,24 @@ export function registerAssistantChat(
     async clarify(job, question) {
       const thread = await jobThread(job);
       if (thread)
-        await append(thread, "assistant", question, {}, { id: job.replyId });
+        await append(
+          thread,
+          "assistant",
+          question,
+          {
+            clarification: {
+              instruction: job.chat.original,
+              question,
+              replies: [...(job.work ? job.input.replies : job.chat.replies)],
+              kind: job.work
+                ? "work"
+                : job.chat.mathClarification
+                  ? "math"
+                  : "chat",
+            },
+          },
+          { id: job.replyId },
+        );
     },
 
     async finish(job, state, result) {
@@ -1066,15 +1290,44 @@ export function registerAssistantChat(
           roundTitle,
           exportFormat,
           includeKeys,
+          appendProposalId,
         } = job.chat.work;
-        const artifact = exportFormat
-          ? artifactFromWork(result.work, exportFormat, { includeKeys })
-          : null;
-        const groups = result.work.groups;
-        const total = groups.reduce(
+        const thread = appendProposalId ? await jobThread(job) : null;
+        const prior = thread?.proposal;
+        if (
+          appendProposalId &&
+          (prior?.id !== appendProposalId || !prior.work)
+        ) {
+          await settle(job, "Черновик изменился. Повторите дополнение.");
+          return;
+        }
+        const work = prior
+          ? {
+              ...prior.work,
+              groups: [
+                ...prior.work.groups,
+                ...result.work.groups.map((group) => ({
+                  ...group,
+                  workTitle: prior.work.groups[0].workTitle,
+                })),
+              ],
+            }
+          : result.work;
+        const total = work.groups.reduce(
           (n, group) => n + group.questions.length,
           0,
         );
+        if (prior && (total > maxWorkQuestions || work.groups.length > 20)) {
+          await settle(
+            job,
+            "Дополнение превысит 40 заданий или 20 разделов. Уменьшите число новых заданий.",
+          );
+          return;
+        }
+        const artifact = exportFormat
+          ? artifactFromWork(work, exportFormat, { includeKeys })
+          : null;
+        const remembered = prior ? earlierWork(thread, null) : null;
         await settle(
           job,
           `Подготовил заданий — ${total}. Проверьте работу, ключи и источники перед сохранением.` +
@@ -1089,7 +1342,21 @@ export function registerAssistantChat(
               revision,
               roundId,
               roundTitle,
-              work: result.work,
+              work,
+            },
+            lastWork: {
+              ...summaryOfWork(work, [
+                ...(remembered?.groups || []),
+                ...(job.plan?.groups || []),
+              ]),
+              state: "draft",
+              action,
+              instruction:
+                remembered?.instruction ||
+                [job.input.instruction, ...job.input.replies]
+                  .join("\n")
+                  .slice(0, maxWorkInstruction),
+              contextInstruction: job.input.contextInstruction,
             },
             ...(target ? { target } : {}),
           },
