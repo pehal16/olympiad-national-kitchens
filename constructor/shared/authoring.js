@@ -77,6 +77,7 @@ export function assistantRounds(groups) {
       q.title = item.prompt;
       q.internal.label = item.title;
       q.explanation = item.explanation;
+      if (typeof item.maxScore === "number") q.maxScore = item.maxScore;
       q.source = [item.evidence, group.standard]
         .filter(Boolean)
         .map((source) =>

@@ -95,13 +95,21 @@ export function openAssistantHistory(file) {
     );
     CREATE INDEX IF NOT EXISTS pictures_owner ON pictures(owner);
     CREATE INDEX IF NOT EXISTS pictures_thread ON pictures(thread);
+    DROP TRIGGER IF EXISTS prune_chat_pictures;
     CREATE TRIGGER IF NOT EXISTS prune_chat_pictures AFTER UPDATE OF data ON chats
     BEGIN
       DELETE FROM pictures WHERE thread=NEW.id
         AND id IS NOT json_extract(NEW.data, '$.pendingId')
+        AND substr(id, 1, length(json_extract(NEW.data, '$.pendingId')) + 1)
+            IS NOT (json_extract(NEW.data, '$.pendingId') || '-')
         AND NOT EXISTS (
           SELECT 1 FROM json_each(NEW.data, '$.messages') AS message
           WHERE json_extract(message.value, '$.picture.id') = pictures.id
+             OR json_extract(message.value, '$.illustrationId') = pictures.id
+             OR EXISTS (
+               SELECT 1 FROM json_each(message.value, '$.pictures') AS variant
+               WHERE json_extract(variant.value, '$.id') = pictures.id
+             )
         );
     END;
   `);
@@ -231,10 +239,18 @@ export function openAssistantHistory(file) {
   return {
     identity,
     perform,
-    storePicture(owner, thread, key, image) {
+    readPicture(owner, thread, key) {
+      if (![owner, thread, key].every(historyId)) return null;
+      const png = picture.get(key, owner, thread)?.png;
+      return png ? Buffer.from(png) : null;
+    },
+    storePicture(owner, thread, key, image, variant = 0) {
       if (
         ![owner, thread, key].every(historyId) ||
-        !(image instanceof Uint8Array)
+        !(image instanceof Uint8Array) ||
+        !Number.isInteger(variant) ||
+        variant < 0 ||
+        variant > 2
       )
         throw issue("invalid_image");
       const bytes = Buffer.from(image);
@@ -247,10 +263,12 @@ export function openAssistantHistory(file) {
       const chat = current.get(thread, owner);
       if (!chat || JSON.parse(chat.data).pendingId !== key)
         throw issue("cancelled_image");
-      if (picture.get(key, owner, thread)) return;
+      const pictureId = variant ? key + "-" + variant : key;
+      if (picture.get(pictureId, owner, thread)) return pictureId;
       if (pictureUsage.get(owner).size + bytes.length > 48 * 1024 * 1024)
         throw issue("image_storage_full");
-      savePicture.run(key, owner, thread, bytes);
+      savePicture.run(pictureId, owner, thread, bytes);
+      return pictureId;
     },
     close: () => db.close(),
   };

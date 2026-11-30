@@ -100,9 +100,15 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     }
   }
 
-  async function call(route, body, login = owner, status = 200) {
+  async function call(
+    route,
+    body,
+    login = owner,
+    status = 200,
+    method = body === undefined ? "GET" : "POST",
+  ) {
     const response = await fetch(base + route, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: login
         ? {
             "Content-Type": "application/json",
@@ -120,10 +126,21 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     return payload.data;
   }
 
+  function download(route, login = owner) {
+    return fetch(base + route, {
+      headers: { Cookie: "constructor_session=" + login.token },
+    });
+  }
+
   await call(worker + "/claim", { ready: true, supportsWork: true }, null);
   const action = { instruction: "Переименуй работу", projectId: project.id };
   await call(chats + "/message", action, owner, 503);
-  const heartbeat = { ready: true, supportsWork: true, supportsChat: true };
+  const heartbeat = {
+    ready: true,
+    supportsWork: true,
+    supportsChat: true,
+    supportsImages: true,
+  };
   await call(worker + "/claim", heartbeat, null);
   await call(chats, undefined, owner, 503);
   syncing = pump();
@@ -203,16 +220,8 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     "Сохранено в редакторе",
   );
   assert.deepEqual(instance.store.list(historyKind), []);
-  const rulesResponse = await fetch(base + chats + "/settings", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Cookie: "constructor_session=" + owner.token,
-      "X-CSRF-Token": owner.csrf,
-    },
-    body: JSON.stringify({ rules: "Краткие задания для первого курса." }),
-  });
-  assert.equal(rulesResponse.status, 200);
+  const originalRules = "Краткие задания для первого курса.";
+  await call(chats + "/settings", { rules: originalRules }, owner, 200, "PUT");
   assert.deepEqual(await call(chats + "/settings", undefined, reader), {
     rules: "",
   });
@@ -226,10 +235,7 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   );
   const documentRoute = chats + "/" + documentThread.id;
   const documentJob = (await call(worker + "/claim", heartbeat, null)).job;
-  assert.equal(
-    documentJob.input.teacherRules,
-    "Краткие задания для первого курса.",
-  );
+  assert.equal(documentJob.input.teacherRules, originalRules);
   await call(
     worker + "/complete",
     {
@@ -258,17 +264,139 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   const downloadRoute =
     documentRoute + "/turns/" + documentTurn.id + "/document";
   await call(downloadRoute, undefined, reader, 404);
-  const exported = await fetch(base + downloadRoute, {
-    headers: { Cookie: "constructor_session=" + owner.token },
-  });
+  const exported = await download(downloadRoute);
   assert.equal(exported.status, 200);
   assert.match(exported.headers.get("content-disposition"), /attachment/u);
   assert.match(await exported.text(), /общий знаменатель/u);
 
+  const feedbackRoute =
+    documentRoute + "/turns/" + documentTurn.id + "/feedback";
+  const example = {
+    choice: "example",
+    note: "Удачный приём — объяснить дробь на примере разметки линейки.",
+  };
+  await call(feedbackRoute, example, reader, 404, "PUT");
+  await call(feedbackRoute, example, owner, 200, "PUT");
+  assert.deepEqual(
+    (await call(documentRoute)).messages.at(-1).feedback,
+    example,
+  );
+  assert.deepEqual(await call(chats + "/settings"), { rules: originalRules });
+  const rule = { choice: "rule", note: "Всегда указывай единицы измерения." };
+  const earlierTurn = (await call(route)).messages.at(-1);
+  const ruleRoute = route + "/turns/" + earlierTurn.id + "/feedback";
+  await call(ruleRoute, rule, owner, 200, "PUT");
+  await call(ruleRoute, rule, owner, 200, "PUT");
+  const updatedRules = originalRules + "\n" + rule.note;
+  assert.deepEqual(await call(chats + "/settings"), { rules: updatedRules });
+  assert.deepEqual(await call(chats + "/settings", undefined, reader), {
+    rules: "",
+  });
+
+  const pngs = [
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOYyicJAAH4AL2AoqraAAAAAElFTkSuQmCC",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgl+wGAADuALTjfVSnAAAAAElFTkSuQmCC",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQ9jYHAAE6AKayMjBwAAAAAElFTkSuQmCC",
+  ].map((encoded) => Buffer.from(encoded, "base64"));
+
+  const illustratedRequest = {
+    instruction: "Сделай HTML-памятку о вулканах со встроенной иллюстрацией.",
+  };
+  await call(documentRoute + "/message", illustratedRequest, owner, 202);
+  const illustratedJob = (await call(worker + "/claim", heartbeat, null)).job;
+  assert.equal(illustratedJob.input.teacherRules, updatedRules);
+  await call(
+    worker + "/complete",
+    {
+      id: illustratedJob.id,
+      lease: illustratedJob.lease,
+      decision: {
+        action: "artifact",
+        intent: { action: "artifact", format: "html", includeImage: true },
+        reason: "offline",
+        retry: illustratedRequest.instruction,
+        artifact: {
+          format: "html",
+          title: "Вулканы",
+          summary: "Памятка по географии",
+          sections: [
+            {
+              heading: "Строение",
+              paragraphs: ["Жерло соединяет кратер с магматическим очагом."],
+              bullets: [],
+            },
+          ],
+        },
+      },
+    },
+    null,
+  );
+  const illustratedTurn = (await call(documentRoute)).messages.at(-1);
+  assert.equal(illustratedTurn.retry, illustratedRequest.instruction);
+  assert.equal(illustratedTurn.illustrationId, undefined);
+  assert.match(illustratedTurn.text, /недоступен/u);
+  const turnRoute = documentRoute + "/turns/" + illustratedTurn.id;
+  const firstVersion = await (await download(turnRoute + "/document")).text();
+  assert.match(firstVersion, /Жерло соединяет кратер/u);
+  assert.doesNotMatch(firstVersion, /data:image\/png;base64/u);
+
+  const retryRoute = turnRoute + "/retry-image";
+  await call(retryRoute, illustratedRequest, reader, 404);
+  await call(retryRoute, { instruction: "Нарисуй дерево." }, owner, 404);
+  await call(retryRoute, illustratedRequest, owner, 202);
+  const retryJob = (await call(worker + "/claim", heartbeat, null)).job;
+  assert.equal(retryJob.input.retryIllustration, true);
+  assert.equal(retryJob.input.message, illustratedRequest.instruction);
+  assert.equal(retryJob.input.previousArtifact.title, "Вулканы");
+  const retryPicture = localHistory.storePicture(
+    user.id,
+    documentThread.id,
+    retryJob.id,
+    pngs[0],
+  );
+  await call(
+    worker + "/complete",
+    {
+      id: retryJob.id,
+      lease: retryJob.lease,
+      decision: {
+        action: "image",
+        intent: { action: "image", format: "" },
+        pictures: [{ id: retryPicture, width: 1, height: 1 }],
+      },
+    },
+    null,
+  );
+  const retriedThread = await call(documentRoute);
+  const updated = retriedThread.messages.find(
+    ({ id }) => id === illustratedTurn.id,
+  );
+  assert.deepEqual(updated.artifact, illustratedTurn.artifact);
+  assert.equal(updated.illustrationId, retryPicture);
+  assert.equal(updated.retry, undefined);
+  assert.equal(retriedThread.messages.at(-1).picture.id, retryPicture);
+  assert.equal(
+    retriedThread.messages.filter((turn) => turn.artifact).length,
+    2,
+  );
+  const illustrated = await download(turnRoute + "/document");
+  assert.equal(illustrated.status, 200);
+  assert.match(
+    illustrated.headers.get("content-security-policy"),
+    /img-src data:/u,
+  );
+  const withPicture = await illustrated.text();
+  assert.match(withPicture, /Жерло соединяет кратер/u);
+  assert.ok(
+    withPicture.includes("data:image/png;base64," + pngs[0].toString("base64")),
+  );
+  await call(turnRoute + "/document", undefined, reader, 404);
+  await call(retryRoute, illustratedRequest, owner, 404);
+
   const imageThread = await call(
     chats + "/message",
     {
-      instruction: "Нарисуй учебную иллюстрацию вулкана.",
+      instruction: "Нарисуй учебную иллюстрацию вулкана в трёх вариантах.",
     },
     owner,
     202,
@@ -279,27 +407,53 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     owner: user.id,
     thread: imageThread.id,
   });
-  const png = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+uHNEAAAAASUVORK5CYII=",
-    "base64",
+  const pictures = pngs.map((png, index) => ({
+    id: localHistory.storePicture(
+      user.id,
+      imageThread.id,
+      imageJob.id,
+      png,
+      index,
+    ),
+    width: 1,
+    height: 1,
+  }));
+  assert.throws(
+    () =>
+      localHistory.storePicture(
+        reader.user.id,
+        imageThread.id,
+        imageJob.id,
+        pngs[0],
+      ),
+    { historyCode: "cancelled_image" },
   );
-  localHistory.storePicture(user.id, imageThread.id, imageJob.id, png);
   await call(
     worker + "/complete",
     {
       id: imageJob.id,
       lease: imageJob.lease,
-      decision: { action: "image", pictureId: imageJob.id },
+      decision: {
+        action: "image",
+        intent: { action: "image", format: "" },
+        pictures,
+      },
     },
     null,
   );
   const imageTurn = (await call(imageRoute)).messages.at(-1);
+  assert.deepEqual(imageTurn.pictures, pictures);
+  assert.deepEqual(imageTurn.picture, pictures[0]);
   const imageFileRoute = imageRoute + "/turns/" + imageTurn.id + "/image";
-  await call(imageFileRoute, undefined, reader, 404);
-  const image = await fetch(base + imageFileRoute, {
-    headers: { Cookie: "constructor_session=" + owner.token },
-  });
-  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  for (const [index, png] of pngs.entries()) {
+    const variant = imageFileRoute + (index ? "/" + index : "");
+    await call(variant, undefined, reader, 404);
+    const image = await download(variant);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  }
+  await call(imageFileRoute + "/3", undefined, owner, 404);
   const deleted = await fetch(base + imageRoute, {
     method: "DELETE",
     headers: {
@@ -308,13 +462,65 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     },
   });
   assert.equal(deleted.status, 200);
-  assert.equal(
-    localHistory.perform({
-      operation: "picture_get",
-      value: { owner: user.id, thread: imageThread.id, id: imageJob.id },
-    }),
-    null,
+  for (const { id } of pictures) {
+    assert.equal(
+      localHistory.perform({
+        operation: "picture_get",
+        value: { owner: user.id, thread: imageThread.id, id },
+      }),
+      null,
+    );
+  }
+
+  await call(documentRoute + "/message", illustratedRequest, owner, 202);
+  const cancelledJob = (await call(worker + "/claim", heartbeat, null)).job;
+  assert.equal((await call(documentRoute)).pending.stage, "plan");
+  const progress = {
+    id: cancelledJob.id,
+    lease: cancelledJob.lease,
+    stage: "image",
+  };
+  assert.deepEqual(
+    await call(worker + "/progress", { ...progress, lease: "wrong" }, null),
+    { active: false },
   );
+  assert.equal((await call(documentRoute)).pending.stage, "plan");
+  assert.deepEqual(await call(worker + "/progress", progress, null), {
+    active: true,
+  });
+  const pending = (await call(documentRoute)).pending;
+  assert.equal(pending.state, "running");
+  assert.equal(pending.stage, "image");
+  await call(documentRoute + "/cancel", {}, reader, 404);
+  const cancelled = await call(documentRoute + "/cancel", {});
+  assert.equal(cancelled.pending, null);
+  assert.equal(cancelled.messages.at(-1).text, "Запрос остановлен.");
+  assert.deepEqual(await call(worker + "/progress", progress, null), {
+    active: false,
+  });
+  assert.throws(
+    () =>
+      localHistory.storePicture(
+        user.id,
+        documentThread.id,
+        cancelledJob.id,
+        pngs[0],
+      ),
+    { historyCode: "cancelled_image" },
+  );
+  assert.deepEqual(
+    await call(
+      worker + "/complete",
+      {
+        id: cancelledJob.id,
+        lease: cancelledJob.lease,
+        decision: { action: "answer", text: "Ответ после отмены запроса." },
+      },
+      null,
+    ),
+    { received: true },
+  );
+  assert.deepEqual((await call(documentRoute)).messages, cancelled.messages);
   bridge.abort();
   await syncing;
   const device = localHistory.identity;
@@ -326,6 +532,16 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     value: { owner: user.id, id: initial.id },
   });
   assert.match(reopened.data, /Учебная работа по химии/u);
+  const reopenedDocument = localHistory.perform({
+    operation: "get",
+    value: { owner: user.id, id: documentThread.id },
+  });
+  assert.deepEqual(
+    JSON.parse(reopenedDocument.data).messages.find(
+      ({ id }) => id === documentTurn.id,
+    ).feedback,
+    example,
+  );
   assert.equal(
     localHistory.perform({
       operation: "get",

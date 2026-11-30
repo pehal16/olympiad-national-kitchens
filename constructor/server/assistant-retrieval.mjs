@@ -25,34 +25,49 @@ const stop = new Set([
   "раздел",
 ]);
 
-function words(text) {
+function terms(text) {
   const source = text.normalize("NFKC").toLowerCase().replaceAll("ё", "е");
-  return new Set(
-    (source.match(/[\p{L}\p{N}]{3,}/gu) || [])
-      .filter((word) => !stop.has(word))
-      .map((word) =>
-        word.length >= 6
+  return (source.match(/[\p{L}][\p{L}\p{N}]{2,}|\p{N}+(?:[.,]\p{N}+)?/gu) || [])
+    .filter((word) => !stop.has(word))
+    .map((word) =>
+      /^\d/u.test(word)
+        ? word.replace(",", ".")
+        : word.length >= 6
           ? word.slice(0, -2)
           : word.length >= 5
             ? word.slice(0, -1)
             : word,
-      ),
-  );
+    );
 }
 
-export function retrieveExcerpts(document, request, limit = 6) {
+function lexical(text) {
+  const tokens = terms(text);
+  return {
+    words: new Set(tokens),
+    phrases: new Set(
+      tokens.slice(1).map((token, i) => tokens[i] + " " + token),
+    ),
+  };
+}
+
+export function retrieveExcerpts(
+  document,
+  request,
+  limit = 6,
+  { allowFallback = true } = {},
+) {
   const passages = document.pages.flatMap((page, pageIndex) =>
     clips(page.text).map((excerpt, index) => ({
       excerpt,
       locator: page.locator || "фрагмент " + (index + 1),
       pageIndex,
-      words: words(excerpt),
+      ...lexical(excerpt),
     })),
   );
   const queries = request
     .split(/[\n;?!]+/u)
-    .map(words)
-    .filter((keys) => keys.size)
+    .map(lexical)
+    .filter((keys) => keys.words.size)
     .slice(0, 12);
   if (!passages.length) return [];
   const frequencies = new Map();
@@ -62,9 +77,12 @@ export function retrieveExcerpts(document, request, limit = 6) {
   }
   const weighted = (keys, passage) => {
     let score = 0;
-    for (const key of keys) {
+    for (const key of keys.words) {
       if (passage.words.has(key))
         score += Math.log1p(passages.length / frequencies.get(key));
+    }
+    for (const phrase of keys.phrases) {
+      if (passage.phrases.has(phrase)) score += 2.2;
     }
     return score;
   };
@@ -90,9 +108,12 @@ export function retrieveExcerpts(document, request, limit = 6) {
     if (selected.size >= limit) break;
     select(keys);
   }
-  const combined = new Set(queries.flatMap((keys) => [...keys]));
+  const combined = {
+    words: new Set(queries.flatMap((keys) => [...keys.words])),
+    phrases: new Set(queries.flatMap((keys) => [...keys.phrases])),
+  };
   while (selected.size < limit && select(combined, true)) {}
-  if (selected.size < Math.min(3, limit)) {
+  if (allowFallback && selected.size < Math.min(3, limit)) {
     for (const fraction of [0, 0.5, 1]) {
       if (selected.size >= limit) break;
       selected.add(passages[Math.round((passages.length - 1) * fraction)]);

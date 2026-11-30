@@ -2,8 +2,33 @@ import { request as httpsRequest } from "node:https";
 import { networkInterfaces } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { artifactIntent, artifactRequest, readArtifact } from "../../shared/assistant-artifact.mjs";
-import { generateImage, imageGeneratorReady } from "../../shared/assistant-image.mjs";
+import {
+  applyArtifactRepair,
+  artifactIntent,
+  artifactRepairRequest,
+  artifactRequest,
+  readArtifact,
+} from "../../shared/assistant-artifact.mjs";
+import {
+  generateImage,
+  imageGeneratorReady,
+  imageOptions,
+} from "../../shared/assistant-image.mjs";
+import {
+  diagramRequest,
+  readDiagram,
+  renderDiagram,
+} from "../../shared/assistant-diagram.mjs";
+import {
+  explicitIntent,
+  intentRequest,
+  readIntent,
+} from "../../shared/assistant-intent.mjs";
+import {
+  verificationRequest,
+  wantsEvidence,
+} from "../../shared/assistant-evidence.mjs";
+import { assistantReason } from "../../shared/assistant-jobs.mjs";
 import {
   chatMathRequest,
   chatRequest,
@@ -15,7 +40,10 @@ import {
   mathInputIssue,
   mathSource,
 } from "../../shared/assistant-math.mjs";
-import { historyWireBytes, openAssistantHistory } from "../../shared/assistant-history.mjs";
+import {
+  historyWireBytes,
+  openAssistantHistory,
+} from "../../shared/assistant-history.mjs";
 import {
   defaultModel,
   ollamaRequest,
@@ -60,7 +88,14 @@ async function json(url, { body, headers, timeout = 5000 } = {}) {
   return response.json();
 }
 
-async function cabinetJson(url, body, headers, networkInterface, timeout, limit) {
+async function cabinetJson(
+  url,
+  body,
+  headers,
+  networkInterface,
+  timeout,
+  limit,
+) {
   if (!networkInterface || !url.startsWith("https:"))
     return json(url, { body, headers, timeout });
 
@@ -188,7 +223,10 @@ async function generateWork(job, endpoint) {
     let reviewed = true;
     let standardId = "",
       standardQuote = "";
-    const numerical = /расчет|расчёт|вычисл|формул|уравнен|плотност|электрическ/iu.test(group.topic + " " + group.directions);
+    const numerical =
+      /расчет|расчёт|вычисл|формул|уравнен|плотност|электрическ/iu.test(
+        group.topic + " " + group.directions,
+      );
     const batchSize = group.format === "test" ? (numerical ? 4 : 10) : 1;
     for (let offset = 0; offset < group.count; offset += batchSize) {
       const batch = {
@@ -398,7 +436,10 @@ async function completeCalculation(input, decision) {
   );
   if (corrected?.action === "clarify")
     return { ...corrected, mathClarification: true };
-  if (corrected?.action === "calculate" && !mathInputIssue(corrected.math, source))
+  if (
+    corrected?.action === "calculate" &&
+    !mathInputIssue(corrected.math, source)
+  )
     return corrected;
   return {
     action: "clarify",
@@ -407,20 +448,22 @@ async function completeCalculation(input, decision) {
   };
 }
 
-async function generateChat(input) {
-  const format = input.artifactEnabled && artifactIntent(input);
+async function generateChat(input, legacy = true) {
+  const format = legacy && input.artifactEnabled && artifactIntent(input);
   if (format) {
     const request = artifactRequest(input, model, format);
     const candidate = await structured(request);
     const artifact = readArtifact(candidate && { ...candidate, format });
     return { action: "artifact", artifact };
   }
-  if (isNewWorkRequest(input.message, Boolean(input.history?.length)))
+  if (legacy && isNewWorkRequest(input.message, Boolean(input.history?.length)))
     return readChatDecision({ action: "create", instruction: input.message });
   if (input.mathEnabled) {
     const exact = explicitConversion(input.message);
     if (exact) return readChatDecision({ action: "calculate", math: exact });
-    if (isCalculationRequest(input.message, Boolean(input.calculationContext))) {
+    if (
+      isCalculationRequest(input.message, Boolean(input.calculationContext))
+    ) {
       const decision = readChatDecision(
         await structured(chatMathRequest(input, model)),
       );
@@ -429,18 +472,238 @@ async function generateChat(input) {
     }
   }
   const request = chatRequest(input, model);
-  const result = readChatDecision(await structured(request));
+  let result = readChatDecision(await structured(request));
+  if (!result && !legacy) {
+    result = readChatDecision(await structured({
+      ...request,
+      system: request.system + "\nПредыдущая попытка нарушила схему. Верни один короткий JSON строго по заданной форме.",
+      options: { ...request.options, temperature: 0, num_predict: 1700 },
+    }, 35_000).catch(() => null));
+  }
   return result?.action === "calculate" && input.mathEnabled
     ? completeCalculation(input, result)
     : result;
 }
 
+async function createDocument(input, format, setStage) {
+  const request = artifactRequest(input, model, format);
+  const raw = await structured(request, 90_000);
+  setStage("validate");
+  const artifact = readArtifact(raw && { ...raw, format });
+  if (artifact) return artifact;
+  const repair = artifactRepairRequest(input, model, format, raw);
+  if (!repair) return null;
+  return applyArtifactRepair(raw, await structured(repair, 35_000), format);
+}
+
+async function pictureDescription(message, revise) {
+  const result = await structured(
+    {
+      model,
+      stream: false,
+      think: false,
+      keep_alive: 0,
+      options: { num_ctx: 8192, num_predict: 350, temperature: 0.1 },
+      format: {
+        type: "object",
+        properties: { prompt: { type: "string" } },
+        required: ["prompt"],
+        additionalProperties: false,
+      },
+      system:
+        "Describe the requested illustration in English for a local image generator. Preserve every explicit object, count, color, orientation, background and placement. Describe one visual scene only. If asked to illustrate a document, describe the requested illustration rather than the document. When editing, specify the changed attribute and the objects and composition that should remain. Do not invent text labels. Return only JSON.",
+      prompt: JSON.stringify({ message, revise }),
+    },
+    19_000,
+  ).catch(() => null);
+  return typeof result?.prompt === "string" &&
+    result.prompt.trim() &&
+    result.prompt.length <= 2000
+    ? result.prompt.trim()
+    : undefined;
+}
+
+async function createPictures(input, intent, runtime, single = false) {
+  const { job, history, setStage, signal } = runtime;
+  if (!history || !input.scope) return { pictures: [], reason: "delivery" };
+  const { owner, thread } = input.scope;
+  const pictures = [];
+  let providerJob;
+  try {
+    if (intent.action === "diagram") {
+      setStage("generate");
+      const spec = readDiagram(
+        await structured(diagramRequest(input, model), 65_000),
+        input,
+      );
+      if (!spec) return { pictures, reason: "diagram" };
+      const png = await renderDiagram(spec, { signal });
+      setStage("save");
+      const id = history.storePicture(owner, thread, job.id, png);
+      pictures.push({
+        id,
+        width: png.readUInt32BE(16),
+        height: png.readUInt32BE(20),
+      });
+      return { pictures };
+    }
+    if (!(await imageGeneratorReady())) return { pictures, reason: "offline" };
+    if (input.message.length > 2000) return { pictures, reason: "description" };
+    const priorImage =
+      intent.reviseImage && input.previousPicture
+        ? history.readPicture(owner, thread, input.previousPicture.id)
+        : undefined;
+    if (intent.reviseImage && !priorImage)
+      return { pictures, reason: "source_image" };
+    const { width, height, count, seed } = imageOptions(input);
+    const prompt = await pictureDescription(input.message, Boolean(priorImage));
+    const deadline = Date.now() + (single ? 105_000 : 215_000);
+    for (let i = 0; i < (single ? 1 : count); i++) {
+      signal.throwIfAborted();
+      setStage("image");
+      const argumentsForImage = {
+        message: input.message,
+        prompt,
+        priorImage,
+        width,
+        height,
+        signal,
+        seed: seed === undefined || !i ? seed : (seed + i) >>> 0,
+        onStage(details) {
+          if (typeof details?.promptId === "string")
+            providerJob = details.promptId;
+          if (details?.stage === "saving") setStage("validate");
+        },
+      };
+      let png;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const remaining = deadline - Date.now();
+        if (remaining < 1000) return { pictures, reason: "timeout" };
+        try {
+          png = await generateImage({
+            ...argumentsForImage,
+            timeoutMs: Math.min(remaining, 105_000),
+          });
+          break;
+        } catch (error) {
+          if (
+            attempt ||
+            signal.aborted ||
+            !["assistant_image_transport", "assistant_image_result"].includes(
+              error.code,
+            ) ||
+            deadline - Date.now() < 12_000
+          )
+            throw error;
+          await delay(500, undefined, { signal });
+        }
+      }
+      setStage("save");
+      const id = history.storePicture(owner, thread, job.id, png, i);
+      pictures.push({
+        id,
+        width: png.readUInt32BE(16),
+        height: png.readUInt32BE(20),
+      });
+    }
+    return { pictures };
+  } catch (error) {
+    const reason = /_prior$/u.test(error.code || "")
+        ? "source_image"
+        : assistantReason(error);
+    return { pictures, reason };
+  } finally {
+    if (providerJob)
+      console.log(
+        JSON.stringify({
+          event: "assistant_image_job",
+          job: job.id,
+          providerJob,
+          outputs: pictures.length,
+        }),
+      );
+  }
+}
+
+async function generateIntentChat(input, runtime) {
+  if (input.retryIllustration)
+    return {
+      action: "image",
+      ...(await createPictures(input, { action: "image" }, runtime, true)),
+    };
+  const { scope, imageScope, ...context } = input;
+  const { setStage } = runtime;
+  const decision =
+    explicitIntent(context) ||
+    readIntent(
+      await structured(intentRequest(context, model), 20_000).catch(() => null),
+      context,
+    );
+  if (decision?.action === "create")
+    return { action: "create", instruction: input.message, intent: decision };
+  if (decision?.action === "image" || decision?.action === "diagram")
+    return {
+      action: "image",
+      intent: decision,
+      ...(await createPictures(input, decision, runtime)),
+    };
+  if (decision?.action === "artifact") {
+    setStage("generate");
+    const artifact = await createDocument(context, decision.format, setStage);
+    const result = { action: "artifact", intent: decision, artifact };
+    if (!artifact || !decision.includeImage) return result;
+    const illustrated = await createPictures(
+      input,
+      { action: "image" },
+      runtime,
+      true,
+    );
+    return {
+      ...result,
+      ...illustrated,
+      ...(illustrated.reason
+        ? {
+            retry: input.message,
+          }
+        : {}),
+    };
+  }
+  setStage("generate");
+  const reply = await generateChat(
+    { ...context, previousArtifact: undefined, previousPicture: undefined },
+    false,
+  );
+  if (wantsEvidence(context) && (!reply || reply.action === "answer")) {
+    setStage("validate");
+    if (/фгос|https:\/\//iu.test(input.message)) {
+      const referenced = await runtime.evidence().catch(() => null);
+      if (Array.isArray(referenced?.attachments))
+        context.attachments = referenced.attachments;
+    }
+    const evidence = await structured(
+      verificationRequest(context, model, reply?.text || ""),
+      50_000,
+    ).catch(() => null);
+    return { action: "evidence", evidence };
+  }
+  return reply;
+}
+
 async function serveHistory(endpoint, history) {
   while (true) {
     try {
-      const { job } = await endpoint("/history/claim", { identity: history.identity }, 14000, historyWireBytes);
+      const { job } = await endpoint(
+        "/history/claim",
+        { identity: history.identity },
+        14000,
+        historyWireBytes,
+      );
       if (!job) continue;
-      const result = { identity: history.identity, id: job.id, lease: job.lease };
+      const result = {
+        identity: history.identity,
+        id: job.id,
+        lease: job.lease,
+      };
       try {
         result.value = history.perform(job);
       } catch (error) {
@@ -498,49 +761,149 @@ async function work() {
       console.log(`${new Date().toISOString()} ${message}`);
     previousStatus = message;
   };
+  let pulsing = false;
+  const pulse = async () => {
+    if (pulsing) return;
+    pulsing = true;
+    try {
+      const [ready, generator] = await Promise.all([
+        modelPresent().catch(() => false),
+        imageGeneratorReady().catch(() => false),
+      ]);
+      await endpoint("/pulse", {
+        ready,
+        supportsImages: Boolean(history && generator),
+      });
+    } catch {
+      // The older cabinet will continue receiving the ordinary claim heartbeat.
+    } finally {
+      pulsing = false;
+    }
+  };
+  setInterval(pulse, 7500).unref();
   while (true) {
     try {
       const ready = await modelPresent().catch(() => false);
-      const supportsImages = Boolean(history && await imageGeneratorReady().catch(() => false));
-      const { job } = await endpoint("/claim", {
-        ready,
-        supportsTests: true,
-        supportsWork: true,
-        supportsChat: true,
-        supportsImages,
-      }, 5000, 384 * 1024);
+      const supportsImages = Boolean(
+        history && (await imageGeneratorReady().catch(() => false)),
+      );
+      const { job } = await endpoint(
+        "/claim",
+        {
+          ready,
+          supportsTests: true,
+          supportsWork: true,
+          supportsChat: true,
+          supportsImages,
+        },
+        5000,
+        384 * 1024,
+      );
       status(ready ? "Помощник подключён." : "Ожидание локальной модели.");
       if (job) {
         let completion;
         try {
           if (job.input?.kind === "work") {
             completion = await generateWork(job, endpoint);
+          } else if (job.input?.kind === "chat" && job.input.intentV2) {
+            const controller = new AbortController();
+            let stage = "plan";
+            let checking = false;
+            const progress = async () => {
+              if (checking) return;
+              checking = true;
+              try {
+                const value = await endpoint(
+                  "/progress",
+                  { id: job.id, lease: job.lease, stage },
+                  2800,
+                );
+                if (value.active === false) controller.abort();
+              } catch {
+                // Keep an accepted job alive through a short cabinet disconnect.
+              } finally {
+                checking = false;
+              }
+            };
+            const timer = setInterval(progress, 2500);
+            const start = Date.now();
+            try {
+              const decision = await generateIntentChat(job.input, {
+                job,
+                history,
+                signal: controller.signal,
+                evidence: () =>
+                  endpoint(
+                    "/evidence",
+                    { id: job.id, lease: job.lease },
+                    35_000,
+                    384 * 1024,
+                  ),
+                setStage(value) {
+                  stage = value;
+                  void progress();
+                },
+              });
+              completion = decision
+                ? { decision }
+                : { failure: "local_failure" };
+            } finally {
+              clearInterval(timer);
+              console.log(
+                JSON.stringify({
+                  event: "assistant_job",
+                  job: job.id,
+                  stage,
+                  outcome:
+                    completion?.decision?.reason ||
+                    completion?.decision?.action ||
+                    "failure",
+                  elapsedMs: Date.now() - start,
+                }),
+              );
+            }
           } else if (job.input?.imageScope) {
             const { owner, thread } = job.input.imageScope;
             let decision = { action: "image", reason: "offline" };
             if (supportsImages) {
               try {
-                const described = await structured({
-                  model,
-                  stream: false,
-                  think: false,
-                  keep_alive: 0,
-                  options: { num_ctx: 4096, num_predict: 240, temperature: 0.1 },
-                  format: {
-                    type: "object",
-                    properties: { prompt: { type: "string" } },
-                    required: ["prompt"],
-                    additionalProperties: false,
+                const described = await structured(
+                  {
+                    model,
+                    stream: false,
+                    think: false,
+                    keep_alive: 0,
+                    options: {
+                      num_ctx: 4096,
+                      num_predict: 240,
+                      temperature: 0.1,
+                    },
+                    format: {
+                      type: "object",
+                      properties: { prompt: { type: "string" } },
+                      required: ["prompt"],
+                      additionalProperties: false,
+                    },
+                    system:
+                      "Describe the requested illustration in clear English for an image generator. Keep the objects, spatial relations and style specified by the user. Return only prompt. Avoid extra text, captions and invented labels.",
+                    prompt: JSON.stringify({
+                      request: job.input.message.slice(0, 2400),
+                    }),
                   },
-                  system: "Describe the requested illustration in clear English for an image generator. Keep the objects, spatial relations and style specified by the user. Return only prompt. Avoid extra text, captions and invented labels.",
-                  prompt: JSON.stringify({ request: job.input.message.slice(0, 2400) }),
-                }, 19_000).catch(() => null);
-                const image = await generateImage({ message: job.input.message, prompt: described?.prompt });
+                  19_000,
+                ).catch(() => null);
+                const image = await generateImage({
+                  message: job.input.message,
+                  prompt: described?.prompt,
+                });
                 history.storePicture(owner, thread, job.id, image);
                 decision = { action: "image", pictureId: job.id };
               } catch (error) {
-                decision.reason = error.historyCode ||
-                  (error.code === "assistant_image_description" ? "description" : "generation_failed");
+                decision.reason =
+                  error.historyCode ||
+                  (error.code === "assistant_image_description"
+                    ? "description"
+                    : "generation_failed");
               }
             }
             completion = { decision };
@@ -576,7 +939,7 @@ async function work() {
           );
         }
         // An acknowledgement can be lost after the cabinet accepts the result.
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 7; attempt++) {
           try {
             await endpoint("/complete", {
               id: job.id,
@@ -586,8 +949,8 @@ async function work() {
             break;
           } catch (error) {
             if ([404, 409].includes(error.status)) break;
-            if (attempt === 2) throw error;
-            await delay(1000);
+            if (attempt === 6) throw error;
+            await delay(Math.min(5000, 1000 * (attempt + 1)));
           }
         }
       }
