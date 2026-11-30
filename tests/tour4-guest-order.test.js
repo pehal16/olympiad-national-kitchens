@@ -76,6 +76,17 @@ for (const q of bank) {
   });
 }
 
+test("guest order 7 serves блинчики and describes сырники as биточки", () => {
+  const order = bank.find((question) => question.guestOrder.number === 7);
+  const pancakes = order.options.find((dish) => dish.isCorrect);
+  const syrniki = order.options.find((dish) => dish.menuDishId === "syrniki_t4_v3");
+  assert.equal(pancakes.menuDishId, "thin_blini");
+  assert.equal(pancakes.text, "Блинчики с вареньем");
+  assert.equal(pancakes.imageAlt, pancakes.text);
+  assert.match(pancakes.description, /^Блинчики /);
+  assert.match(syrniki.description, /биточки из творога/);
+});
+
 test("T4 complete correct/wrong/mixed runs yield 32/0/16 and forged foreign runtime IDs fail", () => {
   const questions = buildVariant(olympiad, { seed: "score-t4" }).questions.filter((q) => q.tourCode === "T4");
   const total = (pick) => questions.reduce((s, q, i) => s + scoreQuestion(q, { selectedOptionId: pick(q, i).id }).finalScore, 0);

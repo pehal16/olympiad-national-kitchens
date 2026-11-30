@@ -143,12 +143,15 @@ test("new spelling policy does not mutate or upgrade an already-issued private k
   assert.equal(matchDetectiveAnswer(issued.answerPolicy, "штудель яблочный"), true);
 });
 
-test("T3 replacement preserves the other nine authored dossiers", () => {
+test("T3 first nine dossiers differ from the historical bank only in two shape clues", () => {
   const authored = JSON.stringify(require('../data/banks/tour3-v1').filter((q, index) => index !== 7).map(({ answerPolicy, ...question }) => question));
   assert.equal(crypto.createHash("sha256").update(authored).digest("hex"),
     "ff94d13e6fc1c877716c476a2260160b71e04029f0f00bd279098b0945aa5edf");
   const previous = require('../data/banks/tour3-v1');
-  assert.deepEqual(bank.slice(0,9),previous.slice(0,9),'only the tenth dossier changes in edition 4');
+  const expected = structuredClone(previous.slice(0, 9));
+  expected[0].clues.find((clue) => clue.label === "Форма").text = "Небольшие биточки";
+  expected[1].clues.find((clue) => clue.label === "Форма").text = "Небольшие оладьи";
+  assert.deepEqual(bank.slice(0, 9), expected);
   const oldFalafel=structuredClone(previous[9]),snapshot=JSON.stringify(oldFalafel);
   assert.equal(scoreQuestion(oldFalafel,{text:'фалафель'}).finalScore,3);
   assert.equal(scoreQuestion(oldFalafel,{text:'солянка'}).finalScore,0);

@@ -213,14 +213,14 @@
     "id": "syrniki",
     "title": "Сырники",
     "source": "docs/olympiad-t3-source-register.md",
-    "description": "Творог; Небольшие порции в виде лепёшек; Обычно обжаривают на сковороде",
+    "description": "Небольшие биточки из творога. Обычно их обжаривают на сковороде.",
     "imageUrl": "/assets/olympiad/story/v1/plates/syrniki.webp"
   },
   {
     "id": "draniki",
     "title": "Драники",
     "source": "docs/olympiad-t3-source-register.md",
-    "description": "Тёртый сырой картофель; Небольшие плоские порции; Обжаривают на сковороде",
+    "description": "Небольшие оладьи из тёртого сырого картофеля, обжаренные на сковороде.",
     "imageUrl": "/assets/olympiad/story/v1/plates/draniki.webp"
   },
   {
@@ -323,9 +323,9 @@
   },
   {
     "id": "thin_blini",
-    "title": "Тонкие блины с вареньем",
+    "title": "Блинчики с вареньем",
     "source": "/assets/olympiad/tour4/t4-menu-v1-a10f479e6bc2.webp",
-    "description": "Тонкие гибкие блины со сковороды, сложенные или свёрнутые; ягодное варенье отдельно.",
+    "description": "Блинчики со сковороды, сложенные или свёрнутые. Ягодное варенье подают отдельно.",
     "imageUrl": "/assets/olympiad/story/v1/plates/thin_blini.webp"
   },
   {
