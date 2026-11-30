@@ -237,3 +237,22 @@ test("a semantic brief uses the current reply and keeps attachment names out of 
   assert.equal(attached?.plan.groups[0]?.topic, title);
   assert.equal(attached.plan.groups[0].query, "");
 });
+
+test("an exact modification can also request a separately phrased export", () => {
+  const previousWork = {
+    state: "draft",
+    action: "create",
+    profile: "test",
+    title: "Контрольная по лесным экосистемам",
+    groups: [{
+      title: "Лесные экосистемы",
+      topic: "лесным экосистемам",
+      count: 12,
+      format: "test",
+    }],
+  };
+  assert.deepEqual(explicitIntent({
+    message: "Тема прежняя: оставь ровно пятнадцать вопросов. Нужна версия в формате Word.",
+    previousWork,
+  }), { action: "artifact", format: "docx" });
+});

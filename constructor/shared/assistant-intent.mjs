@@ -2,6 +2,7 @@ import { artifactIntent } from "./assistant-artifact.mjs";
 import { isCalculationRequest } from "./assistant-chat.mjs";
 import { imageIntent } from "./assistant-image.mjs";
 import {
+  continueWork,
   isNewWorkRequest,
   parseWorkQuantity,
   readWorkPlan,
@@ -195,6 +196,13 @@ export function explicitIntent(input) {
     return route("chat");
   const { wanted, rejected, exports, mentions } = mentionedFormats(message);
   const requested = wanted.size === 1 ? [...wanted][0] : "";
+  if (
+    requested &&
+    !rejected.has(requested) &&
+    continueWork(input)?.action === "create"
+  ) {
+    return route("artifact", requested);
+  }
   const previousDocument = input.previousArtifact?.format;
   const document = artifactIntent({ ...input, message: head });
   const directWork = createsWork(input, message, head);

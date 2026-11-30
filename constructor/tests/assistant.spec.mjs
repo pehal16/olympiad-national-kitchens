@@ -215,6 +215,44 @@ test("a count before a topic reply and an exact-count revision preserve their wo
   );
 });
 
+test("a request to keep the topic can revise a draft count before an export sentence", () => {
+  const message =
+    "Тема прежняя: оставь ровно пятнадцать вопросов. Нужна версия в формате Word.";
+  const previousWork = {
+    state: "draft",
+    title: "Физика",
+    profile: "test",
+    groups: [{ title: "Рычаги", topic: "рычаги", format: "test", count: 10 }],
+  };
+  const revision = continueWork({ message, previousWork });
+  assert.equal(revision.workContinuation.mode, "revise");
+  assert.equal(revision.instruction, message);
+  assert.equal(revision.workContinuation.groups[0].topic, "рычаги");
+  assert.equal(revision.workContinuation.groups[0].count, 15);
+});
+
+test("a separate work count does not override the quoted sections and their own question counts", () => {
+  const instruction =
+    "Нужны две отдельные проверочные работы: «Луна» — 3 вопроса о фазах Луны; «Солнце» — 5 вопросов о солнечной активности.";
+  assert.equal(explicitIntent({ message: instruction }).action, "create");
+  const plan = resolveWorkPlan(null, { instruction });
+  assert.deepEqual(
+    plan.groups.map(({ workTitle, topic, count }) => [workTitle, topic, count]),
+    [
+      ["Луна", "фазах Луны", 3],
+      ["Солнце", "солнечной активности", 5],
+    ],
+  );
+  assert.equal(
+    resolveWorkPlan(null, { instruction: instruction.replace("две", "три") }),
+    null,
+  );
+  const quoted = resolveWorkPlan(null, {
+    instruction: "Составь 5 вопросов по теме «Энергия»",
+  });
+  assert.equal(quoted.groups[0].topic, "Энергия");
+});
+
 test("a supplied textbook chapter remains usable when plan keywords are in another language", async () => {
   const chapter = new URL(
     "https://openstax.org/books/chemistry-2e/pages/10-1-intermolecular-forces",

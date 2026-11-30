@@ -621,6 +621,13 @@ function frontTopicRequest(value) {
 const independentExport =
   /\s+и\s+(?:сохрани|выгрузи|экспортируй|оформи|приложи)(?:те)?(?=$|[^\p{L}])/iu;
 
+function unquoteTopic(value) {
+  const topic = value.trim();
+  const phrase = topic.replace(/^тем[еу]\s+(?=[«“"])/iu, "");
+  const closing = { "«": "»", "“": "”", '"': '"' }[phrase[0]];
+  return closing && phrase.endsWith(closing) ? phrase.slice(1, -1).trim() : topic;
+}
+
 function trailingCountTopic(prefix, suffix = "") {
   if (suffix && !/^(?:для|с|без|на|и|в|к)\s+/iu.test(suffix)) return "";
   const front = frontTopicRequest(compact(prefix));
@@ -665,7 +672,7 @@ function explicitWorkBlocks(instruction, profile = "") {
     const topic = (namedTopic || details.replace(/^на\s+/iu, ""))
       .split(independentExport)[0];
     const count = countWord(match[1]);
-    const label = text(topic, 180, 3);
+    const label = text(unquoteTopic(topic), 180, 3);
     if (!label || count < 1 || count > maxWorkQuestions) return [];
     const format = blockFormat(match[3], match[2] + " " + details, profile);
     return [
@@ -679,6 +686,38 @@ function explicitWorkBlocks(instruction, profile = "") {
     ];
   });
   return groups.length === matches.length ? groups : [];
+}
+
+const namedWorkHeaderCount = new RegExp(
+  "(?<![\\p{L}\\p{N}])(" + countPattern + ")\\s+(?:отдельн|разн|самостоятельн)\\p{L}*",
+  "iu",
+);
+const namedWorkSection =
+  /^\s*(?:«([^»]+)»|“([^”]+)”|"([^"]+)")\s*[:—–-]\s*(.+)\s*$/u;
+
+function explicitNamedWorks(input, profile = "") {
+  if (input.inProject || !workHasExplicitSeparate(input)) return [];
+  const line = input.replies?.at(-1) || input.instruction;
+  const headerEnd = line.indexOf(":");
+  if (headerEnd < 0 || !separateWorks.test(line.slice(0, headerEnd))) return [];
+  const sections = line.slice(headerEnd + 1).trim().split(/(?:;\s*|\n+)/u);
+  const quantity = line.slice(0, headerEnd).match(namedWorkHeaderCount)?.[1];
+  if (
+    sections.length < 2 ||
+    sections.length > 20 ||
+    (quantity && countWord(quantity) !== sections.length)
+  )
+    return [];
+  const groups = [];
+  for (const section of sections) {
+    const named = section.match(namedWorkSection);
+    if (!named) return [];
+    const title = text(named[1] || named[2] || named[3], 160);
+    const [group, extra] = explicitWorkBlocks(named[4], profile);
+    if (!title || !group || extra) return [];
+    groups.push({ ...group, title, workTitle: title });
+  }
+  return unique(groups.map((group) => group.workTitle)) ? groups : [];
 }
 
 export function isNewWorkRequest(message, hasHistory = false) {
@@ -711,7 +750,8 @@ export function isNewWorkRequest(message, hasHistory = false) {
     return true;
   return Boolean(
     ordered &&
-    ((front && explicitWorkBlocks(value).length) ||
+    (explicitNamedWorks({ instruction: message }).length ||
+      (front && explicitWorkBlocks(value).length) ||
       workNoun(task) ||
       /^(?:(?:нов|учебн|проверочн|итогов|тренировочн|интерактивн)\p{L}*\s+)*(?:тест|работ[ауые]|задани|вопрос|олимпиад|викторин|контрольн)\p{L}*(?=$|[^\p{L}])/iu.test(
         task,
@@ -726,7 +766,7 @@ const sameWork =
 const sameWorkTopic =
   /(?:^|\s)(?:по|про|на тему)\s+([^.!?;]+)/iu;
 const sameTopicLead =
-  /^(?:(?:по\s+)?(?:та\s+же|той\s+же|этой|предыдущей)\s+тем[аеу]|на\s+ту\s+же\s+тему)[,.!—\s]+/iu;
+  /^(?:(?:по\s+)?(?:та\s+же|той\s+же|этой|предыдущей)\s+тем[аеу]|на\s+ту\s+же\s+тему|тем[ау]\s+(?:прежняя|та\s+же|остаётся\s+той\s+же))[,.!:\s—–]+/iu;
 const draftCorrection =
   /^(?:(?:переделай(?:те)?\s*[,—]?\s*|сделай(?:те)?\s+)?(?:чуть\s+)?(?:сложнее|посложнее|проще|попроще|полегче|потруднее)|переделай(?:те)?|без\s+подсказок)[.!\s]*$/iu;
 const countCorrection =
@@ -748,7 +788,9 @@ export function continueWork(input) {
   const head = firstHead
     .replace(sameTopicLead, "")
     .replace(continuationLead, "");
-  const withoutOrder = head.replace(workOrder, "");
+  const withoutOrder = head
+    .replace(workOrder, "")
+    .replace(/^оставь(?:те)?[,\s]+/iu, "");
   const another = sameWork.test(withoutOrder);
   const addition = another ? null : head.match(addWorkLead);
   const body = addition
@@ -929,7 +971,10 @@ export function resolveWorkPlan(candidate, input) {
   }
   const repeatedTopic =
     repeated && (repeated.topic || interpreted?.groups?.[0]?.topic);
-  const explicit = repeatedTopic
+  const namedWorks = explicitNamedWorks(input, profile);
+  const explicit = namedWorks.length
+    ? namedWorks
+    : repeatedTopic
     ? Array.from({ length: repeated.stageCount }, (_, index) => ({
         title: details.round + " " + (index + 1),
         topic: repeatedTopic,
@@ -964,6 +1009,7 @@ export function resolveWorkPlan(candidate, input) {
         ...group,
         topic: explicit[index].topic,
         query: explicit[index].topic.slice(0, 140),
+        workTitle: explicit[index].workTitle || group.workTitle,
       })),
     };
   if (
@@ -999,7 +1045,7 @@ export function resolveWorkPlan(candidate, input) {
       englishSubject: interpreted?.groups?.[index]?.englishSubject || "",
       englishQuery: interpreted?.groups?.[index]?.englishQuery || "",
       query: group.topic.slice(0, 140),
-      workTitle: "",
+      workTitle: group.workTitle || "",
     }));
   });
   return readWorkPlan(
@@ -1532,7 +1578,9 @@ export function workPlanRequest(input, model) {
       profile,
       teacherRules: text(input.teacherRules, 2000),
       latestTeacherClarification: input.replies?.at(-1) || "",
-      explicitBlocks: explicitWorkBlocks(instruction, profile),
+      explicitBlocks: workHasExplicitSeparate(input)
+        ? explicitNamedWorks(input, profile)
+        : explicitWorkBlocks(instruction, profile),
       roundRequirement: uniformRoundSpec(instruction, profile),
     },
     planSchema(profile),
