@@ -684,7 +684,8 @@ async function generateIntentChat(input, runtime) {
       readWorkBrief(classified.work, context)) {
     return { action: "create", instruction: input.message, intent: decision, workBrief: classified.work };
   }
-  if (direct?.action === "create" && !context.clarification)
+  if (decision?.action === "create" && !context.clarification &&
+      (direct?.action === "create" || (!context.previousWork && !context.currentProjectId)))
     return { action: "create", instruction: input.message, intent: decision };
   if (decision?.action === "image" || decision?.action === "diagram")
     return {

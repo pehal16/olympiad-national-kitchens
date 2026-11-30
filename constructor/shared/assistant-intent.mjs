@@ -64,10 +64,12 @@ const plainFile =
 const sourcePhoto =
   /(?<!\p{L})(?:реальн\p{L}*|исходн\p{L}*|оригинальн\p{L}*|существующ\p{L}*)\s+фото\p{L}*|(?:из|со|с)\s+(?:(?:приложенн\p{L}*|вложенн\p{L}*)\s+)?(?:файл\p{L}*|сайт\p{L}*|интернет\p{L}*|pdf)(?!\p{L})/iu;
 const quantityHints =
-  /(?<![\p{L}\p{N}])((?:\p{L}+\s+)?\p{L}+|\d{1,3})\s+(?:(?:коротк|прост|тестов|интерактивн|нов|отдельн|разн)\p{L}*\s+)?(?:задани|вопрос|упражнени|карточ|тест|пункт|задач)\p{L}*(?!\p{L})/giu;
+  /(?<![\p{L}\p{N}])((?:\p{L}+\s+)?\p{L}+|\d{1,3})\s+(?:(?:коротк|прост|тестов|интерактивн|нов|отдельн|разн)\p{L}*\s+)?((?:задани|вопрос|упражнени|карточ|тест|пункт|задач)\p{L}*)(?!\p{L})/giu;
 const unspecifiedTopic =
   /^(?:это|(?:по\s+)?(?:этой|той\s+же|предыдущей)\s+теме|материалы?|тема|предмет|неизвестно)[.?!\s]*$/iu;
 const topicLead = /^(?:на\s+тему|по|про|о|об|обо)\s+(?=[\p{L}\p{N}])/iu;
+const topicCommandTail =
+  /(?:\s+|[,;]\s*)(?:пожалуйста[\s,]+)?(?:сделай|составь|создай|подготовь|собери|разработай|придумай|накидай)(?:те)?(?=$|[^\p{L}]).*$/iu;
 const nonTaskQuantity =
   /^(?:-?(?:й|я|е|м|х|го|му|ом|ый))?\s+(?:курс|класс|балл|год|лет|час|минут|век|глав|страниц|градус)\p{L}*(?!\p{L})/iu;
 const variantQuantity =
@@ -303,6 +305,27 @@ function quantityMatch(source, quote) {
   }));
 }
 
+function itemQuantities(line) {
+  const amounts = [...line.matchAll(quantityHints)]
+    .map((match) => {
+      const phrase = match[1];
+      const exact = parseWorkQuantity(phrase);
+      const lastWord = phrase.split(" ").at(-1);
+      return {
+        match,
+        count: exact ?? parseWorkQuantity(lastWord),
+        start: match.index + (exact === null ? phrase.length - lastWord.length : 0),
+      };
+    })
+    .filter(({ count }) => count !== null);
+  return amounts.filter(({ match }, index) => {
+    const next = amounts[index + 1];
+    if (!next || !/^тест/iu.test(match[2]) || /^тест/iu.test(next.match[2])) return true;
+    const relation = line.slice(match.index + match[0].length, next.start).trim();
+    return !/^(?:из|на|с)$/iu.test(relation);
+  }).map(({ count }) => count);
+}
+
 /** Check the model's short brief against the actual teacher input before drafting. */
 export function readWorkBrief(raw, input) {
   if (!workProfiles.includes(raw?.profile) || !Array.isArray(raw.groups) ||
@@ -320,19 +343,18 @@ export function readWorkBrief(raw, input) {
     instruction: source[0] || "",
     replies: source.slice(1),
   });
-  const explicitAmounts = source.map((line) => [...line.matchAll(quantityHints)]
-    .map((match) => parseWorkQuantity(match[1]) ?? parseWorkQuantity(match[1].split(" ").at(-1)))
-    .filter((count) => count !== null)).findLast((counts) => counts.length) || [];
+  const explicitAmounts = source.map(itemQuantities).findLast((counts) => counts.length) || [];
   const distinctAmounts = [...new Set(explicitAmounts)];
   const groups = [];
   const groundedCounts = [];
   for (const group of raw.groups) {
     const quotation = normalizedQuote(group?.topicQuote, 280);
     const attachmentTopic = quoteMatch(titles, quotation);
-    const topic = attachmentTopic ? quotation : quotation.replace(topicLead, "");
-    if (unspecifiedTopic.test(topic) || parseWorkQuantity(topic) !== null ||
-        (!attachmentTopic && !quoteMatch(source, quotation)) ||
-        !workFormats.includes(group?.format))
+    if ((!attachmentTopic && !quoteMatch(source, quotation)) || !workFormats.includes(group?.format))
+      return null;
+    const topic = attachmentTopic ? quotation : quotation.replace(topicLead, "")
+      .replace(topicCommandTail, "").replace(/[\s.,;:!?…]+$/u, "");
+    if (!topic || unspecifiedTopic.test(topic) || parseWorkQuantity(topic) !== null)
       return null;
     const countQuote = normalizedQuote(group.countQuote, 60);
     const quotedCount = parseWorkQuantity(countQuote);
@@ -373,6 +395,7 @@ export function intentRequest(input, model) {
       "chat — обычный ответ, объяснение, расчёт, поиск реального изображения, вопрос, запрос на добавление в существующую работу, выбор проекта или изменение существующего проекта, уточнение предыдущего задания. Вопрос о том, как сделать файл, изображение или работу, тоже chat.",
       "create — создай новую работу, тест, экзамен, олимпиаду или квест в кабинете. Если прямо просят дополнительно сохранить эту работу в файл, поставь exportFormat=html, docx или md. Новый полный запрос может заменить ожидающее уточнение.",
       "Для create заполни work: profile=test, exam, olympiad или quest; groups — тематические части по порядку. Опечатки, косвенная просьба подготовить проверку знаний и разговорный порядок слов не отменяют поручение. topicQuote — точный фрагмент из слов преподавателя или название приложенного материала, без исправлений, перевода и домысливания. countQuote — только явно указанное число словами или цифрами в его исходной записи, без соседнего существительного; не путай количество заданий с курсом, годом, номером темы или числом вариантов ответа. Если число не указано, оставь countQuote пустым. format=test для вопросов с выбором ответа, interactive для порядка, соответствия и классификации, mixed только для явно смешанного блока. workTitleQuote — точное название отдельной работы, только если явно просят разделить результаты; иначе пустое. При отсутствующей теме не придумывай группы. Для действий кроме create оставь work.profile пустым и work.groups пустым списком.",
+      "Собирай тему и точное число из всех предложений последнего сообщения. Ссылка «под него», «к нему» или «для этого занятия» отсылает к ранее названной теме; цитируй саму тему. Слова «самопроверка», «проверка понимания» или «вопросы» без специальных интерактивных форматов означают test. Отдельное предложение «Всего семь вопросов» задаёт число заданий этой же работы. В конструкции «один тест из пяти вопросов» цитируй «пяти» как число вопросов, а не число работ.",
       "artifact — подготовь или исправь скачиваемый файл. format=html для HTML, docx для Word, md для Markdown, по умолчанию docx. Используй формат предыдущего файла при его правке, если новый формат не запрошен. includeImage=true только для HTML, когда просят добавить изображение именно в этот файл.",
       "image — нарисуй новую свободную иллюстрацию или измени прежнюю. reviseImage=true только если доступна предыдущая картинка и просят изменить её. diagram — создай точную схему, график или учебную карточку с заданными подписями и числами. Изучение смысла схемы относится к chat.",
       "Слова с отрицанием («без HTML», «Word не нужен», «не рисуй») не считаются поручением. Сохраняй явно запрошенные файлы и картинки. Для неприменимых полей верни пустые строки или false. Если требуется выбрать между несколькими существующими работами, файлами или картинками, верни chat.",

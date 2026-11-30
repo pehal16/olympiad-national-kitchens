@@ -209,6 +209,20 @@ test("answer-option and work-variant counts are not question counts", () => {
   }), null);
 });
 
+test("a referenced subject and the number of items survive sentence boundaries", () => {
+  const cases = [
+    ["Подготовила урок про отрицательные числа. Под него нужен один тест из пяти вопросов.", "отрицательные числа", "пяти", "отрицательные числа", 5],
+    ["Нужны задания для самопроверки по растворимости. Всего восемь вопросов.", "по растворимости.", "", "растворимости", 8],
+    ["По средствам наблюдения, пожалуйста, накидай 7 коротких вопросов.", "По средствам наблюдения, пожалуйста, накидай", "7", "средствам наблюдения", 7],
+    ["Можеш сделать 3 упражнения по классификации организмов?", "классификации организмов?", "3", "классификации организмов", 3],
+  ];
+  for (const [message, topicQuote, countQuote, topic, count] of cases) {
+    const result = readWorkBrief({ profile: "test", groups: [{ topicQuote, countQuote, format: "test", workTitleQuote: "" }] }, { message });
+    assert.equal(result?.plan.groups[0].topic, topic, message);
+    assert.equal(result?.plan.groups[0].count, count, message);
+  }
+});
+
 test("a semantic brief uses the current reply and keeps attachment names out of search queries", () => {
   const group = { topicQuote: "дробях", countQuote: "семь", format: "test", workTitleQuote: "" };
   const revised = readWorkBrief({ profile: "test", groups: [group] }, {

@@ -9,7 +9,9 @@ import { zipSync } from "fflate";
 import { createApp, API } from "../server/index.mjs";
 import { validateProject } from "../server/domain.mjs";
 import { researchWorkGroup } from "../server/assistant-sources.mjs";
+import { explicitIntent } from "../shared/assistant-intent.mjs";
 import {
+  continueWork,
   isNewWorkRequest,
   parseWorkQuantity,
   readWorkPlan,
@@ -141,6 +143,76 @@ test("the model cannot replace a directly recognized subject with an unrelated o
   );
   assert.equal(plan.groups[0].topic, "истории театра");
   assert.equal(plan.groups[0].query, "истории театра");
+});
+
+test("a subject can precede the creation command, and a new native test can include an export", () => {
+  for (const [instruction, topic, count, exportFormat] of [
+    [
+      "По технике акварели, пожалуйста, составь 7 тестовых вопросов",
+      "технике акварели",
+      7,
+    ],
+    [
+      "По топологии сетей сделай одну работу, в ней десять тестовых вопросов",
+      "топологии сетей",
+      10,
+    ],
+    [
+      "Оформи проверочный тест на 8 вопросов о мерах длины и выгрузи в Word без ключей",
+      "мерах длины",
+      8,
+      "docx",
+    ],
+  ]) {
+    const route = explicitIntent({ message: instruction });
+    assert.equal(route.action, "create");
+    assert.equal(route.exportFormat, exportFormat);
+    const plan = resolveWorkPlan(null, { instruction });
+    assert.deepEqual(
+      plan.groups.map((group) => [group.topic, group.count]),
+      [[topic, count]],
+    );
+  }
+  for (const instruction of [
+    "Оформи тест в Word",
+    "В Word оформи предыдущий тест",
+    "По истории объясни, как составить 7 вопросов",
+    "По истории не составь 7 вопросов",
+  ]) {
+    assert.equal(isNewWorkRequest(instruction), false);
+    assert.notEqual(explicitIntent({ message: instruction })?.action, "create");
+  }
+});
+
+test("a count before a topic reply and an exact-count revision preserve their work", () => {
+  const instruction = "Сделай проверочную на 6 вопросов";
+  assert.equal(explicitIntent({ message: instruction }).action, "create");
+  assert.deepEqual(resolveWorkPlan(null, { instruction }), {
+    state: "clarify",
+    question: "По какой теме подготовить работу?",
+  });
+  const plan = resolveWorkPlan(null, {
+    instruction,
+    replies: ["Про виды механической энергии."],
+  });
+  assert.deepEqual(
+    plan.groups.map((group) => [group.topic, group.count]),
+    [["виды механической энергии", 6]],
+  );
+  const revision = continueWork({
+    message: "Та же тема. Теперь сделай ровно два вопроса вместо четырёх",
+    previousWork: {
+      state: "draft",
+      title: "Дроби",
+      profile: "test",
+      groups: [{ title: "Дроби", topic: "дроби", format: "test", count: 4 }],
+    },
+  });
+  assert.equal(revision.workContinuation.mode, "revise");
+  assert.deepEqual(
+    revision.workContinuation.groups.map((group) => [group.topic, group.count]),
+    [["дроби", 2]],
+  );
 });
 
 test("a supplied textbook chapter remains usable when plan keywords are in another language", async () => {

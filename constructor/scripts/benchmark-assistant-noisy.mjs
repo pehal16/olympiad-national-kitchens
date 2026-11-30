@@ -9,13 +9,20 @@ import { defaultModel } from "../shared/assistant.mjs";
 
 const split = process.argv[2] || "development";
 const modelEnabled = process.argv.includes("--model");
-if (!["development", "holdout", "all"].includes(split))
-  throw new Error("Выберите development, holdout или all.");
-const holdout =
-  split === "development"
-    ? []
-    : (await import("./assistant-noisy-holdout.mjs")).holdout;
-const samples = split === "holdout" ? holdout : [...development, ...holdout];
+if (!["development", "holdout", "challenge", "all"].includes(split))
+  throw new Error("Выберите development, holdout, challenge или all.");
+const holdout = ["holdout", "all"].includes(split)
+  ? (await import("./assistant-noisy-holdout.mjs")).holdout
+  : [];
+const challenge = ["challenge", "all"].includes(split)
+  ? (await import("./assistant-noisy-challenge.mjs")).challenge
+  : [];
+const samples = {
+  development,
+  holdout,
+  challenge,
+  all: [...development, ...holdout, ...challenge],
+}[split];
 const model = process.env.GKTS_ASSISTANT_MODEL || defaultModel;
 const baselineRevision = "242ee347266c53e573e8d83daf274dd9fc79f06d";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -77,13 +84,6 @@ async function choose(modules, input, allowModel) {
     !direct || ["chat", "create", "artifact"].includes(direct.action)
       ? modules.work.continueWork(input)
       : null;
-  const clarification =
-    input.clarification?.kind === "work" ? input.clarification : null;
-  const originalRoute =
-    clarification &&
-    modules.intent.explicitIntent({
-      message: clarification.instruction,
-    });
   if (continuation)
     return {
       action: continuation.action,
@@ -93,13 +93,20 @@ async function choose(modules, input, allowModel) {
           ? direct.format
           : direct?.exportFormat,
       continuation,
+      path: "work-continuation",
     };
-  if (originalRoute?.action === "create") return originalRoute;
-  if (direct) return direct;
+  if (input.clarification?.kind === "work") {
+    const originalRoute = modules.intent.explicitIntent({
+      message: input.clarification.instruction,
+    });
+    if (originalRoute?.action === "create")
+      return { ...originalRoute, path: "work-clarification" };
+  }
+  if (direct) return { ...direct, path: "direct" };
   if (!allowModel) return null;
   const raw = await infer(modules.intent.intentRequest(input, model));
   const parsed = modules.intent.readIntent(raw, input);
-  return parsed && { ...parsed, raw };
+  return parsed && { ...parsed, raw, path: "model-classifier" };
 }
 
 async function observe(modules, input, allowModel = false) {
@@ -108,6 +115,7 @@ async function observe(modules, input, allowModel = false) {
   const { action, continuation, raw } = decision;
   const route = {
     action,
+    path: decision.path,
     format: decision.format || "",
     exportFormat: decision.exportFormat || "",
   };

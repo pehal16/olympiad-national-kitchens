@@ -290,6 +290,8 @@ const profileWords = [
     "викторину",
     "контрольная",
     "контрольную",
+    "проверочная",
+    "проверочную",
   ],
   ["экзамен", "экзамены", "зачет", "зачеты"],
   ["олимпиада", "олимпиаду", "олимпиады"],
@@ -301,7 +303,7 @@ const countedWords = [
   ["задание", "задания", "заданий"],
 ];
 const workProfileNoun =
-  /^(тест(?:ы|ирование)?|викторин[ау]|контрольн(?:ая|ую)|экзамен(?:ы)?|зач[её]т(?:ы)?|олимпиад[ауы]|(?:(?:веб|мини)-)?квест(?:ы)?)(?![\p{L}\p{N}])/iu;
+  /^(тест(?:ы|ирование)?|викторин[ау]|(?:контрольн|проверочн)(?:ая|ую)|экзамен(?:ы)?|зач[её]т(?:ы)?|олимпиад[ауы]|(?:(?:веб|мини)-)?квест(?:ы)?)(?![\p{L}\p{N}])/iu;
 const qualifierPattern =
   "(?:(?:тестов|интерактивн|разн|отдельн|самостоятельн|прост|сложн|коротк|закрыт|открыт|л[её]гк)(?:ых|их|ые|ие|ого|ому|ой|ым|им)\\s+){0,3}";
 const itemQualifier = new RegExp("^" + qualifierPattern, "iu");
@@ -358,6 +360,16 @@ function workParts(value) {
   const head = value.trimStart().replace(requestHead, "");
   const exact = head.match(workOrder);
   if (exact) return { ordered: true, task: head.slice(exact[0].length) };
+  const formatting = head.match(/^оформи(?:те)?[,\s]+/iu);
+  if (formatting) {
+    const task = head.slice(formatting[0].length);
+    if (
+      workNoun(task) &&
+      topicMarker.test(task.trim()) &&
+      [...workCountView(task).matchAll(countedTopic)].length
+    )
+      return { ordered: true, task };
+  }
   const need = head.match(workNeed);
   if (need)
     return {
@@ -373,7 +385,7 @@ function workParts(value) {
 }
 
 function workNoun(task) {
-  const tail = task.replace(workModifiers, "");
+  const tail = workProfileNoun.test(task) ? task : task.replace(workModifiers, "");
   const exact = tail.match(workProfileNoun);
   const first = exact?.[1] || tail.match(/^[а-яё]+/iu)?.[0];
   if (!first) return null;
@@ -538,6 +550,13 @@ function bareCountedTask(value) {
   );
 }
 
+function bareWorkQuantity(task) {
+  const afterNoun = workNoun(task)?.rest
+    .replace(/^работ[ау](?:\s+|$)/iu, "")
+    .replace(/^(?:на|из|ровно)\s+/iu, "");
+  return bareCountedTask(task) || Boolean(afterNoun && bareCountedTask(afterNoun));
+}
+
 function workTopicMissing(input) {
   if (
     input.workContinuation ||
@@ -550,7 +569,7 @@ function workTopicMissing(input) {
     workParts(compact(input.instruction)).task,
   ).replace(/[.!?]+$/u, "");
   return (
-    bareCountedTask(task) ||
+    bareWorkQuantity(task) ||
     workNoun(task)?.rest === "" ||
     /^(?:(?:учебную|новую|новый|учебный|итоговый)\s+)?(?:тест|работу|олимпиаду|викторину|контрольную(?: работу)?|задания|вопросы|экзамен|зач[её]т|квест)$/iu.test(
       task,
@@ -574,21 +593,48 @@ function explicitWorkInstruction(input) {
   let instruction = reply || input.instruction;
   if (reply && /^(?:по|о|об|про|на тему)\s+/iu.test(reply)) {
     const original = compact(input.instruction).replace(/[.!?]+$/u, "");
-    if (bareCountedTask(workCountView(workParts(original).task)))
+    if (bareWorkQuantity(workCountView(workParts(original).task)))
       instruction = original + " " + reply;
   }
   return instruction;
 }
 
 const amountSeparator = /(?:[,;:—–-]|\s(?:на|из|всего|ровно))\s*$/iu;
+const frontNonCommand =
+  /^(?:(?:пожалуйста|можешь|можете)[,\s]+)*(?:не|как|объясни(?:те)?|расскажи(?:те)?|поясни(?:те)?)(?=$|[^\p{L}])/iu;
+
+function frontTopicRequest(value) {
+  const marked = value.match(topicMarker);
+  if (marked?.index !== 0) return null;
+  const phrasing = marked[1];
+  for (const boundary of phrasing.slice(0, 240).matchAll(/[\s,;:—–]+/gu)) {
+    const topic = phrasing.slice(0, boundary.index).trim();
+    if (!topic) continue;
+    const tail = phrasing.slice(boundary.index + boundary[0].length);
+    if (frontNonCommand.test(tail)) return null;
+    const { ordered, task } = workParts(tail + " ");
+    if (ordered) return { topic, ordered, task: task.trim() };
+  }
+  return null;
+}
+
+const independentExport =
+  /\s+и\s+(?:сохрани|выгрузи|экспортируй|оформи|приложи)(?:те)?(?=$|[^\p{L}])/iu;
 
 function trailingCountTopic(prefix, suffix = "") {
   if (suffix && !/^(?:для|с|без|на|и|в|к)\s+/iu.test(suffix)) return "";
+  const front = frontTopicRequest(compact(prefix));
+  if (front) return front.topic;
   const { task } = workParts(compact(prefix));
   const profileNoun = workNoun(task);
   const prior = profileNoun?.rest ?? task;
   const marked = prior.match(topicMarker);
   if (!marked || (!profileNoun && marked.index !== 0)) return "";
+  if (
+    !profileNoun &&
+    marked[1].split(/[\s,;:]+/u).some((word) => frontNonCommand.test(word))
+  )
+    return "";
   return marked[1]
     .replace(/(?:[\s.,;:!?—–-]+(?:на|из|всего|ровно))?[\s.,;:!?—–-]*$/iu, "")
     .trim();
@@ -616,7 +662,8 @@ function explicitWorkBlocks(instruction, profile = "") {
       (matches.length === 1 && trailingCountTopic(prefix, details));
     if (namedTopic && referencedTopic.test(namedTopic)) return [];
     if (matches.length === 1 && !namedTopic) return [];
-    const topic = namedTopic || details.replace(/^на\s+/iu, "");
+    const topic = (namedTopic || details.replace(/^на\s+/iu, ""))
+      .split(independentExport)[0];
     const count = countWord(match[1]);
     const label = text(topic, 180, 3);
     if (!label || count < 1 || count > maxWorkQuestions) return [];
@@ -636,7 +683,8 @@ function explicitWorkBlocks(instruction, profile = "") {
 
 export function isNewWorkRequest(message, hasHistory = false) {
   const value = compact(message);
-  const topic = value.match(topicMarker)?.[1];
+  const front = frontTopicRequest(value);
+  const topic = front?.topic || value.match(topicMarker)?.[1];
   if (
     (topic && referencedTopic.test(topic)) ||
     (hasHistory && !topic) ||
@@ -648,7 +696,7 @@ export function isNewWorkRequest(message, hasHistory = false) {
     )
   )
     return false;
-  const { ordered, task } = workParts(value);
+  const { ordered, task } = front || workParts(value);
   const counted = workCountView(task);
   const [first, another] = counted.matchAll(countedTopic);
   if (first?.index === 0 && (ordered || explicitWorkBlocks(task).length))
@@ -663,7 +711,8 @@ export function isNewWorkRequest(message, hasHistory = false) {
     return true;
   return Boolean(
     ordered &&
-    (workNoun(task) ||
+    ((front && explicitWorkBlocks(value).length) ||
+      workNoun(task) ||
       /^(?:(?:нов|учебн|проверочн|итогов|тренировочн|интерактивн)\p{L}*\s+)*(?:тест|работ[ауые]|задани|вопрос|олимпиад|викторин|контрольн)\p{L}*(?=$|[^\p{L}])/iu.test(
         task,
       )),
@@ -705,8 +754,9 @@ export function continueWork(input) {
   const body = addition
     ? head.slice(addition[0].length)
     : withoutOrder;
-  const entry = [...body.matchAll(countedTopic)][0];
-  const afterCount = entry ? body.slice(entry[0].length).trim() : "";
+  const countedBody = body.replace(/^(?:ровно|всего)\s+/iu, "");
+  const entry = [...countedBody.matchAll(countedTopic)][0];
+  const afterCount = entry ? countedBody.slice(entry[0].length).trim() : "";
   const shortCount =
     body.match(countCorrection)?.[1] ||
     (!addition && entry?.index === 0 &&
