@@ -6,6 +6,7 @@ Last updated: 2026-12-01
 
 - The organizer's «Проведение» tab groups manual admission, the Moscow opening and closing times, and a countdown. Scheduled admission counts down first to opening and then to closing. The panel advances the server's clock reading with a monotonic browser timer. «По расписанию» restores the saved window after a manual override.
 - The authenticated runs list includes the effective deadline so the countdown follows the actual admission window, including an authorized extension. The current run keeps its existing schedule and publication endpoints. Date drafts survive background refreshes, and the organizer can set a new schedule without changing the personal time already issued to participants.
+- `d0b762c` passed 342 tests and Cloudflare release `46705775622`. Isolated browser checks covered both organizer entry points, switching modes, Moscow date persistence, and both automatic transitions at 320, 390 and 1366 px. Timeweb read-only job `46705562756` found the iRU reverse tunnel absent on the assigned loopback port. The live organizer page and session endpoint returned HTTP 502. Installation on the official desktop is pending access to iRU.
 
 ## Topic boundaries and mixed work in Word (2026-12-01)
 
