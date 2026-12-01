@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-01
 
+## Organizer admission controls and countdown (2026-12-01)
+
+- The organizer's «Проведение» tab groups manual admission, the Moscow opening and closing times, and a countdown. Scheduled admission counts down first to opening and then to closing. The panel advances the server's clock reading with a monotonic browser timer. «По расписанию» restores the saved window after a manual override.
+- The authenticated runs list includes the effective deadline so the countdown follows the actual admission window, including an authorized extension. The current run keeps its existing schedule and publication endpoints. Date drafts survive background refreshes, and the organizer can set a new schedule without changing the personal time already issued to participants.
+
 ## Topic boundaries and mixed work in Word (2026-12-01)
 
 - A model-supplied topic is verified against the teacher's request before stripping command wording, a task label or file delivery instructions. The same source topic is used for native work sections. Attachment names and internal subject wording retain their spelling.

@@ -68,9 +68,13 @@ test('guarded operational migration, SQL gate and publication preserve attempts 
  }
  const retained=await store.loadAttemptById(saved.id);assert.equal(retained.expiresAt,saved.expiresAt);assert.equal(JSON.stringify(retained.variant),JSON.stringify(saved.variant));assert.ok(retained.answers[q.id]);
  await api('/api/admin/login',{method:'POST',body:{password:'synthetic-allowance-admin-password'}});
+ const listed=async()=>(await api('/api/admin/story-runs',{admin:true})).data.find(value=>value.id===run.id);
+ assert.equal((await listed()).effectiveEntryEndsAt,new Date(runs.admissionEndsAt(current)).toISOString());
+ assert.equal((await api('/api/public/olympiad')).data.story.effectiveEntryEndsAt,undefined);
  const window={entryStartsAt:'2099-01-01T05:00:00.000Z',entryEndsAt:'2099-01-01T13:00:00.000Z'};
  assert.equal((await api(`/api/admin/story-runs/${run.id}/schedule`,{method:'PATCH',body:window,admin:true})).status,200);
  assert.equal((await runs.getRun(run.id)).entryGraceMinutes,0,'Saving a new schedule never silently retains allowance');
+ assert.equal((await listed()).effectiveEntryEndsAt,window.entryEndsAt);
  current=await runs.getRun(run.id);shift(Date.now()-60000,0);await runs.publishRun(run.id);
  const published=await runs.getRun(run.id);migrate();assert.deepEqual(await runs.getRun(run.id),published,'Migration cannot change a rescheduled run');
  db.prepare('UPDATE olympiad_story_runs SET event_date=?,entry_starts_at=?,entry_ends_at=?,payload_json=? WHERE id=?').bind(run.date,run.entryStartsAt,run.entryEndsAt,JSON.stringify(run),run.id).run();

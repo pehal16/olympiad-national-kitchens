@@ -1,7 +1,10 @@
 'use strict';
 const remoteOrganizer = /^\/organizer(?:\.html)?\/?$/.test(location.pathname);
 const adminRoute = route => remoteOrganizer ? route.replace(/^\/api\/admin(?=\/|$)/, '/api/organizer') : route;
-const $=id=>document.getElementById(id),state={runs:[],people:[],results:[],runId:'',resultRunId:'',busy:false,refreshing:false,editing:null,editingAttemptId:null,detailRequest:0,preview:null,view:'admission'};
+const $=id=>document.getElementById(id),state={runs:[],people:[],results:[],runId:'',resultRunId:'',busy:false,editing:null,editingAttemptId:null,detailRequest:0,preview:null,view:'admission'};
+let refreshInFlight;
+let admissionClock;
+let updateAdmission = () => {};
 const statusLabels={not_started:'Не начал',in_progress:'Проходит',completed:'Завершил',reviewed:'Завершил',finished:'Завершил',expired:'Время истекло'};
 const formatDate=value=>value?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'medium',timeStyle:'short'}).format(new Date(value)):'—';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
@@ -13,31 +16,155 @@ async function api(route,options={}){
  if(!r.ok||j.ok===false){const error=Error(j.message||`Ошибка сервера: ${r.status}`);error.status=r.status;throw error;}return j.data;
 }
 function localValue(value){return new Date(Date.parse(value)+10800000).toISOString().slice(0,16);}
-function isoValue(value){const d=new Date(value+':00+03:00');if(!Number.isFinite(d.getTime()))throw Error('Укажите дату и время.');return d.toISOString();}
+function isoValue(value){const d=new Date(value+'+03:00');if(!Number.isFinite(d.getTime()))throw Error('Укажите дату и время.');return d.toISOString();}
 function view(name){state.view=name;document.querySelectorAll('[data-panel]').forEach(n=>n.hidden=n.dataset.panel!==name);document.querySelectorAll('[data-view]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.view===name)));}
 function option(select,value,text){const n=el('option',text);n.value=value;select.append(n);}
 function fill(select,items,placeholder,empty=false){const old=select.value;select.replaceChildren();option(select,'',placeholder);if(empty)option(select,'__empty','Не указан');for(const value of [...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')))option(select,value,value);if([...select.options].some(o=>o.value===old))select.value=old;}
 function runLabel(run){return run.entryMode==='anytime'?'Пробный свободный вход':formatDate(run.entryStartsAt)+(run.isCurrent?' · основное':'');}
+const currentRun = () => state.runs.find(run => run.isCurrent);
+
+function admissionView(run, now) {
+  if (run.publishedAt) return { open: false, note: 'Для следующей олимпиады создайте новое проведение.' };
+  if (run.stopped || run.admissionMode === 'closed') {
+    return { open: false, note: 'Приём закрыт вручную. Начатые попытки продолжаются.' };
+  }
+  if (run.admissionMode === 'open') return { open: true, note: 'Приём открыт вручную до выключения.' };
+  if (run.entryMode === 'anytime') return { open: true, note: 'Приём открыт без даты закрытия.' };
+
+  const startsAt = Date.parse(run.entryStartsAt);
+  const endsAt = Date.parse(run.effectiveEntryEndsAt ?? run.entryEndsAt);
+  if (endsAt > startsAt) {
+    if (now < startsAt) return { open: false, deadline: startsAt, label: 'До открытия приёма', note: 'Приём откроется автоматически.' };
+    if (now < endsAt) return { open: true, deadline: endsAt, label: 'До закрытия приёма', note: 'Приём закроется автоматически. Начатые попытки продолжатся.' };
+    if (run.effectiveEntryEndsAt || !run.entryOpen) return { open: false, note: 'Приём по расписанию завершён.' };
+  }
+  return { open: Boolean(run.entryOpen), note: 'Состояние приёма получено с сервера.' };
+}
+
+function formatCountdown(milliseconds) {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  const days = Math.floor(seconds / 86400);
+  const parts = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
+  const clock = parts.map(part => String(part).padStart(2, '0')).join(':');
+  return days ? `${days} дн. ${clock}` : clock;
+}
+
+function mountAdmission(run, head) {
+  const badge = el('span', '', 'admin-badge');
+  badge.setAttribute('role', 'status');
+  head.append(badge);
+
+  const toggle = btn('', () => mutate(`/api/admin/story-runs/${run.id}`, {
+    admissionMode: toggle.getAttribute('aria-checked') === 'true' ? 'closed' : 'open'
+  }, 'PATCH', 'story-run-message'), 'button admission-switch');
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-label', 'Приём участников');
+  const track = el('span', undefined, 'admission-switch-track');
+  track.setAttribute('aria-hidden', 'true');
+  const toggleText = el('span');
+  toggle.append(track, toggleText);
+
+  const auto = btn('По расписанию', () => mutate(`/api/admin/story-runs/${run.id}`, {
+    admissionMode: 'auto'
+  }, 'PATCH', 'story-run-message'));
+  const controls = el('div', undefined, 'admin-toolbar');
+  controls.append(toggle, auto);
+  const note = el('p', '', 'admin-mode-note');
+  const policy = el('div', undefined, 'admin-admission-policy');
+  policy.append(controls, note);
+
+  const clock = el('div', undefined, 'admin-admission-clock');
+  const label = el('span');
+  label.id = 'admission-countdown-label';
+  const countdown = el('strong');
+  countdown.setAttribute('role', 'timer');
+  countdown.setAttribute('aria-labelledby', label.id);
+  const deadline = el('time');
+  clock.append(label, countdown, deadline);
+  const panel = el('div', undefined, 'admin-admission-panel');
+  panel.append(policy, clock);
+
+  updateAdmission = () => {
+    const latest = currentRun();
+    if (latest?.id !== run.id) return;
+    const now = admissionClock && Number.isFinite(admissionClock.serverTime)
+      ? admissionClock.serverTime + performance.now() - admissionClock.receivedAt
+      : Date.now();
+    const { open, deadline: next, label: nextLabel, note: modeNote } = admissionView(latest, now);
+    const status = latest.publishedAt ? 'Итоги опубликованы' : open ? 'Вход открыт' : 'Вход закрыт';
+    if (badge.textContent !== status) badge.textContent = status;
+    badge.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-checked', String(open));
+    toggle.disabled = state.busy || Boolean(latest.publishedAt);
+    toggleText.textContent = open ? 'Включено' : 'Выключено';
+    const scheduled = !latest.stopped && (latest.admissionMode || 'auto') === 'auto';
+    auto.setAttribute('aria-pressed', String(scheduled));
+    auto.disabled = state.busy || Boolean(latest.publishedAt) || scheduled;
+    note.textContent = modeNote;
+    clock.hidden = !next;
+    if (next) {
+      label.textContent = nextLabel;
+      countdown.textContent = formatCountdown(next - now);
+      const time = new Date(next).toISOString();
+      if (deadline.dateTime !== time) {
+        deadline.dateTime = time;
+        deadline.textContent = formatDate(time);
+      }
+    }
+  };
+
+  updateAdmission();
+  return panel;
+}
+
 async function mutate(route,body,method='PATCH',messageId='admin-message'){
  if(state.busy)return;state.busy=true;
- try{await api(route,{method,body});message(messageId,'Сохранено. Изменение подтверждено сервером.');await refresh();}
- catch(e){message(messageId,e.message,true);}finally{state.busy=false;renderRuns(true);}
+ updateAdmission();
+ let saved = false;
+ try {
+   await api(route, { method, body });
+   saved = true;
+   if (refreshInFlight) await refreshInFlight;
+   message(messageId, 'Сохранено. Изменение подтверждено сервером.');
+   await refresh();
+ } catch (error) {
+   message(messageId, error.message, true);
+ } finally {
+   state.busy = false;
+   renderRuns(saved);
+   updateAdmission();
+ }
 }
 function renderRuns(force=false){
- if(!force&&(document.activeElement?.closest('#schedule-form')||state.busy))return;
- const run=state.runs.find(r=>r.isCurrent),mount=$('story-run-current');mount.replaceChildren();$('story-run-list').replaceChildren();
+ const run=currentRun(),mount=$('story-run-current');
+ const scheduleForm=$('schedule-form');
+ const changedSchedule=scheduleForm && [...scheduleForm.querySelectorAll('input')].some(input=>input.value!==input.defaultValue);
+ if(!force&&(state.busy||((changedSchedule||mount.contains(document.activeElement))&&mount.firstElementChild?.dataset.runId===run?.id))){updateAdmission();return;}
+ updateAdmission=()=>{};
+ mount.replaceChildren();$('story-run-list').replaceChildren();
  if(!run){mount.append(el('p','Проведение ещё не создано. Создайте его ниже.'));return;}
  const row=el('article',undefined,'admin-current-run');row.dataset.runId=run.id;
- const head=el('div',undefined,'admin-section-head');head.append(el('h3',runLabel(run)),el('span',run.publishedAt?'Итоги опубликованы':run.entryOpen?'Вход открыт':'Вход закрыт','admin-badge '+(run.entryOpen?'is-open':'')));row.append(head);
- const toggle=btn(run.entryOpen?'Включено':'Выключено',()=>mutate(`/api/admin/story-runs/${run.id}`,{admissionMode:run.entryOpen?'closed':'open'},'PATCH','story-run-message'),'button admission-switch');toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','Олимпиада');toggle.setAttribute('aria-checked',String(run.entryOpen));toggle.disabled=Boolean(run.publishedAt);
- const track=el('span',undefined,'admission-switch-track');track.setAttribute('aria-hidden','true');toggle.prepend(track);
- const auto=btn('Вернуть расписание',()=>mutate(`/api/admin/story-runs/${run.id}`,{admissionMode:'auto'},'PATCH','story-run-message'));auto.disabled=Boolean(run.publishedAt)||(!run.stopped&&run.admissionMode==='auto');
- const controls=el('div',undefined,'admin-toolbar');controls.append(toggle,auto);row.append(controls);
- row.append(el('p',run.publishedAt?'Это проведение завершено. Для нового старта создайте отдельное проведение.':run.admissionMode==='open'?'Включено вручную для всех до вашего выключения.':run.admissionMode==='closed'||run.stopped?'Выключено вручную до вашего включения. Начатые попытки продолжаются.':'Режим: по расписанию. Вход откроется и закроется автоматически.','admin-mode-note'));
+ const head=el('div',undefined,'admin-section-head');head.append(el('h3',runLabel(run)));row.append(head,mountAdmission(run,head));
+ const form=el('form');form.id='schedule-form';form.className='admin-schedule';form.append(el('h3','Дата и время приёма'),el('p','Московское время. Сохранение включает режим по расписанию.','muted'));
+ const fields=el('div',undefined,'admin-form-grid');for(const [name,label,value]of [['entryStartsAt','Открытие приёма',run.entryStartsAt],['entryEndsAt','Закрытие приёма',run.entryEndsAt]]){const l=el('label',label,'field'),input=el('input');input.type='datetime-local';input.name=name;input.required=true;input.disabled=Boolean(run.publishedAt);input.defaultValue=value?localValue(value):'';l.append(input);fields.append(l);}
+ const save=el('button','Сохранить расписание','button primary');save.type='submit';save.disabled=Boolean(run.publishedAt);fields.append(save);form.append(fields);
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   try {
+     const values = new FormData(form);
+     const entryStartsAt = isoValue(values.get('entryStartsAt'));
+     const entryEndsAt = isoValue(values.get('entryEndsAt'));
+     if (entryEndsAt <= entryStartsAt) throw Error('Закрытие приёма должно быть позже открытия.');
+     save.disabled = true;
+     await mutate(`/api/admin/story-runs/${run.id}/schedule`, { entryStartsAt, entryEndsAt }, 'PATCH', 'story-run-message');
+   } catch (error) {
+     message('story-run-message', error.message, true);
+   } finally {
+     save.disabled = Boolean(run.publishedAt);
+   }
+ });
+ row.append(form);
  const metrics=el('div',undefined,'admin-counts');for(const [label,value]of [['Начали',run.started],['Проходят',run.active],['Завершили',run.completed]]){const card=el('div');card.append(el('strong',value),el('span',label));metrics.append(card);}row.append(metrics);
- const form=el('form');form.id='schedule-form';form.className='admin-schedule';form.append(el('h3','Дата и время входа'),el('p','Время московское. Сохранение включает режим по расписанию. Уже начатые попытки сохраняют своё личное время.','muted'));
- const fields=el('div',undefined,'admin-form-grid');for(const [name,label,value]of [['entryStartsAt','Открытие',run.entryStartsAt],['entryEndsAt','Закрытие',run.entryEndsAt]]){const l=el('label',label,'field'),input=el('input');input.type='datetime-local';input.name=name;input.required=true;input.disabled=Boolean(run.publishedAt);input.value=value?localValue(value):'';l.append(input);fields.append(l);}
- const save=el('button','Сохранить расписание','button primary');save.type='submit';save.disabled=Boolean(run.publishedAt);fields.append(save);form.append(fields);form.addEventListener('submit',async e=>{e.preventDefault();try{const d=new FormData(form);save.disabled=true;await mutate(`/api/admin/story-runs/${run.id}/schedule`,{entryStartsAt:isoValue(d.get('entryStartsAt')),entryEndsAt:isoValue(d.get('entryEndsAt'))},'PATCH','story-run-message');}catch(error){message('story-run-message',error.message,true);}finally{save.disabled=Boolean(run.publishedAt);}});row.append(form);
  const details=el('details',undefined,'admin-run-publication');details.append(el('summary','Оформление и публикация общих итогов'));
  const decor=btn(run.decorationsDisabled?'Включить оформление':'Отключить оформление',()=>mutate(`/api/admin/story-runs/${run.id}`,{decorationsDisabled:!run.decorationsDisabled},'PATCH','story-run-message'));
  const publish=btn(run.publishedAt?'Итоги опубликованы':'Опубликовать общие итоги',()=>mutate(`/api/admin/story-runs/${run.id}/publish`,{},'POST','story-run-message'),'button primary');publish.disabled=!run.canPublish;
@@ -154,7 +281,29 @@ async function previewImport(e){e.preventDefault();state.preview=null;$('import-
 async function applyImport(){const preview=state.preview;if(!preview||state.busy)return;state.busy=true;let added=0,existing=0;try{for(let i=0;i<preview.people.length;i+=70){const data=await api('/api/admin/participants/import',{method:'POST',body:{runId:preview.runId,participants:preview.people.slice(i,i+70)}});added+=data.added;existing+=data.alreadyPresent;message('import-message',`Сохраняется список: ${Math.min(i+70,preview.people.length)} из ${preview.people.length}`);}state.preview=null;$('import-preview').hidden=true;message('import-message',`Добавлено: ${added}. Уже были в списке: ${existing}. Дубли не создаются.`);await loadPeople();}catch(error){message('import-message',`Уже добавлено: ${added}. ${error.message} Можно повторить сохранение без дублей.`,true);}finally{state.busy=false;}}
 async function exportResults(kind){try{const response=await fetch(adminRoute(`/api/admin/exports/${kind}/download?runId=${encodeURIComponent(state.resultRunId)}`),{credentials:'same-origin'});if(!response.ok)throw Error('Не удалось скачать результаты. Обновите страницу и повторите.');download(await response.text(),kind==='csv'?'text/csv;charset=utf-8':'application/json;charset=utf-8',`Результаты-${state.resultRunId}.${kind}`);message('admin-message','Файл результатов скачан.');}catch(e){message('admin-message',e.message,true);}}
 async function loadSystem(){const data=await api('/api/admin/summary'),s=data.diagnostics||{},mount=$('system-info');mount.replaceChildren();for(const [name,value]of [['Хранилище',s.storageBackend||data.diagnostics?.storageBackend||'—'],['Версия',s.appVersion||'1.7.0'],['Попыток',data.counts?.attempts??'—'],['Активных',data.counts?.activeAttempts??'—'],['Последняя активность',formatDate(s.lastActivityAt)]]){const card=el('div');card.append(el('span',name),el('strong',value));mount.append(card);}const analytics=$('system-analytics');analytics.replaceChildren();for(const tour of data.tourAnalytics||[])analytics.append(el('p',`${tour.code} · ${tour.title}: средний балл ${tour.averageScore} / ${tour.maxScore}`));for(const p of data.suspiciousAttempts||[])analytics.append(el('p',`${p.fullName||p.participant?.fullName||'Попытка'} · ${p.reasons?.join('; ')||'Требуется проверка'}`));if(!analytics.childElementCount)analytics.append(el('p','Пока нет данных для аналитики.'));}
-async function refresh(){if(state.refreshing)return;state.refreshing=true;try{state.runs=await api('/api/admin/story-runs');populateRuns();renderRuns();await loadPeople();await loadResults();if(state.view==='system')await loadSystem();$('admin-refresh-state').textContent='Обновлено '+formatDate(new Date().toISOString());}catch(e){$('admin-refresh-state').textContent='Обновление не завершено';if(e.status===401){$('admin-panel').hidden=true;$('admin-login-card').hidden=false;message('admin-login-message','Сессия закончилась. Войдите снова.',true);}else message('admin-message',e.message,true);}finally{state.refreshing=false;}}
+function refresh() {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      state.runs = await api('/api/admin/story-runs');
+      admissionClock = { serverTime: Date.parse(currentRun()?.serverTime), receivedAt: performance.now() };
+      populateRuns();
+      renderRuns();
+      await loadPeople();
+      await loadResults();
+      if (state.view === 'system') await loadSystem();
+      $('admin-refresh-state').textContent = 'Обновлено ' + formatDate(new Date().toISOString());
+    } catch (error) {
+      $('admin-refresh-state').textContent = 'Обновление не завершено';
+      if (error.status === 401) {
+        $('admin-panel').hidden = true;
+        $('admin-login-card').hidden = false;
+        message('admin-login-message', 'Сессия закончилась. Войдите снова.', true);
+      } else message('admin-message', error.message, true);
+    }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
 async function login(event){event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;try{await api('/api/admin/login',{method:'POST',body:{password:$('admin-password').value}});$('admin-password').value='';showPanel();await refresh();}catch(e){message('admin-login-message',e.message,true);}finally{button.disabled=false;}}
 function showPanel(){$('admin-panel').hidden=false;$('admin-login-card').hidden=true;$('admin-refresh').hidden=false;}
 $('admin-login-form').addEventListener('submit',login);$('admin-refresh').addEventListener('click',()=>refresh());document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view(button.dataset.view);if(state.view==='system')loadSystem().catch(e=>message('admin-message',e.message,true));}));
@@ -165,5 +314,6 @@ for(const id of ['results-order','results-scope','results-attempts'])$(id).addEv
 $('import-form').addEventListener('submit',previewImport);for(const id of ['import-text','import-group','import-institution'])$(id).addEventListener('input',()=>{state.preview=null;$('import-preview').hidden=true;});
 $('export-csv').addEventListener('click',()=>exportResults('csv'));$('export-json').addEventListener('click',()=>exportResults('json'));$('upload-disk').addEventListener('click',()=>mutate('/api/admin/disk/upload',{},'POST'));
 $('create-run-form').addEventListener('submit',async e=>{e.preventDefault();await mutate('/api/admin/story-runs',Object.fromEntries(new FormData(e.currentTarget)),'POST');});$('create-run-form').elements.date.value=new Date(Date.now()+10800000).toISOString().slice(0,10);
-setInterval(()=>{if(!$('admin-panel').hidden&&!document.hidden&&!state.busy&&!state.editing&&!document.activeElement?.closest('#schedule-form,#create-run-form,#import-form'))refresh();},15000);
+setInterval(()=>{if(!$('admin-panel').hidden&&!document.hidden&&!state.busy&&!state.editing&&!document.activeElement?.closest('#create-run-form,#import-form'))refresh();},15000);
+setInterval(()=>{if(!$('admin-panel').hidden&&!document.hidden&&state.view==='admission')updateAdmission();},1000);
 (async()=>{try{await api('/api/admin/session');showPanel();await refresh();}catch(e){if(e.status!==401)message('admin-login-message',e.message,true);}})();

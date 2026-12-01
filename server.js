@@ -4435,8 +4435,10 @@ async function handleApi(req, res, url, runtime = {}) {
       sendJson(res,200,{ok:true,data:runs.map(run=>{
         const own=normalized.filter(a=>a.storyRunId===run.id),active=own.filter(a=>a.status==='in_progress').length;
         const closed=storyRuns.publicationClosed(run,now);
+        const end=storyRuns.admissionEndsAt(run);
+        const effectiveEntryEndsAt=Number.isFinite(end)?new Date(end).toISOString():null;
         const publicationBlockers=[...(!closed?['Приём новых участников ещё не завершён.']:[]),...(active?[`Активных попыток: ${active}.`]:[])];
-        return {...storyRuns.publicRun(run,now),isCurrent:run.id===current?.id,serverTime:new Date(now).toISOString(),started:own.length,completed:own.length-active,active,canPublish:!run.publishedAt&&closed&&!active,publicationBlockers};
+        return {...storyRuns.publicRun(run,now),effectiveEntryEndsAt,isCurrent:run.id===current?.id,started:own.length,completed:own.length-active,active,canPublish:!run.publishedAt&&closed&&!active,publicationBlockers};
       })});return;
     }
     if(pathname==="/api/admin/story-runs"&&method==="POST") {
