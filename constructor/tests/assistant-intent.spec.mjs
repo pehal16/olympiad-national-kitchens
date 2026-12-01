@@ -256,3 +256,133 @@ test("an exact modification can also request a separately phrased export", () =>
     previousWork,
   }), { action: "artifact", format: "docx" });
 });
+
+test("a grounded topic loses only the surrounding work request", () => {
+  const cases = [
+    [
+      "Короткая проверка по сопротивлению материалов, 7 вопросов, а готовую работу пришли файлом Word.",
+      "КОРОТКАЯ ПРОВЕРКА ПО СОПРОТИВЛЕНИЮ МАТЕРИАЛОВ",
+      "сопротивлению материалов",
+    ],
+    [
+      "Короткая проверка по сопротивлению материалов, 7 вопросов, а готовую работу пришли файлом Word.",
+      "Короткая проверка по сопротивлению материалов, 7 вопросов, а готовую работу пришли файлом Word.",
+      "сопротивлению материалов",
+    ],
+    [
+      "Мне нужна небольшая проверочная работа по теме «Дроби и десятичные числа», всего 7 вопросов.",
+      "Мне нужна небольшая проверочная работа по теме «Дроби и десятичные числа»",
+      "Дроби и десятичные числа",
+    ],
+    [
+      "Сделай 7 вопросов по теме Проверка по ГОСТ.",
+      "Проверка по ГОСТ",
+      "Проверка по ГОСТ",
+    ],
+    [
+      "Сделай 7 вопросов по теме «Проверка по ГОСТ, методика и примеры».",
+      "Проверка по ГОСТ, методика и примеры",
+      "Проверка по ГОСТ, методика и примеры",
+    ],
+  ];
+  for (const [message, topicQuote, expected] of cases) {
+    const brief = readWorkBrief(
+      {
+        profile: "test",
+        groups: [{ topicQuote, countQuote: "7", workTitleQuote: "", format: "test" }],
+      },
+      { message },
+    );
+    assert.equal(brief?.plan.groups[0].topic, expected, message);
+    assert.equal(brief.plan.groups[0].title, expected, message);
+  }
+});
+
+test("compound work can request one Word file in ordinary phrasing", () => {
+  const requests = [
+    "Короткая проверка по сопротивлению материалов, 7 вопросов, а готовую работу пришли файлом Word.",
+    "Составь тест по строению клетки и интерактивное задание на соответствие. Всё в одном ворд файле без ключей.",
+    "Составь 3 вопроса про дроби и 1 интерактивное задание. Выдай одним Word документом.",
+    "Составь три вопроса по дробям и интерактивное задание на соответствие. Сделай один Word-файл.",
+  ];
+  for (const message of requests) {
+    assert.deepEqual(readIntent({ action: "create" }, { message }), {
+      action: "create",
+      format: "",
+      exportFormat: "docx",
+    });
+  }
+  for (const message of [
+    "Составь тест по работе в одном Word файле.",
+    "Составь тест по теме Word.",
+    "Составь тест по числительным. Не надо в одном Word файле.",
+    "Составь тест по дробям. Не делай один Word-файл.",
+  ]) {
+    assert.deepEqual(readIntent({ action: "create", exportFormat: "docx" }, { message }), {
+      action: "create",
+      format: "",
+    });
+  }
+});
+
+test("a grounded interactive cue keeps the requested exercise method", () => {
+  const group = {
+    topicQuote: "митозу",
+    countQuote: "одно",
+    format: "interactive",
+    workTitleQuote: "",
+  };
+  const input = {
+    message: "Нужна тренировка. В одном тесте три вопроса по строению клетки и одно задание на парядок по митозу. Сохрани в Word.",
+  };
+  const questions = {
+    topicQuote: "строению клетки",
+    countQuote: "три",
+    format: "test",
+    workTitleQuote: "",
+  };
+  const brief = (interactive, request = input) =>
+    readWorkBrief({ profile: "test", groups: [questions, interactive] }, request)?.plan.groups[1];
+  assert.equal(brief({ ...group, typeQuote: "на парядок" })?.directions, "на порядок");
+  assert.equal(brief({ ...group, typeQuote: "парядок" })?.directions, "на порядок");
+  assert.equal(brief({ ...group, typeQuote: "на классификацию" })?.directions, "");
+  assert.equal(brief(group)?.directions, "");
+  assert.equal(
+    brief(
+      { ...group, typeQuote: "классификацию" },
+      { message: input.message.replace("на парядок по митозу", "по митозу, не на классификацию") },
+    )?.directions,
+    "",
+  );
+});
+
+test("one singular interactive section means one unless its count is explicit", () => {
+  const groups = [
+    {
+      topicQuote: "строению клетки",
+      countQuote: "3",
+      format: "test",
+      workTitleQuote: "",
+    },
+    {
+      topicQuote: "митозу",
+      format: "interactive",
+      workTitleQuote: "",
+      typeQuote: "на парядок",
+    },
+  ];
+  const message =
+    "Сделай 3 вопроса по строению клетки и интерактевное заданье на парядок по митозу. Всё в одном ворд файле.";
+  const counts = (instruction) =>
+    readWorkBrief({ profile: "test", groups }, { message: instruction })?.plan.groups
+      .map(({ count }) => count);
+  assert.deepEqual(counts(message), [3, 1]);
+  assert.deepEqual(
+    counts(message.replace("и интерактевное", "и четыре интерактевное")),
+    [3, 4],
+  );
+  assert.equal(
+    counts(message.replace("и интерактевное", "и 90 интерактевное")),
+    undefined,
+  );
+});

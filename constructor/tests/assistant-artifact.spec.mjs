@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { readLectures } from "../server/assistant-documents.mjs";
 import {
   artifactDownload,
+  artifactFromWork,
   artifactIntent,
   artifactRequest,
   readArtifact,
@@ -164,4 +165,93 @@ test("exports editable Word paragraphs tables and list numbering that round-trip
   ]);
   assert.match(lecture.pages[0].text, /Краткий обзор & практика/u);
   assert.match(lecture.pages[0].text, /Исходные данные известны/u);
+});
+
+test("Word shows all parts of a mixed draft without pre-solving practice tasks", async () => {
+  const work = {
+    title: "Контрольная и практикум",
+    groups: [
+      {
+        title: "Проверка",
+        questions: [
+          {
+            type: "single_choice",
+            prompt: "Выберите условное обозначение.",
+            items: [
+              "Первая метка",
+              "Вторая метка",
+              "Третья метка",
+              "Четвёртая метка",
+            ],
+            answer: [2],
+          },
+        ],
+      },
+      {
+        title: "Практикум",
+        questions: [
+          {
+            type: "ordering",
+            prompt: "Восстановите порядок действий.",
+            items: ["Открыть схему", "Отметить узлы", "Проверить связи"],
+            answer: [0, 1, 2],
+          },
+          {
+            type: "matching",
+            prompt: "Соотнесите карточки с обозначениями.",
+            items: ["Карточка первая", "Карточка вторая", "Карточка третья"],
+            targets: ["Точка", "Линия", "Контур"],
+            answer: [0, 1, 2],
+          },
+          {
+            type: "classification",
+            prompt: "Сгруппируйте геометрические фигуры.",
+            items: ["Квадрат", "Ромб", "Круг"],
+            targets: ["Многоугольники", "Кривые"],
+            answer: [0, 0, 1],
+          },
+          {
+            type: "ordering",
+            prompt: "Расположите этапы проверки.",
+            items: [
+              "Записать результат",
+              "Найти исходные данные",
+              "Выполнить расчёт",
+            ],
+            answer: [1, 2, 0],
+          },
+        ],
+      },
+    ],
+  };
+  const student = artifactFromWork(work, "docx", { includeKeys: false });
+  const teacher = artifactFromWork(work, "docx");
+  assert.deepEqual(teacher.sections.slice(0, -1), student.sections);
+  const xml = strFromU8(
+    unzipSync((await artifactDownload(student)).bytes)["word/document.xml"],
+  );
+  for (const expected of [
+    "А) Первая метка · Б) Вторая метка · В) Третья метка · Г) Четвёртая метка",
+    "Запишите буквы в нужном порядке. А) Отметить узлы · Б) Проверить связи · В) Открыть схему",
+    "А) Карточка первая · Б) Карточка вторая · В) Карточка третья",
+    "Сопоставьте каждую букву с номером. 1) Линия · 2) Контур · 3) Точка",
+    "Укажите номер категории для каждой буквы. 1) Многоугольники · 2) Кривые",
+    "А) Записать результат · Б) Найти исходные данные · В) Выполнить расчёт",
+  ]) {
+    assert.ok(xml.includes(expected), expected);
+  }
+  for (const { questions } of work.groups) {
+    for (const { prompt } of questions) assert.ok(xml.includes(prompt), prompt);
+  }
+  assert.doesNotMatch(xml, /Ключи для преподавателя|→/u);
+  const teacherXml = strFromU8(
+    unzipSync((await artifactDownload(teacher)).bytes)["word/document.xml"],
+  );
+  for (const expected of [
+    "Ключи для преподавателя",
+    "1. В · 2. В → А → Б · 3. А → 3, Б → 1, В → 2 · 4. А → 1, Б → 1, В → 2",
+    "5. Б → В → А",
+  ]) {
+    assert.ok(teacherXml.includes(expected), expected);
+  }
 });

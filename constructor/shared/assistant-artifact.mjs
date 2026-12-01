@@ -251,6 +251,14 @@ export function applyArtifactRepair(raw, repair, format) {
 
 const labels = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З"];
 
+function printedPositions(size, answer) {
+  const original = Array.from({ length: size }, (_, index) => index);
+  const shifted = [...original.slice(1), original[0]];
+  return shifted.every((position, index) => position === answer[index])
+    ? original
+    : shifted;
+}
+
 function questionExport(question, number) {
   if (
     !["single_choice", "ordering", "matching", "classification"].includes(
@@ -284,20 +292,41 @@ function questionExport(question, number) {
       ? " (" + String(points).replace(".", ",") + " балл.)"
       : "";
   const premise = number + ". " + prompt + score;
-  const choices = items.map((item, i) => labels[i] + ") " + item).join(" · ");
-  const matches =
-    targetAnswer &&
-    targets.map((target, i) => i + 1 + ") " + target).join(" · ");
-  const key = targetAnswer
-    ? question.answer
-        .map((index, i) => labels[i] + " → " + (index + 1))
-        .join(", ")
-    : question.answer.map((index) => labels[index]).join(" → ");
+  const ordering = question.type === "ordering";
+  const matching = question.type === "matching";
+  const itemOrder = ordering
+    ? printedPositions(items.length, question.answer)
+    : items.map((_, index) => index);
+  const choices = itemOrder
+    .map((index, label) => labels[label] + ") " + items[index])
+    .join(" · ");
   const input = [
     premise,
-    choices,
-    ...(matches ? ["Категории или пары. " + matches] : []),
+    ordering ? "Запишите буквы в нужном порядке. " + choices : choices,
   ];
+  if (targetAnswer) {
+    const targetOrder = matching
+      ? printedPositions(targets.length, question.answer)
+      : targets.map((_, index) => index);
+    const matches = targetOrder
+      .map((index, label) => label + 1 + ") " + targets[index])
+      .join(" · ");
+    input.push(
+      (matching
+        ? "Сопоставьте каждую букву с номером. "
+        : "Укажите номер категории для каждой буквы. ") + matches,
+    );
+    const key = question.answer
+      .map(
+        (index, label) =>
+          labels[label] + " → " + (targetOrder.indexOf(index) + 1),
+      )
+      .join(", ");
+    return { input, key: number + ". " + key };
+  }
+  const key = question.answer
+    .map((index) => labels[itemOrder.indexOf(index)])
+    .join(" → ");
   return { input, key: number + ". " + key };
 }
 

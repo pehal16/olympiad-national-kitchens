@@ -3,6 +3,7 @@ import { isCalculationRequest } from "./assistant-chat.mjs";
 import { imageIntent } from "./assistant-image.mjs";
 import {
   continueWork,
+  interactiveDirections,
   isNewWorkRequest,
   parseWorkQuantity,
   readWorkPlan,
@@ -57,9 +58,13 @@ const noImage =
 const exportWords =
   /(?<!\p{L})(?:сохрани\p{L}*|выгрузи\p{L}*|экспортируй\p{L}*|дай\s+файл|оформи\p{L}*\s+в|приложи\p{L}*|скачиваем\p{L}*|файл|экспорт)(?!\p{L})/iu;
 const exportDelivery =
-  /(?<!\p{L})(?:сохрани(?:те|ть)?|выгрузи(?:те|ть)?|экспортируй(?:те)?|оформи(?:те|ть)?|приложи(?:те|ть)?|дай(?:те)?\s+файл|скорректируй(?:те)?\s+формат)(?!\p{L})|(?:^|\s)(?:в(?:\s+(?:виде|формате))?|формат\s+(?:результата|выгрузки|файла)\s*[:—-])\s*$/iu;
+  /(?<!\p{L})(?:сохрани(?:те|ть)?|выгрузи(?:те|ть)?|экспортируй(?:те)?|оформи(?:те|ть)?|приложи(?:те|ть)?|дай(?:те)?\s+файл|скорректируй(?:те)?\s+формат)(?!\p{L})|(?:^|\s)(?:в(?:\s+(?:виде|формате))?|формат\s+(?:результата|выгрузки|файла)\s*[:—-]|(?:пришли|выдай|передай)(?:те)?\s+(?:(?:мне|нам|как)\s+)?файл\p{L}*)\s*$/iu;
 const formatTopic =
-  /(?:^|\s)(?:по|про|об?|из|для|на\s+основе|на\s+тему|about|from|for)\s+(?:(?:файл\p{L}*|страниц\p{L}*|язык\p{L}*|основа?м|использовани\p{L}*|возможност\p{L}*|работ\p{L}*\s+(?:в|с))\s+)?$/iu;
+  /(?:^|\s)(?:по(?:\s+теме)?|про|об?|из|для|на\s+основе|на\s+тему|about|from|for)\s+(?:(?:файл\p{L}*|страниц\p{L}*|язык\p{L}*|основа?м|использовани\p{L}*|возможност\p{L}*|работ\p{L}*\s+(?:в|с)(?:\s+одн(?:ом|им))?)\s+)?$/iu;
+const oneFile =
+  /(?:^|\s)(?:в\s+одном|одним|(?:сделай|дай|пришли|передай|выдай)(?:те)?\s+один)\s*$/iu;
+const fileAfterFormat =
+  /^(?:\s+|\s*[-–—]\s*)(?:файл|документ)\p{L}*(?!\p{L})/iu;
 const plainFile =
   /(?<!\p{L})(?:только\s+(?:(?:в|как)\s+)?(?:файл\p{L}*|html|docx|word|markdown|md)|без\s+(?:проекта|черновика)|не\s+создавай\s+проект)(?!\p{L})/iu;
 const sourcePhoto =
@@ -68,9 +73,16 @@ const quantityHints =
   /(?<![\p{L}\p{N}])((?:\p{L}+\s+)?\p{L}+|\d{1,3})\s+(?:(?:коротк|прост|тестов|интерактивн|нов|отдельн|разн)\p{L}*\s+)?((?:задани|вопрос|упражнени|карточ|тест|пункт|задач)\p{L}*)(?!\p{L})/giu;
 const unspecifiedTopic =
   /^(?:это|(?:по\s+)?(?:этой|той\s+же|предыдущей)\s+теме|материалы?|тема|предмет|неизвестно)[.?!\s]*$/iu;
-const topicLead = /^(?:на\s+тему|по|про|о|об|обо)\s+(?=[\p{L}\p{N}])/iu;
+const topicLead = /^(?:на\s+тему|по\s+теме|по|про|о|об|обо)\s+(?=\S)/iu;
+const declaredTopic =
+  /(?:^|[^\p{L}])(?:(?:на\s+тему|по(?:\s+теме)?|про|о|об|обо)\s+|(?:тема|раздел)\s*[:—–-]\s*)$/iu;
+const taskTopicWrapper =
+  /^(?:(?:мне|нам)\s+)?(?:(?:нуж\p{L}*|хочу|сделай(?:те)?|составь(?:те)?|создай(?:те)?|подготовь(?:те)?|организуй(?:те)?|придумай(?:те)?)\s+(?:(?:мне|нам)\s+)?)?(?:(?:коротк|кратк|быстр|небольш|учебн|проверочн|итогов|интерактивн|тренировочн|предметн)\p{L}*\s+){0,3}(?:(?:проверк[аиу]|мини[- ]проверк[аиу])(?:\s+(?:знаний|понимания))?|тест(?:ы|ирование)?|викторин[ау]|(?:контрольная|контрольную|проверочная|проверочную)\s+работ[ау]|задани[ея](?:\s+на\s+(?:соответствие|порядок|классификацию))?)\s+(?=(?:на\s+тему|по\s+теме|по|про|о|об|обо)\s+)/iu;
 const topicCommandTail =
   /(?:\s+|[,;]\s*)(?:пожалуйста[\s,]+)?(?:сделай|составь|создай|подготовь|собери|разработай|придумай|накидай)(?:те)?(?=$|[^\p{L}]).*$/iu;
+const exportTopicTail =
+  /^(?:(?:а|и|затем|потом)\s+)?(?:(?:готов\p{L}*\s+)?(?:работ\p{L}*|вс[её])\s+)?(?:сохрани|выгрузи|экспортируй|оформи|пришли|выдай|передай)(?:те)?(?!\p{L})/iu;
+const subjectQuotePairs = [["«", "»"], ["\"", "\""], ["„", "“"], ["“", "”"]];
 const nonTaskQuantity =
   /^(?:-?(?:й|я|е|м|х|го|му|ом|ый))?\s+(?:курс|класс|балл|год|лет|час|минут|век|глав|страниц|градус)\p{L}*(?!\p{L})/iu;
 const variantQuantity =
@@ -113,7 +125,7 @@ function mentionedFormats(message) {
     preceding = { end: match.index + match[0].length, rejected: false };
     if (
       negationContinues ||
-      /(?:^|\s)(?:без|вместо|не)(?:\s+(?:в|как|надо|нуж\p{L}*|хочу|дела\p{L}*|созда\p{L}*|сохраня\p{L}*|выгружа\p{L}*|экспортиру\p{L}*|файл\p{L}*|формат\p{L}*)){0,4}\s*$/iu.test(
+      /(?:^|\s)(?:без|вместо|не)(?:\s+(?:в|как|один|одн(?:ом|им)|надо|нуж\p{L}*|хочу|дела\p{L}*|созда\p{L}*|сохраня\p{L}*|выгружа\p{L}*|экспортиру\p{L}*|файл\p{L}*|формат\p{L}*)){0,4}\s*$/iu.test(
         before,
       ) ||
       /^(?:[-\s]+(?:файл\p{L}*|формат\p{L}*))?\s+не\s+(?:нуж\p{L}*|подход\p{L}*|делай\p{L}*|делать|предлагай\p{L}*)/iu.test(
@@ -129,7 +141,11 @@ function mentionedFormats(message) {
     if (formatTopic.test(before)) continue;
     wanted.add(format);
     rejected.delete(format);
-    if (exportDelivery.test(before)) exports.add(format);
+    if (
+      exportDelivery.test(before) ||
+      (oneFile.test(before) && fileAfterFormat.test(after))
+    )
+      exports.add(format);
   }
   return { wanted, rejected, exports, mentions };
 }
@@ -265,6 +281,7 @@ const briefGroup = {
     countQuote: { type: "string", maxLength: 60 },
     format: property(workFormats),
     workTitleQuote: { type: "string", maxLength: 160 },
+    typeQuote: { type: "string", maxLength: 120 },
   },
   required: ["topicQuote", "countQuote", "format", "workTitleQuote"],
 };
@@ -303,6 +320,106 @@ function quotePattern(quote) {
 
 function quoteMatch(source, quote) {
   return Boolean(quote && source.some((line) => line.match(quotePattern(quote))));
+}
+
+function locateQuote(source, quote) {
+  if (!quote) return null;
+  const pattern = quotePattern(quote);
+  for (const line of source) {
+    const match = line.matchAll(pattern).next().value;
+    if (match) {
+      return {
+        value: match[0],
+        before: line.slice(0, match.index),
+        after: line.slice(match.index + match[0].length),
+      };
+    }
+  }
+  return null;
+}
+
+function unquoteTopic(value) {
+  const pair = subjectQuotePairs.find(([left, right]) =>
+    value.startsWith(left) && value.endsWith(right) &&
+    !value.slice(1, -1).includes(right),
+  );
+  return pair ? value.slice(1, -1).trim() : value;
+}
+
+function topicSuffixIndex(topic) {
+  for (const separator of topic.matchAll(/[,;]|\.\s|\s+и\s+/giu)) {
+    const after = topic.slice(separator.index + separator[0].length).trim();
+    const amount = after.matchAll(quantityHints).next().value;
+    if (
+      (amount?.index === 0 &&
+        (parseWorkQuantity(amount[1]) !== null ||
+          parseWorkQuantity(amount[1].split(" ").at(-1)) !== null)) ||
+      (exportTopicTail.test(after) && mentionedFormats(after).exports.size)
+    )
+      return separator.index;
+  }
+  return topic.length;
+}
+
+function topicFromQuote({ value, before, after }) {
+  if (subjectQuotePairs.some(([left, right]) =>
+    before.endsWith(left) && after.startsWith(right),
+  )) return value;
+  let topic = value.replace(/[\s.,;:!?…]+$/u, "");
+  const unquoted = unquoteTopic(topic);
+  if (unquoted !== topic) return unquoted;
+  if (!declaredTopic.test(before)) {
+    const head = topic.replace(requestPrefix, "");
+    if (taskTopicWrapper.test(head)) topic = head.replace(taskTopicWrapper, "");
+  }
+  topic = topic.replace(topicLead, "").replace(topicCommandTail, "").trim();
+  return unquoteTopic(
+    topic.slice(0, topicSuffixIndex(topic)).replace(/[\s.,;:!?…]+$/u, ""),
+  );
+}
+
+function directionsFromBrief(group, source, topic) {
+  if (group.format !== "interactive") return "";
+  const wording = normalizedQuote(group.typeQuote, 120);
+  const cue = locateQuote(source, wording);
+  if (!cue || quoteMatch([topic], cue.value)) return "";
+  const prefix = /^(?:на|с)\s+/iu.test(cue.value)
+    ? ""
+    : (cue.before.match(/(?:^|\s)((?:на|с)\s+(?:(?:установление|восстановление|нахождение)\s+)?)$/iu)?.[1] || "");
+  const before = cue.before.slice(0, cue.before.length - prefix.length);
+  if (/(?:^|\s)(?:не|без)\s*$/iu.test(before)) return "";
+  const direction = interactiveDirections(
+    prefix + cue.value,
+  );
+  const method = direction.match(
+    /^(?:на|с)\s+(?:(?:установление|восстановление|нахождение)\s+)?(соответстви[ея]|соответствием|поряд(?:ок|ка|ком)|последовательност[ьи]|классификаци[яию]|классификацией)(?!\p{L})/iu,
+  )?.[1];
+  if (!method) return "";
+  if (/^соответств/iu.test(method)) return "на соответствие";
+  return /^классификац/iu.test(method) ? "на классификацию" : "на порядок";
+}
+
+function singularInteractiveCount(source) {
+  const singular =
+    /(?<!\p{L})интеракт[ие]вное\s+(?:задани[её]|заданье|упражнени[её])(?!\p{L})/giu;
+  for (const line of source) {
+    const cues = [...line.matchAll(singular)];
+    if (!cues.length) continue;
+    if (cues.length !== 1) return null;
+    const [cue] = cues;
+    const before = line.slice(0, cue.index);
+    const after = line.slice(cue.index + cue[0].length);
+    const previous = before.match(
+      /([а-яё]+|\d+)\s+(?:(?:коротк|прост|небольш|учебн)\p{L}*\s+){0,2}$/iu,
+    )?.[1] || "";
+    if (/(?:^|[^\p{L}])(?:без|не(?:\s+(?:надо|нужно|делай\p{L}*|добавляй\p{L}*|создавай\p{L}*))?)\s*$/iu.test(before) ||
+        /^\s+не\s+нуж/iu.test(after))
+      return null;
+    const quantity = parseWorkQuantity(previous);
+    if (quantity !== null) return { explicit: quantity };
+    return /\d/u.test(previous) ? { unsupported: true } : { implicit: 1 };
+  }
+  return null;
 }
 
 function quantityMatch(source, quote) {
@@ -353,29 +470,47 @@ export function readWorkBrief(raw, input) {
   });
   const explicitAmounts = source.map(itemQuantities).findLast((counts) => counts.length) || [];
   const distinctAmounts = [...new Set(explicitAmounts)];
+  const recentSource = source.toReversed();
+  const interactiveCount = raw.groups.filter((group) => group?.format === "interactive").length === 1
+    ? singularInteractiveCount(recentSource)
+    : null;
   const groups = [];
   const groundedCounts = [];
   for (const group of raw.groups) {
     const quotation = normalizedQuote(group?.topicQuote, 280);
-    const attachmentTopic = quoteMatch(titles, quotation);
-    if ((!attachmentTopic && !quoteMatch(source, quotation)) || !workFormats.includes(group?.format))
+    const attachmentTopic = locateQuote(titles, quotation);
+    const sourceTopic = locateQuote(recentSource, quotation);
+    if ((!attachmentTopic && !sourceTopic) || !workFormats.includes(group?.format))
       return null;
-    const topic = attachmentTopic ? quotation : quotation.replace(topicLead, "")
-      .replace(topicCommandTail, "").replace(/[\s.,;:!?…]+$/u, "");
+    const topic = attachmentTopic ? attachmentTopic.value : topicFromQuote(sourceTopic);
     if (!topic || unspecifiedTopic.test(topic) || parseWorkQuantity(topic) !== null)
       return null;
     const countQuote = normalizedQuote(group.countQuote, 60);
     const quotedCount = parseWorkQuantity(countQuote);
-    if (group.countQuote !== "" && (quotedCount === null || !quantityMatch(source, countQuote)))
+    if (group.countQuote !== undefined && group.countQuote !== "" &&
+        (quotedCount === null || !quantityMatch(source, countQuote)))
+      return null;
+    const requestedCount = group.format === "interactive" ? interactiveCount : null;
+    if (quotedCount === null && requestedCount?.unsupported) return null;
+    if (quotedCount !== null && requestedCount?.explicit !== undefined &&
+        quotedCount !== requestedCount.explicit)
       return null;
     const explicit = quotedCount ??
-      (raw.groups.length === 1 && distinctAmounts.length === 1 ? distinctAmounts[0] : null);
+      (raw.groups.length === 1 && distinctAmounts.length === 1 ? distinctAmounts[0] : null) ??
+      requestedCount?.explicit ?? null;
     if (explicit !== null) groundedCounts.push(explicit);
-    const count = explicit ?? (group.format === "interactive" ? 2 : group.format === "mixed" ? 12 : 10);
+    const count = explicit ?? requestedCount?.implicit ??
+      (group.format === "interactive" ? 2 : group.format === "mixed" ? 12 : 10);
     const workTitle = separate ? normalizedQuote(group.workTitleQuote, 160) : "";
     if (separate && !quoteMatch(source, workTitle)) return null;
     const title = topic.slice(0, 160);
-    const data = { title, topic, workTitle, format: group.format };
+    const data = {
+      title,
+      topic,
+      workTitle,
+      format: group.format,
+      directions: directionsFromBrief(group, recentSource, topic),
+    };
     for (let left = count; left > 0; left -= 20)
       groups.push({ ...data, count: Math.min(left, 20) });
   }
@@ -404,6 +539,7 @@ export function intentRequest(input, model) {
       "create — создай новую работу, тест, экзамен, олимпиаду или квест в кабинете. Если прямо просят дополнительно сохранить эту работу в файл, поставь exportFormat=html, docx или md. Новый полный запрос может заменить ожидающее уточнение.",
       "Для create заполни work: profile=test, exam, olympiad или quest; groups — тематические части по порядку. Опечатки, косвенная просьба подготовить проверку знаний и разговорный порядок слов не отменяют поручение. topicQuote — точный фрагмент из слов преподавателя или название приложенного материала, без исправлений, перевода и домысливания. countQuote — только явно указанное число словами или цифрами в его исходной записи, без соседнего существительного; не путай количество заданий с курсом, годом, номером темы или числом вариантов ответа. Если число не указано, оставь countQuote пустым. format=test для вопросов с выбором ответа, interactive для порядка, соответствия и классификации, mixed только для явно смешанного блока. workTitleQuote — точное название отдельной работы, только если явно просят разделить результаты; иначе пустое. При отсутствующей теме не придумывай группы. Для действий кроме create оставь work.profile пустым и work.groups пустым списком.",
       "Собирай тему и точное число из всех предложений последнего сообщения. Ссылка «под него», «к нему» или «для этого занятия» отсылает к ранее названной теме; цитируй саму тему. Слова «самопроверка», «проверка понимания» или «вопросы» без специальных интерактивных форматов означают test. Отдельное предложение «Всего семь вопросов» задаёт число заданий этой же работы. В конструкции «один тест из пяти вопросов» цитируй «пяти» как число вопросов, а не число работ.",
+      "Если явно указан вид интерактивного задания, добавь typeQuote для соответствующей группы: процитируй «на соответствие», «на восстановление порядка» или «на классификацию» в исходном написании, со всеми опечатками. Не бери метод из темы, из отрицания или из другой группы. Если вид не задан, не заполняй typeQuote.",
       "artifact — подготовь или исправь скачиваемый файл. format=html для HTML, docx для Word, md для Markdown, по умолчанию docx. Используй формат предыдущего файла при его правке, если новый формат не запрошен. includeImage=true только для HTML, когда просят добавить изображение именно в этот файл.",
       "image — нарисуй новую свободную иллюстрацию или измени прежнюю. reviseImage=true только если доступна предыдущая картинка и просят изменить её. diagram — создай точную схему, график или учебную карточку с заданными подписями и числами. Изучение смысла схемы относится к chat.",
       "Слова с отрицанием («без HTML», «Word не нужен», «не рисуй») не считаются поручением. Сохраняй явно запрошенные файлы и картинки. Для неприменимых полей верни пустые строки или false. Если требуется выбрать между несколькими существующими работами, файлами или картинками, верни chat.",

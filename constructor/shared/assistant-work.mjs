@@ -242,7 +242,7 @@ const countedTopic = new RegExp(
   "giu",
 );
 const quantityHead = new RegExp(
-  "(?<![\\p{L}\\p{N}])" + countPattern + "(?=\\s)",
+  "(?<![\\p{L}\\p{N}])(?:" + countPattern + "|[а-яё]{4,18})(?=\\s)",
   "giu",
 );
 const oneWorkReply =
@@ -276,7 +276,7 @@ const workOrder = new RegExp(
   "iu",
 );
 const workNeed =
-  /^(?:хочу|хотелось\s+бы|нуж[а-яё]+|надо)[,\s]+(?:(?:мне|нам)[,\s]+)*/iu;
+  /^(?:хоч[ую]|хотелось\s+бы|нуж[а-яё]+|надо)[,\s]+(?:(?:мне|нам)[,\s]+)*/iu;
 const workInfinitive =
   /^(?:сделать|составить|создать|подготовить|разработать|сгенерировать|собрать|придумать|написать)[,\s]+/iu;
 const workModifiers =
@@ -304,17 +304,13 @@ const countedWords = [
 ];
 const workProfileNoun =
   /^(тест(?:ы|ирование)?|викторин[ау]|(?:контрольн|проверочн)(?:ая|ую)|экзамен(?:ы)?|зач[её]т(?:ы)?|олимпиад[ауы]|(?:(?:веб|мини)-)?квест(?:ы)?)(?![\p{L}\p{N}])/iu;
-const qualifierPattern =
-  "(?:(?:тестов|интерактивн|разн|отдельн|самостоятельн|прост|сложн|коротк|закрыт|открыт|л[её]гк)(?:ых|их|ые|ие|ого|ому|ой|ым|им)\\s+){0,3}";
-const itemQualifier = new RegExp("^" + qualifierPattern, "iu");
-const quantitySlot = new RegExp(
-  "(?<![\\p{L}\\p{N}])[а-яё]{4,18}(?=\\s+" +
-    qualifierPattern +
-    "(?:" +
-    countNoun +
-    ")(?![\\p{L}\\p{N}]))",
-  "giu",
-);
+const qualifierWords = [
+  "тестов", "интерактивн", "разн", "отдельн", "самостоятельн", "прост",
+  "сложн", "коротк", "закрыт", "открыт", "легк",
+].map((root) => [
+  "ых", "их", "ые", "ие", "ого", "ому", "ой", "ым", "им",
+  "ый", "ий", "ое", "ее", "ая", "яя", "ую", "юю",
+].map((ending) => root + ending));
 const numberVariants = [];
 for (const [word, count] of numberWords) {
   (numberVariants[count] ??= []).push(word.replaceAll("ё", "е"));
@@ -393,28 +389,43 @@ function workNoun(task) {
   return noun ? { noun, rest: tail.slice(first.length).trimStart() } : null;
 }
 
+function countedSyntax(value, start) {
+  const corrections = [];
+  let fallback = null;
+  for (let position = 0; position <= 3; position++) {
+    const word = /^(\s+)([а-яё-]+)/iu.exec(value.slice(start));
+    if (!word) return fallback;
+    const [part, space, original] = word;
+    const offset = start + space.length;
+    if (countedWords.some((group) => group.includes(original.toLowerCase())))
+      return corrections;
+    const noun = knownWorkWord(original, countedWords);
+    const qualifier = knownWorkWord(original, qualifierWords);
+    if (noun) {
+      const asNoun = [...corrections, [offset, original.length, noun]];
+      if (!qualifier) return asNoun;
+      fallback ??= asNoun;
+    }
+    if (!qualifier) return fallback;
+    if (qualifier !== original.toLowerCase())
+      corrections.push([offset, original.length, qualifier]);
+    start += part.length;
+  }
+  return fallback;
+}
+
 function workCountView(value) {
-  value = value.replace(quantitySlot, (word) =>
-    Number.isInteger(countWord(word))
-      ? word
-      : knownWorkWord(word, numberVariants) || word,
-  );
   const corrections = [];
   for (const quantity of value.matchAll(quantityHead)) {
-    const start = quantity.index + quantity[0].length;
-    const suffix = value.slice(start);
-    const whitespace = suffix.match(/^\s*/u)[0].length;
-    const tail = suffix.slice(whitespace);
-    const prefix = tail.match(itemQualifier)[0].length;
-    const noun = tail.slice(prefix).match(/^[а-яё]+/iu)?.[0];
-    if (
-      !noun ||
-      countedWords.some((group) => group.includes(noun.toLowerCase()))
-    )
-      continue;
-    const corrected = knownWorkWord(noun, countedWords);
-    if (corrected)
-      corrections.push([start + whitespace + prefix, noun.length, corrected]);
+    const original = quantity[0];
+    const known = Number.isInteger(countWord(original))
+      ? original
+      : knownWorkWord(original, numberVariants);
+    if (!known) continue;
+    const tail = countedSyntax(value, quantity.index + original.length);
+    if (!tail) continue;
+    if (known !== original) corrections.push([quantity.index, original.length, known]);
+    corrections.push(...tail);
   }
   for (const [index, size, corrected] of corrections.reverse())
     value = value.slice(0, index) + corrected + value.slice(index + size);
@@ -506,7 +517,7 @@ export function parseWorkQuantity(value) {
 }
 
 function blockFormat(noun, wording, profile) {
-  if (/интерактив|классификац|соответстви|последовательност/iu.test(wording))
+  if (/интерактив|классификац|соответстви|поряд(?:ок|ка|ку|ком)|последовательност/iu.test(wording))
     return "interactive";
   if (/тестов|тестир/iu.test(wording) || !/^задани/iu.test(noun)) return "test";
   return profileDetails[profile]?.format || "test";
@@ -619,7 +630,27 @@ function frontTopicRequest(value) {
 }
 
 const independentExport =
-  /\s+и\s+(?:сохрани|выгрузи|экспортируй|оформи|приложи)(?:те)?(?=$|[^\p{L}])/iu;
+  /\s+(?:и|потом|затем|а\s+потом)\s+(?:сохрани|выгрузи|экспортируй|оформи|приложи|пришли)(?:те)?(?=$|[^\p{L}])/iu;
+const itemJoin =
+  /(?:\s*\+|(?:^|\s+)(?:и|плюс|а\s+также|а\s+затем)(?:\s+(?:ещ[её]|ровно|добавь(?:те)?|сделай(?:те)?))*)\s*$/iu;
+const singleWorkLead =
+  /^(?:(?:одн[ауой]|единственн\p{L}*)\s+)?(?:(?:учебн|проверочн)\p{L}*\s+)?работ[ауые](?=$|[^\p{L}])\s*/iu;
+const interactiveMethods = [
+  ["соответствие", "соответствия", "соответствием"],
+  ["порядок", "порядка", "порядком", "последовательность", "последовательности"],
+  ["классификацию", "классификация", "классификации", "классификацией"],
+];
+const methodPrefix =
+  /^((?:на|с)\s+(?:(?:установление|восстановление|нахождение)\s+)?)([а-яё]+)(?![\p{L}])/iu;
+
+export function interactiveDirections(details) {
+  return details.replace(methodPrefix, (instruction, prefix, word) => {
+    const canonical =
+      knownWorkWord(word, interactiveMethods) ||
+      knownWorkWord(word.replace(/ц(?=тв)/giu, "тс"), interactiveMethods);
+    return canonical ? prefix + canonical : instruction;
+  });
+}
 
 function unquoteTopic(value) {
   const topic = value.trim();
@@ -634,7 +665,7 @@ function trailingCountTopic(prefix, suffix = "") {
   if (front) return front.topic;
   const { task } = workParts(compact(prefix));
   const profileNoun = workNoun(task);
-  const prior = profileNoun?.rest ?? task;
+  const prior = profileNoun?.rest ?? task.replace(singleWorkLead, "");
   const marked = prior.match(topicMarker);
   if (!marked || (!profileNoun && marked.index !== 0)) return "";
   if (
@@ -647,16 +678,55 @@ function trailingCountTopic(prefix, suffix = "") {
     .trim();
 }
 
+const joinedSingularTask =
+  /((?:[,;.]|\s(?:и|плюс|а\s+также))\s+(?:(?:добавь|сделай|подготовь)(?:те)?\s+)?)([а-яё]+)\s+задан(?:ие|ье)(?!\p{L})/giu;
+const declinedTaskTail =
+  /^(?:\s+(?:на|по|про|о|об|для|с)\s+(?:(?!\s+(?:и|или|но|плюс|а)\s)[^,.!?;\r\n]){1,160}?)?\s+не\s+(?:нужно|надо|добавляй(?:те)?|делай(?:те)?|создавай(?:те)?|включай(?:те)?)(?=\s*(?:$|[,.!?;\r\n])|\s+(?:и|а|но|потом|затем)\s)/iu;
+
+function withSingularInteractive(value) {
+  const [first] = value.matchAll(countedTopic);
+  if (!first || blockFormat(first[3], first[2], "") !== "test") return value;
+  const quoted = [...value.matchAll(/«[^»]*»|“[^”]*”|"[^"]*"/gu)];
+  const corrections = [];
+  for (const match of value.matchAll(joinedSingularTask)) {
+    const [part, lead, qualifier] = match;
+    const start = match.index + lead.length;
+    if (
+      start < first.index + first[0].length ||
+      quoted.some((quote) => start >= quote.index && start < quote.index + quote[0].length) ||
+      !knownWorkWord(qualifier, [["интерактивное"]])
+    )
+      continue;
+    const tail = value.slice(match.index + part.length).match(declinedTaskTail);
+    corrections.push(
+      tail
+        ? [match.index, part.length + tail[0].length, ""]
+        : [match.index, part.length, lead + "одно интерактивное задание"],
+    );
+  }
+  for (const [index, size, replacement] of corrections.reverse())
+    value = value.slice(0, index) + replacement + value.slice(index + size);
+  return value;
+}
+
 function explicitWorkBlocks(instruction, profile = "") {
   if (!instruction) return [];
-  instruction = workCountView(instruction);
+  instruction = withSingularInteractive(workCountView(instruction));
   const matches = [...instruction.matchAll(countedTopic)];
+  let lastTopic = matches.length > 1
+    ? trailingCountTopic(instruction.slice(0, matches[0].index))
+    : "";
+  let nextTopic = "";
   const groups = matches.flatMap((match, index) => {
-    const end = matches[index + 1]?.index ?? instruction.length;
-    const clause = instruction
-      .slice(match.index + match[0].length, end)
-      .split(/[,.;\n]/u)[0];
-    const details = clause.replace(/\s+и(?:\s+ровно)?\s*$/iu, "").trim();
+    const next = matches[index + 1];
+    const end = next?.index ?? instruction.length;
+    const block = instruction.slice(match.index + match[0].length, end);
+    const clauses = block.split(/[,.;\n]/u);
+    const details = clauses[0].split(independentExport)[0].replace(itemJoin, "").trim();
+    const frontTopic = nextTopic;
+    nextTopic = next && clauses.length > 1
+      ? clauses.at(-1).trim().replace(itemJoin, "").match(topicMarker)?.[1] || ""
+      : "";
     const prefix = instruction.slice(0, match.index);
     if (
       inflectedNumbers.has(match[1].toLowerCase().split(/\s+/u)[0]) &&
@@ -664,24 +734,28 @@ function explicitWorkBlocks(instruction, profile = "") {
       !amountSeparator.test(prefix)
     )
       return [];
-    const namedTopic =
-      details.match(topicMarker)?.[1] ||
+    const topicMatch = details.match(topicMarker);
+    const namedTopic = topicMatch?.[1] || frontTopic ||
       (matches.length === 1 && trailingCountTopic(prefix, details));
-    if (namedTopic && referencedTopic.test(namedTopic)) return [];
+    if (namedTopic && referencedTopic.test(namedTopic) && !lastTopic) return [];
     if (matches.length === 1 && !namedTopic) return [];
-    const topic = (namedTopic || details.replace(/^на\s+/iu, ""))
-      .split(independentExport)[0];
+    const topic = (namedTopic && !referencedTopic.test(namedTopic) ? namedTopic : lastTopic) ||
+      details.replace(/^на\s+/iu, "");
     const count = countWord(match[1]);
     const label = text(unquoteTopic(topic), 180, 3);
     if (!label || count < 1 || count > maxWorkQuestions) return [];
-    const format = blockFormat(match[3], match[2] + " " + details, profile);
+    const directions = interactiveDirections(
+      topicMatch ? details.slice(0, topicMatch.index).trim() : details,
+    );
+    const format = blockFormat(match[3], match[2] + " " + directions, profile);
+    lastTopic = label;
     return [
       {
         count,
         format,
         title: label[0].toUpperCase() + label.slice(1),
         topic: label,
-        directions: details,
+        directions,
       },
     ];
   });
@@ -727,17 +801,24 @@ export function isNewWorkRequest(message, hasHistory = false) {
   if (
     (topic && referencedTopic.test(topic)) ||
     (hasHistory && !topic) ||
-    /(?<!\p{L})(?:добавь|добавьте|вставь|вставьте|переделай|замени|исправь)(?=$|[^\p{L}])/iu.test(
-      value,
-    ) ||
     /(?:(?:в|для|к)\s+(?:текущ|выбранн|эт[уо]|существующ|предыдущ)\p{L}*\s+(?:работ|тур|тест|экзамен|квест|олимпиад)|\sк\s+(?:тесту|туру|работе|экзамену|квесту|олимпиаде))/iu.test(
       value,
     )
   )
     return false;
   const { ordered, task } = front || workParts(value);
-  const counted = workCountView(task);
+  const counted = withSingularInteractive(workCountView(task));
   const [first, another] = counted.matchAll(countedTopic);
+  const edits = [...counted.matchAll(
+    /(?<!\p{L})(?:добавь|добавьте|вставь|вставьте|переделай|замени|исправь)(?![\p{L}])/giu,
+  )];
+  const compound = ordered && first && another && explicitWorkBlocks(value).length > 1;
+  if (edits.length && (!compound || edits.some((edit) =>
+    !/^добавь/iu.test(edit[0]) ||
+    edit.index < first.index + first[0].length ||
+    !/(?:и|плюс)\s+$/iu.test(counted.slice(0, edit.index))
+  ))) return false;
+  if (compound) return true;
   if (first?.index === 0 && (ordered || explicitWorkBlocks(task).length))
     return true;
   if (
@@ -1007,8 +1088,12 @@ export function resolveWorkPlan(candidate, input) {
       ...interpreted,
       groups: interpreted.groups.map((group, index) => ({
         ...group,
+        title: namedWorks.length || (!details && !input.inProject)
+          ? explicit[index].title
+          : group.title,
         topic: explicit[index].topic,
         query: explicit[index].topic.slice(0, 140),
+        directions: explicit[index].directions || group.directions,
         workTitle: explicit[index].workTitle || group.workTitle,
       })),
     };

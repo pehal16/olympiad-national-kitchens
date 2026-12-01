@@ -1,6 +1,13 @@
 # Project Memory
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
+
+## Topic boundaries and mixed work in Word (2026-12-01)
+
+- A model-supplied topic is verified against the teacher's request before stripping command wording, a task label or file delivery instructions. The same source topic is used for native work sections. Attachment names and internal subject wording retain their spelling.
+- Ordered mixed requests can specify a quiz section, one or more interactive tasks and a Word export in one message. The locally validated plan preserves the counts, topics, requested interactive types and a shared topic when stated once. Word uses the same reviewed native questions.
+- Word prints the conditions, choices and both sides of matching tasks. The same deterministic unsolved layout is used in the teacher and student editions, with the teacher key mapped to those printed labels. A student copy requested without answers shows no teacher-key section.
+- The isolated invited-teacher run saved one mixed work from each of two misspelled requests. Biology produced three single-choice questions and one matching task. Weather produced two single-choice questions and one ordering task. DOCX contents matched the stored draft, including the choices and matching targets. Both student copies omitted the key section.
 
 ## Natural-language teacher requests (2026-11-30)
 

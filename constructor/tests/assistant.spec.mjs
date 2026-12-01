@@ -298,6 +298,113 @@ test("counted tests and interactive tasks form one work from the initial request
   );
 });
 
+test("misspelled compound requests keep groups, task kinds and a single Word export", () => {
+  for (const [instruction, expected] of [
+    [
+      "Саставь три вапроса по строению клетки и одно интерактевное задание на соотвецтвие по органоидам. Выгрузи в Word без ответов.",
+      [
+        ["строению клетки", 3, "test", ""],
+        ["органоидам", 1, "interactive", "на соответствие"],
+      ],
+    ],
+    [
+      "Собери тсет по погоде: 2 вапроса, плюс одно интерактевное заданье на парядок наблюдений. Сахрани в Ворд для студентов.",
+      [
+        ["погоде", 2, "test", ""],
+        ["погоде", 1, "interactive", "на порядок наблюдений"],
+      ],
+    ],
+    [
+      "Сделай 3 тестовых вапроса по классификации химических реакций и добавь одно заданье на установление соответствия по свойствам веществ. Выгрузи в DOCX.",
+      [
+        ["классификации химических реакций", 3, "test", ""],
+        ["свойствам веществ", 1, "interactive", "на установление соответствия"],
+      ],
+    ],
+  ]) {
+    assert.deepEqual(explicitIntent({ message: instruction }), {
+      action: "create",
+      format: "",
+      exportFormat: "docx",
+    });
+    const input = { instruction };
+    const plan = resolveWorkPlan(null, input);
+    const interpreted = resolveWorkPlan({
+      state: "plan",
+      title: "Учебная работа",
+      groups: plan.groups.map((group) => ({
+        ...group,
+        title: "Лишние слова",
+        topic: "Другая тема",
+        directions: group.format === "interactive" ? "на классификацию" : "",
+      })),
+    }, input);
+    for (const result of [plan, interpreted]) {
+      assert.deepEqual(
+        result.groups.map(({ topic, count, format, directions }) => [
+          topic,
+          count,
+          format,
+          directions,
+        ]),
+        expected,
+      );
+      assert.ok(result.groups.every(({ workTitle, title, topic }) =>
+        !workTitle && title.toLowerCase() === topic.toLowerCase()
+      ));
+    }
+  }
+
+  for (const instruction of [
+    "Добавь три вопроса по погоде и одно интерактивное задание в эту работу.",
+    "Сделай три вопроса по погоде и добавь их в эту работу.",
+  ]) {
+    assert.equal(isNewWorkRequest(instruction), false);
+  }
+  assert.deepEqual(explicitIntent({
+    message: "Сделай три вопроса по погоде и одно задание на порядок. Без Word.",
+  }), { action: "create", format: "" });
+});
+
+test("a joined singular interactive task counts as one without changing literal topics", () => {
+  for (const [instruction, expected] of [
+    [
+      "Составь 3 вопроса по дробям и интерактивное задание на порядок. Выгрузи в Word.",
+      [["дробям", 3, "test"], ["дробям", 1, "interactive"]],
+    ],
+    [
+      "Сделай 3 вапроса по строению клетки и добавь интерактевное заданье на соотвецтвие по органоидам. Сахрани в Word.",
+      [["строению клетки", 3, "test"], ["органоидам", 1, "interactive"]],
+    ],
+    [
+      "Составь 3 вопроса по теме «Тест и интерактивное задание». Выгрузи в Word.",
+      [["Тест и интерактивное задание", 3, "test"]],
+    ],
+    [
+      "Составь 3 вопроса по дробям; интерактивное задание не добавляй. Выгрузи в Word.",
+      [["дробям", 3, "test"]],
+    ],
+    [
+      "Саставь три вапроса по строению клетки и интерактевное заданье по органоидам не нужно. Выгрузи в Word без ответов.",
+      [["строению клетки", 3, "test"]],
+    ],
+    [
+      "Составь 3 вопроса по дробям и интерактивное задание на порядок по процентам не надо и выгрузи в Word.",
+      [["дробям", 3, "test"]],
+    ],
+  ]) {
+    assert.equal(explicitIntent({ message: instruction }).exportFormat, "docx");
+    assert.deepEqual(
+      resolveWorkPlan(null, { instruction }).groups.map(({ topic, count, format }) => [
+        topic,
+        count,
+        format,
+      ]),
+      expected,
+    );
+  }
+});
+
 test("a short format reply keeps the original count and topic while a full reply can replace both", () => {
   const instruction = "10 тестов по истории театра";
   assert.equal(isNewWorkRequest(instruction), true);
