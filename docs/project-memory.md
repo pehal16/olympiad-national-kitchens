@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
+
+## Organizer web deployment (2026-12-02)
+
+- The existing Timeweb vhost can publish the organizer shell at `/organizer` and `/organizer.html` with versioned assets under `/organizer-ui/`. The public organizer API continues through the established iRU relay and uses the existing desktop credentials and SQLite database. This lets the cabinet UI use the release's timing controls with the older API on the desktop.
+- `ops/windows-hosting/publish-organizer-ui.py` prepares the four static files, pins the inspected olympiad vhost, applies exact locations, verifies the bytes served and checks the protected routes. The installer stores a vhost backup and rolls back if activation fails.
 
 ## Organizer admission controls and countdown (2026-12-01)
 
