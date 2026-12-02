@@ -66,6 +66,11 @@
     sheet.replaceChildren(template.content.cloneNode(true));
     sheet.classList.add('certificate-cluster-edition');
     if (degree) sheet.dataset.diplomaDegree = degree;
+    const artwork = new Image();
+    artwork.className = 'cluster-award-art';
+    artwork.alt = '';
+    artwork.src = `assets/olympiad/certificate/${degree ? 'cluster-diploma-route' : 'cluster-certificate-atlas'}.webp`;
+    sheet.querySelector(degree ? '.cluster-award-title' : '.cluster-award-layout').prepend(artwork);
     sheet.setAttribute('aria-label', title);
     document.body.classList.add('has-cluster-document');
     document.title = `${title} — Национальные кухни мира`;

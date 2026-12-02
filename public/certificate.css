@@ -487,12 +487,34 @@ main {
 .cluster-award-emblems img { display: block; width: 112px; height: 112px; object-fit: contain; }
 
 .cluster-award-layout {
+  isolation: isolate;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   gap: 18px;
   min-height: 0;
   padding-block: 30px 20px;
+}
+
+.cluster-award-art {
+  position: absolute;
+  z-index: -1;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.cluster-award-layout > .cluster-award-art {
+  inset: 1px -34px;
+  width: calc(100% + 68px);
+  height: calc(100% - 2px);
+  opacity: .62;
+}
+
+.cluster-award-title > .cluster-award-art {
+  inset: 13px;
+  width: calc(100% - 26px);
+  height: calc(100% - 26px);
+  opacity: .9;
 }
 
 .cluster-award-title { text-align: center; }
