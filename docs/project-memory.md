@@ -6,6 +6,7 @@ Last updated: 2026-12-02
 
 - The existing Timeweb vhost can publish the organizer shell at `/organizer` and `/organizer.html` with versioned assets under `/organizer-ui/`. The public organizer API continues through the established iRU relay and uses the existing desktop credentials and SQLite database. This lets the cabinet UI use the release's timing controls with the older API on the desktop.
 - `ops/windows-hosting/publish-organizer-ui.py` prepares the four static files, pins the inspected olympiad vhost, applies exact locations, verifies the bytes served and checks the protected routes. The installer stores a vhost backup and rolls back if activation fails.
+- Timeweb run `46829327372` installed `54f6756` after iRU returned. Vhost SHA256 is `fbef71a289520e0f8eb5e505448aa7f0262666474e7b0685fe5671a8dde302fc`. Backups are named `olympiad-before-organizer-ui-*.conf` under `/var/backups`. The live browser got HTTP 200 on the organizer page and its three versioned assets and the desktop returned 401 to an anonymous session request. Isolated browser checks verified the older API shape, scheduling boundaries and both manual actions. The deployed files were exercised with synthetic organizer responses at 390 and 1366 px.
 
 ## Organizer admission controls and countdown (2026-12-01)
 
