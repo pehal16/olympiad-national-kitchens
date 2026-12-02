@@ -1,3 +1,5 @@
+export { readRoster } from "./grade-roster.mjs";
+
 export const SHEET_TYPES = [
   ["exam", "Экзамен", "ЭКЗАМЕНАЦИОННАЯ ВЕДОМОСТЬ"],
   ["complex-exam", "Комплексный экзамен", "ВЕДОМОСТЬ КОМПЛЕКСНОГО ЭКЗАМЕНА"],
@@ -52,41 +54,12 @@ export function blankSheet(teacher = "") {
     group: "",
     specialty: "",
     subjects: [""],
+    assessmentKey: "",
     teachers: [teacher],
     date: "",
     initials: true,
     rows: [],
   };
-}
-export function readRoster(text) {
-  const lines = String(text)
-    .replace(/^\uFEFF/u, "")
-    .split(/\r?\n/u)
-    .filter((line) => line.trim());
-  if (!lines.length || lines.length > 200)
-    throw Error("Вставьте от 1 до 200 строк списка.");
-  const names = lines.map((line) => {
-    const cells = line
-      .trim()
-      .split(/\t|;/u)
-      .map((cell) => cell.trim());
-    if (/^\d+[.)]?$/u.test(cells[0]) && cells.length > 1) cells.shift();
-    const name = cells[0]
-      .replace(/^\d+[.)]?\s+/u, "")
-      .replace(/\s+/gu, " ")
-      .trim();
-    if (!name || name.length > 160 || !/\p{L}/u.test(name))
-      throw Error(
-        "Проверьте ФИО в списке. Каждый студент должен быть на отдельной строке.",
-      );
-    return name;
-  });
-  if (
-    new Set(names.map((name) => name.toLocaleLowerCase("ru"))).size !==
-    names.length
-  )
-    throw Error("В списке есть одинаковые ФИО. Уточните их перед добавлением.");
-  return names;
 }
 export function readGrades(text, type) {
   const aliases = {

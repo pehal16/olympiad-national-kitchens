@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-02
 
+## Curriculum-based grade sheets and preview (2026-12-02)
+
+- «Ведомости» now offers 41 group labels for 37 plans in the college’s current 2026/27 plan set. The institution’s [official education page](https://gorlkts.gosuslugi.ru/svedeniya-ob-obrazovatelnoy-organizatsii/obrazovanie/) lists the OPOP references. Group-level assessment forms, disciplines, professional modules, courses and practices were taken from the corresponding «Действующие УП - 2026» plans, including five beauty-industry scans checked by their assessment columns and notes. Two subgroups and their common group label can refer to the same plan. Where the source explicitly bundles a complex assessment, the option includes every component. Semester labels are omitted where the source does not identify a semester reliably. Refresh the catalog when the college adopts another plan or intake; unknown group labels can still use editable requisites.
+- The teacher enters a group, picks an available assessment form and a subject, and the specialty and subject titles are filled automatically. Existing sheets retain their saved captions and remain editable. The catalog contains program, group and course information only.
+- Roster import accepts spreadsheet or Word tables, separated names, numbered lists, or run-together full names. A review window lets the teacher correct uncertain rows and duplicates before applying. Grades survive a list update for the same normalized full name. «Предпросмотр» renders the current draft with the same HTML as PDF and supports returning to the editor or downloading either format.
+- Browser acceptance covered `1-ПК-23`, the second-semester КДЗ bundle (two МДК and УП.01), spreadsheet paste, manual roster correction, a 26-person one-page PDF, DOCX contents, reopening edited grades and an A4 preview at 1366 and 390 px. Tests check catalog data, valid output fields and multiple roster formats.
+
 ## Teacher assessment grade sheets (2026-12-02)
 
 - The teacher cabinet has a dedicated «Ведомости» view based on the five supplied college blanks. It covers exams, complex exams, credits, differentiated credits and complex differentiated credits. A qualification-exam variant uses the exam layout. Editable institution, group, specialty, subjects/MDK, teacher names, date and sheet number appear in both printable exports.

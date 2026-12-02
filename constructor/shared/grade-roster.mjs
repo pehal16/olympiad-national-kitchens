@@ -1,0 +1,148 @@
+const nameWord = /^[\p{L}][\p{L}\p{M}'’ʼ-]*\.?$/u;
+const initial = /^\p{L}\.$/u;
+const patronymic = /(?:вич|вна|ична|оглы|кызы)$/iu;
+const normalizeName = (value) =>
+  value.normalize("NFC").trim().replace(/\s+/gu, " ");
+export const rosterNameKey = (name) =>
+  normalizeName(name).toLocaleLowerCase("ru");
+
+function nameChunks(value) {
+  const tokens = value.replace(/(\p{L}\.)(?=\p{L})/gu, "$1 ").split(/\s+/u);
+  if (tokens.length < 2 || !tokens.every((token) => nameWord.test(token)))
+    return [];
+  if (tokens.length <= 4 && !initial.test(tokens[0])) {
+    if (tokens.length < 4 || /^(оглы|кызы)$/iu.test(tokens[3])) return [value];
+  }
+  const names = [];
+  let buffer = [];
+  for (const token of tokens) {
+    buffer.push(token);
+    if (
+      buffer.length >= 3 &&
+      (patronymic.test(token) ||
+        (initial.test(token) && initial.test(buffer.at(-2))))
+    ) {
+      names.push(buffer.join(" "));
+      buffer = [];
+    }
+  }
+  if (buffer.length === 2 || buffer.length === 3) names.push(buffer.join(" "));
+  else if (buffer.length > 3 && buffer.length % 3 === 0) {
+    for (let i = 0; i < buffer.length; i += 3)
+      names.push(buffer.slice(i, i + 3).join(" "));
+  } else if (buffer.length) return [];
+  return names;
+}
+
+function heading(value) {
+  return /^(?:№(?:\s*п.?\s*п.?)?|п\/п|ф\.?\s*и\.?\s*о\.?(?:\s+(?:студента|обучающегося|студентов))?|фамилия(?:[\s,]+имя[\s,]+отчество)?|имя|отчество|оценка|группа|подпись|билет|список\s+(?:группы|студентов)(?:\s.*)?)[:.]?$/iu.test(
+    value,
+  );
+}
+
+export function inspectRoster(text) {
+  const input = String(text).replace(/[\u200B-\u200F\uFEFF]/gu, "");
+  if (input.length > 45_000)
+    throw Error("Список слишком длинный. В ведомости до 200 студентов.");
+  const names = [],
+    skipped = [];
+  let column = null;
+  let pending = [];
+  function add(name) {
+    if (name.length <= 160 && names.length < 201) names.push(name);
+    else skipped.push(name);
+  }
+  function flush() {
+    if (!pending.length) return;
+    const value = pending.join(" ");
+    const chunks = nameChunks(value);
+    if (chunks.length) chunks.forEach(add);
+    else skipped.push(value);
+    pending = [];
+  }
+  for (const line of input.split(/[\r\n\u2028\u2029]+/u)) {
+    const row = line.trim();
+    if (!row) continue;
+    const cells = row.split(/[\t|;]/u).map(normalizeName);
+    const surname = cells.findIndex((cell) => /^фамилия$/iu.test(cell));
+    const first = cells.findIndex((cell) => /^имя$/iu.test(cell));
+    const patron = cells.findIndex((cell) => /^отчество$/iu.test(cell));
+    const full = cells.findIndex((cell) =>
+      /^ф\.?\s*и\.?\s*о\.?(?:\s|$)|^фамилия[\s,]+имя/iu.test(cell),
+    );
+    if (full >= 0 || (surname >= 0 && first >= 0)) {
+      flush();
+      column =
+        full >= 0 ? [full] : [surname, first, ...(patron < 0 ? [] : [patron])];
+      continue;
+    }
+    if (column && cells.length > Math.max(...column) && cells.length > 1) {
+      flush();
+      const value = column
+        .map((i) => cells[i])
+        .filter(Boolean)
+        .join(" ");
+      const chunks = nameChunks(value);
+      if (value && chunks.length) chunks.forEach(add);
+      else if (value) skipped.push(value);
+      continue;
+    }
+    if (cells.length >= 3) {
+      const firstText = cells.findIndex(
+        (cell) => !/^(?:\d+[.)]?)?$/u.test(cell),
+      );
+      const possible = cells.slice(firstText, firstText + 3);
+      if (
+        firstText >= 0 &&
+        possible.length === 3 &&
+        possible.every((cell) => nameWord.test(cell))
+      ) {
+        flush();
+        add(possible.join(" "));
+        for (const cell of cells.slice(firstText + 3))
+          if (cell && !/^(?:[2345]|[-–—])$/u.test(cell)) skipped.push(cell);
+        continue;
+      }
+    }
+    const parts = row
+      .replace(/(^|[\s;|])(?:№\s*)?\d+[.)]\s*/gu, "$1\n")
+      .replace(/^\s*(?:[•●‣▪*–—-]\s+|\d+\s+)/u, "")
+      .split(/[,;|\t\n]|\s{2,}/u);
+    for (const raw of parts) {
+      const part = normalizeName(raw.replace(/^\s*(?:[•●‣▪*–—-]\s+)/u, ""));
+      if (!part || /^\d+[.)]?$|^[-–—]+$/u.test(part) || heading(part)) continue;
+      if (nameWord.test(part)) {
+        pending.push(part);
+        if (
+          pending.length >= 3 &&
+          (patronymic.test(part) ||
+            (initial.test(part) && initial.test(pending.at(-2))))
+        )
+          flush();
+        continue;
+      }
+      flush();
+      const chunks = nameChunks(part);
+      if (chunks.length) chunks.forEach(add);
+      else skipped.push(part);
+    }
+  }
+  flush();
+  if (names.length > 200) throw Error("В ведомости до 200 студентов.");
+  const used = new Set(),
+    duplicates = new Set();
+  for (const name of names) {
+    const key = rosterNameKey(name);
+    if (used.has(key)) duplicates.add(key);
+    used.add(key);
+  }
+  return { names, skipped, duplicates: [...duplicates] };
+}
+
+export function readRoster(text) {
+  const { names, skipped, duplicates } = inspectRoster(text);
+  if (!names.length || skipped.length) throw Error("Проверьте ФИО в списке.");
+  if (duplicates.length)
+    throw Error("В списке есть одинаковые ФИО. Уточните их перед добавлением.");
+  return names;
+}

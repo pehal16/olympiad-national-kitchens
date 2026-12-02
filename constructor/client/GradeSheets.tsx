@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, FileDown, Printer, Save, ClipboardList } from "lucide-react";
+import {
+  Plus,
+  FileDown,
+  Printer,
+  Save,
+  ClipboardList,
+  Eye,
+  Trash2,
+} from "lucide-react";
 import { api, blobRequest, download } from "./api";
 import { Button, Input, Select, Textarea, Toggle } from "./ui";
 import {
@@ -7,10 +15,17 @@ import {
   blankSheet,
   gradeOptions,
   gradeLabel,
-  readRoster,
   readGrades,
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
+import { inspectRoster, rosterNameKey } from "../shared/grade-roster.mjs";
+import {
+  AssessmentPicker,
+  GradeSheetPreview,
+  RosterReview,
+  groupKey,
+} from "./GradeSheetTools";
+import type { Catalog } from "./GradeSheetTools";
 import "./grade-sheets.css";
 
 type Student = { name: string; grade: string; ticket: string };
@@ -27,6 +42,13 @@ export default function GradeSheets({
   const [list, setList] = useState<any[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [roster, setRoster] = useState("");
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogError, setCatalogError] = useState("");
+  const [review, setReview] = useState<ReturnType<typeof inspectRoster> | null>(
+    null,
+  );
+  const [preview, setPreview] = useState(false);
+  const [manual, setManual] = useState(false);
   const [grades, setGrades] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -71,6 +93,9 @@ export default function GradeSheets({
   }
   useEffect(() => {
     refresh().catch(report);
+    api("/grade-sheets/catalog")
+      .then(setCatalog)
+      .catch(() => setCatalogError("Не удалось загрузить учебные планы."));
     registerFlush(save);
     const unload = (event: BeforeUnloadEvent) => {
       if (changed.current) {
@@ -109,6 +134,8 @@ export default function GradeSheets({
     setSheet(await api("/grade-sheets/" + id));
     setDirty(false);
     setRoster("");
+    setReview(null);
+    setManual(false);
     setGrades("");
     setNotice("");
   }
@@ -117,6 +144,8 @@ export default function GradeSheets({
     setSheet(await api("/grade-sheets", {}));
     setDirty(false);
     setRoster("");
+    setReview(null);
+    setManual(false);
     setGrades("");
     setNotice("");
     await refresh();
@@ -137,7 +166,88 @@ export default function GradeSheets({
   const summary = sheetSummary(sheet || { rows: [] });
   const ticket =
     sheet && ["exam", "complex-exam", "qualification"].includes(sheet.type);
-  const complex = sheet?.type.startsWith("complex");
+  const group = sheet?.group || "";
+  const availableGroups =
+    catalog?.plans
+      .flatMap((plan) => plan.groups)
+      .sort((a, b) => a.localeCompare(b, "ru", { numeric: true })) || [];
+  const findPlan = (group: string) =>
+    catalog?.plans.find((item) =>
+      item.groups.some((name) => groupKey(name) === groupKey(group)),
+    );
+  const plan = findPlan(group);
+  const catalogMode =
+    !!plan?.entries.length &&
+    !manual &&
+    (!!sheet?.assessmentKey || !sheet?.subjects.some(Boolean));
+  const types = catalogMode
+    ? SHEET_TYPES.filter(([key]) =>
+        plan.entries.some((entry) => entry.type === key),
+      )
+    : SHEET_TYPES;
+  function setGroup(group: string) {
+    if (!sheet) return;
+    if (groupKey(group) === groupKey(sheet.group)) {
+      edit({ group });
+      return;
+    }
+    const match = findPlan(group);
+    edit({
+      group,
+      ...(match
+        ? { specialty: match.specialty, subjects: [""], assessmentKey: "" }
+        : plan
+          ? { specialty: "", subjects: [""], assessmentKey: "" }
+          : {}),
+    });
+  }
+  function changeType(type: string) {
+    if (!sheet) return;
+    const allowed = new Set(gradeOptions(type).map(([key]) => key));
+    const incompatible = sheet.rows.some(
+      (row) => row.grade && !allowed.has(row.grade),
+    );
+    if (
+      incompatible &&
+      !window.confirm(
+        "Очистить оценки, которые не подходят для нового вида аттестации?",
+      )
+    )
+      return;
+    edit({
+      type,
+      ...(catalogMode ? { subjects: [""], assessmentKey: "" } : {}),
+      rows: incompatible
+        ? sheet.rows.map((row) =>
+            allowed.has(row.grade) ? row : { ...row, grade: "" },
+          )
+        : sheet.rows,
+    });
+  }
+  function applyRoster(names: string[]) {
+    if (!sheet) return;
+    if (
+      sheet.rows.length &&
+      !window.confirm(
+        "Обновить список группы? Оценки совпадающих ФИО сохранятся.",
+      )
+    )
+      return;
+    const previous = new Map(
+      sheet.rows.map((row) => [rosterNameKey(row.name), row]),
+    );
+    edit({
+      rows: names.map((name) => {
+        const match = previous.get(rosterNameKey(name));
+        return { name, grade: match?.grade || "", ticket: match?.ticket || "" };
+      }),
+    });
+    setRoster("");
+    setReview(null);
+    setError("");
+  }
+  const exportReady =
+    !!sheet?.rows.length && (!catalogMode || !!sheet.assessmentKey);
   return (
     <div className="sheets-layout">
       <aside className="panel sheets-list">
@@ -186,42 +296,90 @@ export default function GradeSheets({
         ) : (
           <fieldset disabled={busy} className="sheets-fields">
             <div className="sheets-form">
-              <Select
-                label="Вид аттестации"
-                value={sheet.type}
-                options={SHEET_TYPES.map(([key, label]) => [key, label])}
-                onChange={(type: string) => {
-                  const incompatible = sheet.rows.some(
-                    (row) =>
-                      row.grade &&
-                      !gradeOptions(type).some(([key]) => key === row.grade),
-                  );
-                  if (
-                    incompatible &&
-                    !window.confirm(
-                      "Для нового вида аттестации нужны другие оценки. Очистить оценки и сменить бланк?",
-                    )
-                  )
-                    return;
-                  edit({
-                    type,
-                    rows: incompatible
-                      ? sheet.rows.map((row) => ({ ...row, grade: "" }))
-                      : sheet.rows,
-                  });
-                }}
-              />
-              <Input
-                label="Номер ведомости"
-                value={sheet.number}
-                maxLength={40}
-                onChange={(number: string) => edit({ number })}
-              />
               <Input
                 label="Группа"
                 value={sheet.group}
+                list="college-grade-groups"
                 maxLength={80}
-                onChange={(group: string) => edit({ group })}
+                onChange={setGroup}
+                placeholder="Введите номер или выберите группу"
+                autoComplete="off"
+              />
+              <datalist id="college-grade-groups">
+                {availableGroups.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+              <Select
+                label="Вид аттестации"
+                value={
+                  types.some(([key]) => key === sheet.type) ? sheet.type : ""
+                }
+                options={[
+                  ["", "Выберите форму аттестации"],
+                  ...types.map(([key, label]) => [key, label]),
+                ]}
+                onChange={(type: string) => {
+                  if (type) changeType(type);
+                }}
+              />
+              <div className="sheets-full">
+                {catalogError && <p role="status">{catalogError}</p>}
+                {plan && (
+                  <p className="sheet-specialty">
+                    {plan.specialty} · {catalog?.academicYear}
+                  </p>
+                )}
+                {plan && !plan.entries.length && (
+                  <p className="sheet-help">
+                    Для этой группы учебный план пока недоступен в справочнике.
+                    Подставлена специальность. Дисциплину можно внести вручную.
+                  </p>
+                )}
+                {catalog && group.trim() && !plan && (
+                  <p className="sheet-help">
+                    Группа не найдена в учебных планах {catalog.academicYear}.
+                    Проверьте номер группы или заполните реквизиты вручную.
+                  </p>
+                )}
+                {catalogMode && (
+                  <AssessmentPicker
+                    key={plan.groups[0] + ":" + sheet.type}
+                    plan={plan}
+                    type={sheet.type}
+                    value={sheet.assessmentKey || ""}
+                    onSelect={(assessmentKey, subjects) =>
+                      edit({
+                        assessmentKey,
+                        subjects,
+                        specialty: plan.specialty,
+                      })
+                    }
+                  />
+                )}
+                {!!plan?.entries.length && !catalogMode && (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(false);
+                      edit({
+                        specialty: plan.specialty,
+                        subjects: [""],
+                        assessmentKey: "",
+                      });
+                    }}
+                  >
+                    Выбрать дисциплину из плана
+                  </Button>
+                )}
+              </div>
+              <Textarea
+                label="ФИО преподавателя или преподавателей"
+                rows={2}
+                value={sheet.teachers.join("\n")}
+                onChange={(text: string) =>
+                  edit({ teachers: text.split("\n") })
+                }
               />
               <Input
                 label="Дата аттестации"
@@ -229,93 +387,82 @@ export default function GradeSheets({
                 value={sheet.date}
                 onChange={(date: string) => edit({ date })}
               />
-              <Input
-                label="Специальность / профессия"
-                value={sheet.specialty}
-                maxLength={240}
-                onChange={(specialty: string) => edit({ specialty })}
-              />
-              <Textarea
-                label={
-                  complex
-                    ? "Дисциплины / МДК, каждая с новой строки"
-                    : "Дисциплина / МДК"
-                }
-                rows={complex ? 3 : 2}
-                value={sheet.subjects.join("\n")}
-                onChange={(text: string) =>
-                  edit({ subjects: text.split("\n") })
-                }
-              />
-              <Textarea
-                label="Преподаватели, каждый с новой строки"
-                rows={2}
-                value={sheet.teachers.join("\n")}
-                onChange={(text: string) =>
-                  edit({ teachers: text.split("\n") })
-                }
-              />
-              <Textarea
-                label="Учреждение"
-                rows={3}
-                value={sheet.institution}
-                maxLength={600}
-                onChange={(institution: string) => edit({ institution })}
-              />
             </div>
+            <details
+              className="sheet-import"
+              open={!catalogMode && !!sheet.group}
+            >
+              <summary>Реквизиты бланка</summary>
+              <div className="sheets-form">
+                <Input
+                  label="Номер ведомости"
+                  value={sheet.number}
+                  maxLength={40}
+                  onChange={(number: string) => edit({ number })}
+                />
+                <Textarea
+                  label="Учреждение"
+                  rows={2}
+                  value={sheet.institution}
+                  maxLength={600}
+                  onChange={(institution: string) => edit({ institution })}
+                />
+                {catalogMode ? (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(true);
+                      edit({ assessmentKey: "" });
+                    }}
+                  >
+                    Ввести дисциплину вручную
+                  </Button>
+                ) : (
+                  <>
+                    <Input
+                      label="Специальность / профессия"
+                      value={sheet.specialty}
+                      maxLength={240}
+                      onChange={(specialty: string) => edit({ specialty })}
+                    />
+                    <Textarea
+                      label="Дисциплины / МДК, каждая с новой строки"
+                      rows={3}
+                      value={sheet.subjects.join("\n")}
+                      onChange={(text: string) =>
+                        edit({ subjects: text.split("\n") })
+                      }
+                    />
+                  </>
+                )}
+              </div>
+            </details>
             <details open={!sheet.rows.length} className="sheet-import">
               <summary>Вставить список группы</summary>
               <Textarea
                 label="ФИО студентов"
                 value={roster}
-                rows={6}
+                rows={5}
+                maxLength={45_000}
                 onChange={setRoster}
-                placeholder={
-                  "1. Иванов Иван Иванович\n2. Петрова Анна Сергеевна"
-                }
+                placeholder={"Иванов Иван Иванович, Петрова Анна Сергеевна"}
               />
               <p>
-                Одна строка — один студент. Можно скопировать колонку из Word
-                или Excel вместе с нумерацией. Порядок списка сохраняется.
+                Подойдёт таблица из Word или Excel, нумерованный список, строка
+                с именами или текст с переносами.
               </p>
               <Button
                 disabled={!roster.trim()}
                 onClick={() => {
+                  setError("");
                   try {
-                    const names = readRoster(roster);
-                    if (
-                      sheet.rows.length &&
-                      !window.confirm(
-                        "Заменить список группы? Оценки совпадающих ФИО сохранятся, остальные строки будут заменены.",
-                      )
-                    )
-                      return;
-                    const previous = new Map(
-                      sheet.rows.map((row) => [
-                        row.name.toLocaleLowerCase("ru"),
-                        row,
-                      ]),
-                    );
-                    edit({
-                      rows: names.map((name) => ({
-                        ...previous.get(name.toLocaleLowerCase("ru")),
-                        name,
-                        grade:
-                          previous.get(name.toLocaleLowerCase("ru"))?.grade ||
-                          "",
-                        ticket:
-                          previous.get(name.toLocaleLowerCase("ru"))?.ticket ||
-                          "",
-                      })),
-                    });
-                    setRoster("");
-                    setError("");
+                    setReview(inspectRoster(roster));
                   } catch (cause) {
                     report(cause);
                   }
                 }}
               >
-                Добавить список
+                Разобрать список
               </Button>
             </details>
             {sheet.rows.length > 0 && (
@@ -337,6 +484,7 @@ export default function GradeSheets({
                         {ticket && <th>Билет</th>}
                         <th>Оценка</th>
                         <th>Прописью</th>
+                        <th aria-label="Действия" />
                       </tr>
                     </thead>
                     <tbody>
@@ -399,6 +547,30 @@ export default function GradeSheets({
                             </select>
                           </td>
                           <td>{gradeLabel(row.grade)}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Удалить строку"
+                              aria-label={"Удалить строку " + (index + 1)}
+                              onClick={() => {
+                                if (
+                                  (row.grade || row.ticket) &&
+                                  !window.confirm(
+                                    "Удалить строку вместе с оценкой и билетом?",
+                                  )
+                                )
+                                  return;
+                                edit({
+                                  rows: sheet.rows.filter(
+                                    (_, i) => i !== index,
+                                  ),
+                                });
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -448,18 +620,44 @@ export default function GradeSheets({
                 </p>
               </>
             )}
+            <div className="sheets-manual-row">
+              <Button
+                kind="secondary"
+                disabled={sheet.rows.length >= 200}
+                onClick={() =>
+                  setReview({
+                    names: sheet.rows.map((row) => row.name),
+                    skipped: [],
+                    duplicates: [],
+                  })
+                }
+              >
+                <Plus size={16} />{" "}
+                {sheet.rows.length
+                  ? "Дополнить список"
+                  : "Ввести список вручную"}
+              </Button>
+            </div>
             <div className="sheets-actions">
+              <Button
+                onClick={() => {
+                  setError("");
+                  setPreview(true);
+                }}
+              >
+                <Eye size={16} /> Предпросмотр
+              </Button>
               <Button onClick={() => act(save)} disabled={!dirty}>
                 <Save size={16} /> Сохранить
               </Button>
               <Button
-                disabled={!sheet.rows.length}
+                disabled={!exportReady}
                 onClick={() => act(() => exportFile("pdf"))}
               >
                 <Printer size={16} /> PDF для печати
               </Button>
               <Button
-                disabled={!sheet.rows.length}
+                disabled={!exportReady}
                 onClick={() => act(() => exportFile("docx"))}
               >
                 <FileDown size={16} /> Word
@@ -471,6 +669,22 @@ export default function GradeSheets({
           </fieldset>
         )}
       </section>
+      {review && (
+        <RosterReview
+          value={review}
+          onApply={applyRoster}
+          onClose={() => setReview(null)}
+        />
+      )}
+      {preview && sheet && (
+        <GradeSheetPreview
+          error={error}
+          sheet={sheet}
+          busy={busy || !exportReady}
+          onClose={() => setPreview(false)}
+          onDownload={(format) => act(() => exportFile(format))}
+        />
+      )}
     </div>
   );
 }
