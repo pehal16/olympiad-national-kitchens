@@ -71,8 +71,14 @@
     document.title = `${title} — Национальные кухни мира`;
     document.querySelector('.document-toolbar strong').textContent = title;
     sheet.querySelector('.cluster-award-title strong').textContent = degree ? 'ДИПЛОМ' : 'СЕРТИФИКАТ';
-    sheet.querySelector('.cluster-award-title span').textContent = degree ? `${degree} СТЕПЕНИ` : 'УЧАСТНИКА';
+    const grade = sheet.querySelector('.cluster-award-degree');
+    grade.textContent = degree || '';
+    grade.hidden = !degree;
+    sheet.querySelector('.cluster-award-kind').textContent = degree ? 'СТЕПЕНИ' : 'УЧАСТНИКА';
     sheet.querySelector('.cluster-award-intro').hidden = !degree;
+    sheet.querySelector('.cluster-award-event p').textContent = degree
+      ? 'Студенческая интернет-олимпиада'
+      : 'За участие в студенческой интернет-олимпиаде';
     const name = sheet.querySelector('#certificate-name');
     name.textContent = attempt.participant.fullName;
     const institution = sheet.querySelector('.cluster-award-institution');
@@ -103,9 +109,17 @@
       return;
     }
     const body = sheet.querySelector('.cluster-award-main');
-    for (let fontSize = 57; fontSize >= 25; fontSize -= 1) {
+    const smallestSingleLine = degree ? 50 : 52;
+    let wrappedSize;
+    for (let fontSize = degree ? 60 : 68; fontSize >= 25; fontSize -= 1) {
       name.style.fontSize = `${fontSize}px`;
-      if (name.offsetHeight <= 110 && body.scrollHeight <= body.clientHeight) break;
+      if (name.offsetHeight > 110 || body.scrollHeight > body.clientHeight) continue;
+      if (name.offsetHeight <= fontSize + 1) break;
+      wrappedSize ??= fontSize;
+      if (fontSize <= smallestSingleLine) {
+        name.style.fontSize = `${wrappedSize}px`;
+        break;
+      }
     }
     status.textContent = '';
     saveButton.disabled = false;

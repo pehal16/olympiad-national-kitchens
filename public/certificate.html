@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Сертификат участника — Национальные кухни мира</title>
     <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
-    <link rel="stylesheet" href="certificate.css?v=cluster-awards-20261202-v2" />
+    <link rel="stylesheet" href="certificate.css?v=cluster-awards-20261202-v3" />
   </head>
   <body>
     <header class="document-toolbar">
@@ -80,42 +80,46 @@
     </main>
     <template id="cluster-award-template">
       <header class="cluster-award-issuer">
-        <div class="cluster-award-emblems">
-          <div class="cluster-award-crest"><img src="brand-gkts-shield.jpg" alt="Герб Горловского колледжа технологий и сервиса" /></div>
-          <div class="cluster-award-prof"><img src="brand-prof-tourism.png" alt="Профессионалитет — туризм и сфера услуг" /></div>
-        </div>
-        <div>
+        <div class="cluster-award-crest"><img src="brand-gkts-shield.jpg" width="401" height="400" alt="Герб Горловского колледжа технологий и сервиса" /></div>
+        <div class="cluster-award-college">
           <p>Государственное бюджетное профессиональное образовательное учреждение</p>
           <strong>«Горловский колледж технологий и сервиса»</strong>
           <p class="cluster-award-sector">Образовательный кластер СПО по отрасли «Туризм и сфера услуг»</p>
         </div>
+        <div class="cluster-award-emblems">
+          <img src="assets/olympiad/certificate/professionalitet-tourism-2026.png" width="633" height="623" alt="Профессионалитет — Туризм и сфера услуг" />
+          <img src="assets/olympiad/certificate/professionalitet-general-2026.png" width="495" height="495" alt="Федеральный проект «Профессионалитет»" />
+        </div>
       </header>
       <div class="cluster-award-layout">
-        <div class="cluster-award-main">
-          <div class="cluster-award-event">
-            <p>Студенческая интернет-олимпиада</p>
-            <strong>«Национальные кухни мира»</strong>
+        <div class="cluster-award-title">
+          <strong></strong>
+          <div class="cluster-award-qualifier">
+            <span class="cluster-award-degree" hidden></span>
+            <span class="cluster-award-kind"></span>
           </div>
-          <div class="cluster-award-title"><strong></strong><span></span></div>
+        </div>
+        <div class="cluster-award-main">
           <div class="cluster-award-recipient">
             <p class="cluster-award-intro" hidden>Награждается</p>
             <h1 id="certificate-name" class="cluster-award-name"></h1>
             <p class="cluster-award-institution" hidden></p>
+          </div>
+          <div class="cluster-award-event">
+            <p></p>
+            <strong>«Национальные кухни мира»</strong>
           </div>
           <dl class="cluster-award-facts">
             <div><dt>Результат</dt><dd id="certificate-score"></dd></div>
             <div class="cluster-award-mentor" hidden><dt>Наставник</dt><dd id="certificate-mentor"></dd></div>
           </dl>
         </div>
-        <figure class="cluster-award-art" aria-hidden="true">
-          <img src="assets/olympiad/certificate/cluster-porcelain-globe.webp" width="1024" height="1536" alt="" />
-        </figure>
       </div>
       <footer class="cluster-award-footer">
         <div class="cluster-award-signature"><span>Директор</span><span aria-hidden="true"></span><span>В. А. Гаваза</span></div>
         <div class="cluster-award-requisites"><span id="certificate-event-date"></span><span id="certificate-number"></span></div>
       </footer>
     </template>
-    <script src="certificate.js?v=cluster-awards-20261202-v2" defer></script>
+    <script src="certificate.js?v=cluster-awards-20261202-v3" defer></script>
   </body>
 </html>
