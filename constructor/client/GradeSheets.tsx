@@ -14,7 +14,8 @@ import {
   SHEET_TYPES,
   blankSheet,
   gradeOptions,
-  gradeLabel,
+  gradeWords,
+  hasSheetTemplate,
   readGrades,
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
@@ -39,6 +40,71 @@ type Sheet = Omit<ReturnType<typeof blankSheet>, "rows"> & {
   revision: number;
   rows: Student[];
 };
+function GradeInput({
+  index,
+  type,
+  value,
+  onChange,
+}: {
+  index: number;
+  type: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const numeric = /^[2-5]$/u.test(value);
+  return (
+    <div className="sheet-grade-entry">
+      {type !== "credit" && (
+        <input
+          aria-label={"Оценка " + (index + 1)}
+          data-sheet-grade=""
+          inputMode="numeric"
+          placeholder="2–5"
+          pattern="[2-5]"
+          value={numeric ? value : ""}
+          onChange={(event) => {
+            const entered = event.target.value.trim();
+            if (/^[2-5]?$/u.test(entered)) onChange(entered);
+          }}
+          onFocus={(event) => event.target.select()}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Enter" &&
+              event.key !== "ArrowDown" &&
+              event.key !== "ArrowUp"
+            )
+              return;
+            event.preventDefault();
+            const row = event.currentTarget.closest("tr");
+            const adjacent =
+              event.key === "ArrowUp"
+                ? row?.previousElementSibling
+                : row?.nextElementSibling;
+            adjacent
+              ?.querySelector<HTMLInputElement>("input[data-sheet-grade]")
+              ?.focus();
+          }}
+        />
+      )}
+      <select
+        aria-label={
+          (type === "credit" ? "Результат " : "Статус ") + (index + 1)
+        }
+        value={numeric ? "" : value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {gradeOptions(type)
+          .filter(([key]) => !/^[2-5]$/u.test(key))
+          .map(([key, label]) => (
+            <option key={key} value={key}>
+              {key ? label : type === "credit" ? "—" : "Статус"}
+            </option>
+          ))}
+      </select>
+    </div>
+  );
+}
+
 export default function GradeSheets({
   registerFlush,
 }: {
@@ -290,8 +356,11 @@ export default function GradeSheets({
     if (reviewForPreview) setPreview(true);
     setReviewForPreview(false);
   }
+  const sourceAvailable = !!sheet && hasSheetTemplate(sheet.type);
   const exportReady =
-    !!sheet?.rows.length && (!catalogMode || !!sheet.assessmentKey);
+    sourceAvailable &&
+    !!sheet?.rows.length &&
+    (!catalogMode || !!sheet.assessmentKey);
   return (
     <div className="sheets-layout">
       <aside className="panel sheets-list">
@@ -375,6 +444,12 @@ export default function GradeSheets({
               />
               <div className="sheets-full">
                 {catalogError && <p role="status">{catalogError}</p>}
+                {!sourceAvailable && (
+                  <p className="sheet-help">
+                    Для этой формы нужен отдельный исходный бланк. Черновик
+                    можно сохранить.
+                  </p>
+                )}
                 {plan && (
                   <p className="sheet-specialty">
                     <span className="sheet-program-label">
@@ -447,19 +522,6 @@ export default function GradeSheets({
             >
               <summary>Реквизиты бланка</summary>
               <div className="sheets-form">
-                <Input
-                  label="Номер ведомости"
-                  value={sheet.number}
-                  maxLength={40}
-                  onChange={(number: string) => edit({ number })}
-                />
-                <Textarea
-                  label="Учреждение"
-                  rows={2}
-                  value={sheet.institution}
-                  maxLength={600}
-                  onChange={(institution: string) => edit({ institution })}
-                />
                 {catalogMode ? (
                   <Button
                     kind="secondary"
@@ -514,11 +576,6 @@ export default function GradeSheets({
               <>
                 <div className="sheets-row-tools">
                   <strong>Студентов — {sheet.rows.length}</strong>
-                  <Toggle
-                    label="Фамилия и инициалы в печатной форме"
-                    value={sheet.initials}
-                    onChange={(initials: boolean) => edit({ initials })}
-                  />
                 </div>
                 {ticket && (
                   <details className="sheet-import">
@@ -567,7 +624,11 @@ export default function GradeSheets({
                         <th>№</th>
                         <th>ФИО студента</th>
                         {ticket && <th>Билет</th>}
-                        <th>Оценка</th>
+                        <th>
+                          {sheet.type === "credit"
+                            ? "Результат"
+                            : "Оценка цифрой"}
+                        </th>
                         <th>Прописью</th>
                         <th aria-label="Действия" />
                       </tr>
@@ -611,27 +672,20 @@ export default function GradeSheets({
                             </td>
                           )}
                           <td>
-                            <select
-                              aria-label={`Оценка ${index + 1}`}
+                            <GradeInput
+                              index={index}
+                              type={sheet.type}
                               value={row.grade}
-                              onChange={(e) =>
+                              onChange={(grade) =>
                                 edit({
                                   rows: sheet.rows.map((r, i) =>
-                                    i === index
-                                      ? { ...r, grade: e.target.value }
-                                      : r,
+                                    i === index ? { ...r, grade } : r,
                                   ),
                                 })
                               }
-                            >
-                              {gradeOptions(sheet.type).map(([key, label]) => (
-                                <option key={key} value={key}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </td>
-                          <td>{gradeLabel(row.grade)}</td>
+                          <td>{gradeWords(row.grade) || "—"}</td>
                           <td>
                             <button
                               type="button"
@@ -725,6 +779,7 @@ export default function GradeSheets({
             </div>
             <div className="sheets-actions">
               <Button
+                disabled={!sourceAvailable}
                 onClick={() => {
                   if (roster.trim()) reviewRoster(true);
                   else {

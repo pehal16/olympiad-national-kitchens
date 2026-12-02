@@ -6,6 +6,9 @@ import path from "node:path";
 import { once } from "node:events";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument } from "pdf-lib";
+import { load } from "cheerio";
+import { blankDocx } from "../server/grade-blank-data.mjs";
+import { formLayouts } from "../server/grade-blank-layout.mjs";
 import { createApp, API } from "../server/index.mjs";
 import {
   blankSheet,
@@ -14,12 +17,9 @@ import {
   gradeLabel,
   numberWords,
   SHEET_TYPES,
+  hasSheetTemplate,
 } from "../shared/grade-sheet.mjs";
-import {
-  validateSheet,
-  sheetDocx,
-  sheetHtml,
-} from "../server/grade-sheets.mjs";
+import { validateSheet, sheetDocx, sheetPdf } from "../server/grade-sheets.mjs";
 
 test("rosters, grade words and template-specific states preserve exact student order", () => {
   assert.deepEqual(
@@ -54,12 +54,16 @@ test("rosters, grade words and template-specific states preserve exact student o
         },
       ],
     });
+    if (!hasSheetTemplate(type)) {
+      assert.throws(() => sheetDocx(sheet), /исходный бланк/u);
+      continue;
+    }
     const doc = strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]);
-    assert.match(doc, /Проверочный С\. И\.|Проверочный Студент Иванович/u);
-    assert.ok(doc.includes(type === "credit" ? "зачтено" : "5 (отлично)"));
-    assert.ok(doc.includes("Вторая дисциплина"));
-    assert.match(doc, /Дисциплина &lt;тест&gt;/u);
-    assert.match(sheetHtml(sheet), /Дисциплина &lt;тест&gt;/u);
+    const contents = load(doc, { xml: true })("w\\:t").text();
+    assert.match(contents, /Проверочный С\. И\.|Проверочный Студент Иванович/u);
+    assert.ok(contents.includes(type === "credit" ? "зачтено" : "5 (отлично)"));
+    assert.ok(contents.includes("Вторая дисциплина"));
+    assert.match(contents, /Дисциплина <тест>/u);
   }
 });
 
@@ -148,6 +152,19 @@ test("private saved sheets reject foreign access and stale revisions and downloa
     "GET",
     404,
   );
+  const preview = await call("/grade-sheets/preview", owner, {
+    ...saved,
+    rows: [],
+  });
+  assert.match(preview.headers.get("cache-control"), /no-store/u);
+  assert.equal(
+    (await PDFDocument.load(await preview.arrayBuffer())).getPageCount(),
+    1,
+  );
+  assert.equal(
+    (await (await call("/grade-sheets/" + made.id)).json()).data.rows.length,
+    26,
+  );
   const pdfResponse = await call("/grade-sheets/" + made.id + "/export/pdf");
   const pdf = await PDFDocument.load(await pdfResponse.arrayBuffer());
   assert.equal(
@@ -183,9 +200,36 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   const bytes = await (
     await call("/grade-sheets/" + made.id + "/export/docx")
   ).arrayBuffer();
-  assert.ok(
-    strFromU8(unzipSync(new Uint8Array(bytes))["word/document.xml"]).includes(
-      "Не явились 2 (два)",
-    ),
-  );
+  const word = strFromU8(unzipSync(new Uint8Array(bytes))["word/document.xml"]);
+  assert.match(load(word, { xml: true })("w\\:t").text(), /Не сдавали/u);
+  assert.match(word, /<w:t>52<\/w:t>/u);
+});
+
+test("each of the five exports keeps the submitted Word table and page setup", async () => {
+  const pkg = unzipSync(Buffer.from(blankDocx, "base64"));
+  const source = load(strFromU8(pkg["word/document.xml"]), { xml: true });
+  const nodes = source("w\\:body").children();
+  for (const [type, form] of Object.entries(formLayouts)) {
+    const sheet = { ...blankSheet(), type, number: "Не добавлять в форму" };
+    const generated = unzipSync(sheetDocx(sheet));
+    const actual = load(strFromU8(generated["word/document.xml"]), {
+      xml: true,
+    });
+    assert.equal(
+      actual.xml(actual("w\\:body > w\\:tbl")),
+      source.xml(nodes.eq(form.table)),
+    );
+    assert.equal(
+      actual("w\\:tbl > w\\:tr").length,
+      form.rows.length + form.firstRow,
+    );
+    assert.ok(!actual("w\\:t").text().includes(sheet.number));
+    assert.deepEqual(generated["word/styles.xml"], pkg["word/styles.xml"]);
+    const pdf = await PDFDocument.load(await sheetPdf(sheet));
+    assert.equal(pdf.getPageCount(), 1);
+    assert.deepEqual(pdf.getPage(0).getSize(), {
+      width: 595.56,
+      height: 842.04,
+    });
+  }
 });

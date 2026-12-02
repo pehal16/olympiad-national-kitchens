@@ -20,6 +20,9 @@ export const SHEET_TYPES = [
     "ВЕДОМОСТЬ КВАЛИФИКАЦИОННОГО ЭКЗАМЕНА",
   ],
 ];
+export function hasSheetTemplate(type) {
+  return type !== "qualification" && SHEET_TYPES.some(([key]) => key === type);
+}
 export const COLLEGE =
   "ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ «ГОРЛОВСКИЙ КОЛЛЕДЖ ТЕХНОЛОГИЙ И СЕРВИСА»";
 export const GRADE_WORDS = {
@@ -32,6 +35,9 @@ export const GRADE_WORDS = {
   absent: "не явился",
   excluded: "не допущен",
 };
+export function gradeWords(value) {
+  return GRADE_WORDS[value] || "";
+}
 export function gradeLabel(value) {
   return /^[2-5]$/u.test(value)
     ? `${value} (${GRADE_WORDS[value]})`

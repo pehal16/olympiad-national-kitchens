@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { FileDown, Printer } from "lucide-react";
 import { Button, Input, Modal, Select, Textarea } from "./ui";
 import { blankSheet } from "../shared/grade-sheet.mjs";
@@ -7,7 +7,7 @@ import {
   parseTicket,
   rosterNameKey,
 } from "../shared/grade-roster.mjs";
-import { printable } from "../shared/grade-sheet-print.mjs";
+const GradeSheetPaper = lazy(() => import("./GradeSheetPaper"));
 
 type Subject = { code: string; title: string };
 export type Plan = {
@@ -253,76 +253,12 @@ export function GradeSheetPreview({
   onClose: () => void;
   onDownload: (format: "pdf" | "docx") => Promise<void>;
 }) {
-  const data = printable(sheet);
   return (
     <Modal title="Предпросмотр ведомости" wide onClose={onClose}>
       <div className="sheets-preview">
-        <div
-          className="sheet-paper-scroll"
-          role="region"
-          aria-label="Печатный бланк ведомости"
-          tabIndex={0}
-        >
-          {data.pages.map((rows, page) => (
-            <article className="sheet-paper" key={page}>
-              <p className="sheet-paper-college">{sheet.institution}</p>
-              <h3>{data.title}</h3>
-              {data.meta.map((line, i) => (
-                <p className="sheet-paper-meta" key={i}>
-                  {line}
-                </p>
-              ))}
-              <table>
-                <thead>
-                  <tr>
-                    {data.headers.map((header) => (
-                      <th scope="col" key={header}>
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row: string[]) => (
-                    <tr key={row[0]}>
-                      {row.map((cell, i) => (
-                        <td key={i}>{cell || "\u00a0"}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {page === data.pages.length - 1 && (
-                <>
-                  <div className="sheet-paper-footer">
-                    {data.footer.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                  {sheet.teachers.map((name, i) => (
-                    <div className="sheet-paper-sign" key={i}>
-                      <span>
-                        {name || "________________________"}
-                        <br />
-                        <small>(ФИО преподавателя)</small>
-                      </span>
-                      <span>
-                        ________________
-                        <br />
-                        <small>(подпись преподавателя)</small>
-                      </span>
-                    </div>
-                  ))}
-                </>
-              )}
-              {data.pages.length > 1 && (
-                <p className="sheet-paper-page">
-                  Лист {page + 1} из {data.pages.length}
-                </p>
-              )}
-            </article>
-          ))}
-        </div>
+        <Suspense fallback={<p role="status">Открываем исходный бланк…</p>}>
+          <GradeSheetPaper sheet={sheet} />
+        </Suspense>
         {error && (
           <p role="alert" className="error">
             {error}
