@@ -1,0 +1,149 @@
+.sheets-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.sheets-list {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  max-height: 85vh;
+  overflow: auto;
+}
+.sheet-link {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 12px;
+  color: inherit;
+  cursor: pointer;
+}
+.sheet-link.active {
+  background: #e5f2ed;
+}
+.sheet-link small {
+  color: #65736c;
+}
+.sheets-editor {
+  min-width: 0;
+  padding: 24px;
+}
+.sheets-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.sheets-heading h1 {
+  margin: 0 0 6px;
+}
+.sheets-heading p {
+  margin: 0;
+  color: #65736c;
+}
+.sheets-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.sheets-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.sheet-import {
+  border: 1px solid #dce5e0;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 18px 0;
+}
+.sheet-import summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.sheet-import p {
+  color: #65736c;
+  font-size: 14px;
+}
+.sheet-import .field {
+  margin-top: 12px;
+}
+.sheets-row-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0;
+}
+.sheet-grid {
+  overflow: auto;
+}
+.sheet-grid table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sheet-grid th,
+.sheet-grid td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid #dce5e0;
+  vertical-align: middle;
+}
+.sheet-grid input,
+.sheet-grid select {
+  width: 100%;
+  min-width: 70px;
+  padding: 8px;
+}
+.sheet-grid td:nth-child(2) {
+  min-width: 230px;
+}
+.sheet-grid td:last-child {
+  min-width: 155px;
+}
+.sheets-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  padding: 16px 0 4px;
+  border-top: 1px solid #dce5e0;
+}
+.sheets-actions span {
+  font-size: 13px;
+  color: #65736c;
+}
+.sheet-summary {
+  font-size: 14px;
+}
+@media (max-width: 850px) {
+  .sheets-layout {
+    grid-template-columns: 1fr;
+  }
+  .sheets-list {
+    max-height: 230px;
+  }
+  .sheets-editor {
+    padding: 16px;
+  }
+  .sheets-row-tools {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+@media (max-width: 520px) {
+  .sheets-form {
+    grid-template-columns: 1fr;
+  }
+  .sheets-heading svg {
+    display: none;
+  }
+}

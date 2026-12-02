@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-02
 
+## Teacher assessment grade sheets (2026-12-02)
+
+- The teacher cabinet has a dedicated «Ведомости» view based on the five supplied college blanks. It covers exams, complex exams, credits, differentiated credits and complex differentiated credits. A qualification-exam variant uses the exam layout. Editable institution, group, specialty, subjects/MDK, teacher names, date and sheet number appear in both printable exports.
+- A pasted roster retains its order, accepts a numbered Word/Excel column and rejects duplicate names. Marks, absence and non-admission are entered per student or pasted as one column. Numeric marks expand to their Russian wording. Summary counts, number words and named absences are derived from the same rows. Credit outcomes have a separate allowed scale. Replacing a roster requires confirmation and retains grades only for matching full names.
+- Grade-sheet drafts are private objects in the existing cabinet database. Every read, update and export checks ownership, with optimistic revisions preventing stale-tab overwrite. Navigating away saves edits, exporting first saves them, and an unsaved reload shows the browser warning. The existing installation backup includes these objects.
+- PDF and editable DOCX reproduce the supplied institutional headings, table columns, totals and blank signature fields. Pages repeat the header for large groups. The 26-student complex differentiated-credit fixture was visually checked and fits one A4 page in PDF and actual Microsoft Word rendering. Browser checks at 1366 and 390 pixels covered paste, grade wording, batch entry, downloads and reopening saved marks. HTTP checks cover another teacher and revision conflicts.
+
 ## Organizer web deployment (2026-12-02)
 
 - The existing Timeweb vhost can publish the organizer shell at `/organizer` and `/organizer.html` with versioned assets under `/organizer-ui/`. The public organizer API continues through the established iRU relay and uses the existing desktop credentials and SQLite database. This lets the cabinet UI use the release's timing controls with the older API on the desktop.

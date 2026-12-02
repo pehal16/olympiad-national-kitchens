@@ -44,6 +44,7 @@ const Builder = lazy(() =>
 );
 const CreationDemo = lazy(() => import("./CreationDemo"));
 const AssistantChat = lazy(() => import("./AssistantChat"));
+const GradeSheets = lazy(() => import("./GradeSheets"));
 const Designer = lazy(() =>
   import("./Designer").then((m) => ({ default: m.Designer })),
 );
@@ -204,6 +205,7 @@ function AdminApp() {
   const nav = [
     ["projects", "Мои работы", FolderOpen],
     ["chat", "ИИ-чат", MessageCircle],
+    ["grade-sheets", "Ведомости", FileText],
     ["materials", "Материалы", Library],
     ["help", "Помощь", BookOpen],
     ...(user.role === "owner" ? [["people", "Педагоги", Users]] : []),
@@ -273,6 +275,7 @@ function AdminApp() {
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
+        {view === "grade-sheets" && <GradeSheets registerFlush={registerFlush} />}
         {view === "chat" && (
           <AssistantChat key={"chat:" + key} initialProject={key} onOpen={(id) => navigate("builder", id)} />
         )}

@@ -43,6 +43,7 @@
 }
 .admin-shell .app-header nav {
   min-width: 0;
+  overflow-x: auto;
 }
 .admin-shell .app-header nav button {
   font-size: 17px;
