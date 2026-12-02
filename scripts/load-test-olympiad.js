@@ -2,6 +2,7 @@
 
 const { performance } = require("node:perf_hooks");
 const crypto = require("node:crypto");
+const clusterEdition = require("../src/cluster-edition");
 
 function argument(name, fallback) {
   const prefix = `--${name}=`;
@@ -118,13 +119,14 @@ function newestAttempt(attempts) {
     )[0];
 }
 
-async function prepareParticipant(index) {
+async function prepareParticipant(index, cluster) {
   if (rampMs) await pause(Math.round((index / participantCount) * rampMs));
   const participant = {
     fullName: `Нагрузочный Участник${runNameSuffix}${nameAlphabet[Math.floor(index / nameAlphabet.length)]}${nameAlphabet[index % nameAlphabet.length]}`,
     institution: "Техническая репетиция",
     groupName: `LOAD-${String((index % 10) + 1).padStart(2, "0")}`,
-    mentorName: ""
+    mentorName: "",
+    ...(cluster ? { specialty: "43.01.09 Повар, кондитер" } : {})
   };
   const attemptToken = crypto.randomBytes(32).toString("base64url");
   const context = { index, participant, attemptToken, attempt: null, submitted: 0, targetAnswers: 0 };
@@ -138,7 +140,7 @@ async function prepareParticipant(index) {
       request("start", "/api/public/attempts/start", {
         method: "POST",
         attemptToken,
-        body: JSON.stringify({ participant })
+        body: JSON.stringify({ participant, ...(cluster ? { acceptedRules: true } : {}) })
       });
     const starts = shouldDuplicate(context) ? await Promise.all([start(), start()]) : [await start()];
     const startIds = new Set(starts.map((attempt) => attempt.id));
@@ -249,6 +251,13 @@ async function verifyParticipant(context) {
       context.attempt = newestAttempt(finishes);
     }
 
+    if (clusterEdition.appliesTo(context.attempt.story) && context.attempt.status !== 'in_progress') {
+      const certificate = await request('certificate', `/api/public/attempts/${context.attempt.id}/certificate`, {attemptToken:context.attemptToken});
+      if (certificate.certificateOrder.number !== clusterEdition.order.number || certificate.summary.totalMaxScore !== 150) {
+        throw new Error('The completed December attempt did not produce its expected certificate.');
+      }
+    }
+
     return {
       ok: true,
       attemptId: context.attempt.id,
@@ -275,10 +284,11 @@ function percentile(values, fraction) {
 
 async function main() {
   await request("health", "/api/health");
+  const cluster = clusterEdition.appliesTo((await request('metadata', '/api/public/olympiad')).story);
   const started = performance.now();
   const contexts = (
     await Promise.all(
-      Array.from({ length: participantCount }, (_, index) => prepareParticipant(index))
+      Array.from({ length: participantCount }, (_, index) => prepareParticipant(index, cluster))
     )
   ).filter(Boolean);
   const rounds = Math.max(0, ...contexts.map((context) => context.targetAnswers));

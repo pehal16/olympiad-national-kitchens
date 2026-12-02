@@ -62,8 +62,9 @@
     function rulesContent() {
       const body = element("div");
       const list = element("ul", "t4-rules"); rules.forEach((text) => list.append(element("li", "", text)));
-      body.append(element("p", "t4-facts", "8 заказов · 32 балла · 10 минут"), list,
-        element("p", "t4-hint", "Время тура уже идёт: чтение правил входит в 10 минут."));
+      const limit = question.teacherDemo ? 'без таймера' : question.timeLimitSeconds ? `${question.timeLimitSeconds} с на заказ` : '10 минут на тур';
+      body.append(element("p", "t4-facts", `8 заказов · 32 балла · ${limit}`), list);
+      if(!question.teacherDemo)body.append(element('p','t4-hint','Таймер идёт, пока открыты правила.'));
       return body;
     }
     function photo(option, className) {

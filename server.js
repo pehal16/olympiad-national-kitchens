@@ -4,11 +4,12 @@ const { URL } = require("url");
 const packageInfo = require("./package.json");
 const { buildDishService } = require("./src/dish-service");
 const storyRuns=require("./src/story-runs");
+const clusterEdition = require("./src/cluster-edition");
 const tourBriefings=require("./src/tour-briefing");
 const participantRegistry=require('./src/participant-registry');
 const { formatParticipantAnswer, reviewParticipantAnswer } = require("./src/admin-answer-view");
 const {freezeStoryVariant,buildStoryResult}=require("./src/story-result");
-const {certificateAvailable,buildParticipantCertificate}=require("./src/participant-certificate");
+const {certificateAvailable,buildParticipantCertificate,availableDiploma,certificateOrderFor}=require("./src/participant-certificate");
 function storyEnabled(){return storyRuns.enabled();}
 const {
   initStorage,
@@ -68,7 +69,7 @@ const {
   formatPm01CorrectAnswer
 } = require("./src/pm01-engine");
 const { buildQuestionCatalog, buildQuestionBankSummary } = require("./src/question-bank");
-const { createAttemptsCsv, saveExportFile } = require("./src/exporter");
+const { createAttemptsCsv, createProtocolCsv, saveExportFile } = require("./src/exporter");
 const { ensureFolder, uploadBuffer } = require("./src/yandex-disk");
 const { handleLearningApi } = require("./src/learning/api");
 const { validateOlympiadName } = require("./src/olympiad-profile");
@@ -299,12 +300,19 @@ function validateParticipantProfile(payload) {
   return { valid: true, profile };
 }
 
-function validateOlympiadParticipantProfile(payload) {
+function validateOlympiadParticipantProfile(payload, run) {
   const validation = validateParticipantProfile(payload);
   if (!validation.valid) return validation;
   const name = validateOlympiadName(validation.profile.fullName);
   if (!name.valid) return name;
   validation.profile.fullName = name.fullName;
+  if (clusterEdition.appliesTo(run)) {
+    const specialty = String(payload.specialty || "").trim().replace(/\s+/g, " ");
+    if (specialty.length > 200 || !/^\d{2}\.\d{2}\.\d{2}\s+.*\p{L}/u.test(specialty)) {
+      return { valid: false, message: "Укажите код и название профессии или специальности, например 43.01.09 Повар, кондитер." };
+    }
+    validation.profile.specialty = specialty;
+  }
   return validation;
 }
 
@@ -420,17 +428,18 @@ function attemptMatchesAccess(attempt, accessKey, participantSignature, mode) {
 
 const { lockStationDish, isLockedDishAnswer } = require("./src/final-kitchen");
 
-function getOlympiadPublicData(olympiad) {
+function getOlympiadPublicData(olympiad, run) {
   const timingProfile = require('./src/olympiad-timing').publicTiming(olympiad);
+  const minuteMode = storyEnabled() && !clusterEdition.appliesTo(run);
   return {
     id: olympiad.id,
     slug: olympiad.slug,
     title: olympiad.title,
     subtitle: olympiad.subtitle,
     description: olympiad.description,
-    durationMinutes: storyEnabled()?36:timingProfile.durationMinutes,
+    durationMinutes: minuteMode ? 36 : timingProfile.durationMinutes,
     participantFlowVersion:2,
-    stationPausesSupported: storyEnabled(),
+    stationPausesSupported: minuteMode,
     questionCount: olympiad.tours.find((tour) => tour.code === "T5")?.generation?.mode === "final_kitchen_stations" ? 36 : 45,
     startAt: olympiad.startAt,
     endAt: olympiad.endAt,
@@ -445,7 +454,7 @@ function getOlympiadPublicData(olympiad) {
       order: tour.order,
       title: tour.title,
       description: tour.description,
-      timeLimitMinutes: storyEnabled()?({T1:10,T2:5,T3:10,T4:8,T5:3}[tour.code]||tour.timeLimitMinutes):tour.timeLimitMinutes,
+      timeLimitMinutes: minuteMode ? ({T1:10,T2:5,T3:10,T4:8,T5:3}[tour.code]||tour.timeLimitMinutes) : tour.timeLimitMinutes,
       maxScore: tour.maxScore
     }))
   };
@@ -512,7 +521,7 @@ function markQuestionPresented(attempt, availableAt = nowIso()) {
 
   const entry = getQuestionLog(attempt, question.id);
   if (!entry.presentedAt) {
-    entry.presentedAt = nowIso();
+    entry.presentedAt = clusterEdition.appliesTo(attempt.variant) ? availableAt : nowIso();
     if(require('./src/question-clock').enabled(attempt))entry.availableAt=availableAt;
     entry.sourceId = question.sourceId;
     entry.tourId = question.tourId;
@@ -675,7 +684,7 @@ function summarizeIntegrityEvents(events) {
   };
 }
 
-function finalizeAttempt(olympiad, attempt, reason = "finished") {
+function finalizeAttempt(olympiad, attempt, reason = "finished", finishedAt = nowIso()) {
   if (attempt && attempt.status !== "in_progress" && attempt.finishedAt && attempt.finalSummary) {
     return attempt;
   }
@@ -683,9 +692,9 @@ function finalizeAttempt(olympiad, attempt, reason = "finished") {
     attempt.pausedMs=tourBriefings.pausedDuration(attempt);
     delete attempt.tourBriefing;
   }
-  const summary = summarizeAttempt(olympiad, attempt);
   attempt.status = reason === "expired" ? "expired" : "reviewed";
-  attempt.finishedAt = nowIso();
+  attempt.finishedAt = finishedAt;
+  const summary = summarizeAttempt(olympiad, attempt);
   attempt.totalFinalScore = summary.totalFinalScore;
   attempt.totalPenalty = summary.totalPenalty;
   attempt.finalSummary = summary;
@@ -724,7 +733,7 @@ function normalizeAttemptState(olympiad, attempt) {
 
   if(tourBriefings.pending(attempt))return attempt;
   const untimed = attempt.demonstration && attempt.teacherDemo;
-  if (!untimed && !attempt.tourBriefingsEnabled && Date.now() > new Date(attempt.expiresAt).getTime()) {
+  if (!untimed && !attempt.tourBriefingsEnabled && !clusterEdition.appliesTo(attempt.variant) && Date.now() > new Date(attempt.expiresAt).getTime()) {
     return finalizeAttempt(olympiad, attempt, "expired");
   }
 
@@ -753,7 +762,7 @@ function normalizeAttemptState(olympiad, attempt) {
       log.timedOutAt=endedAt;log.timeSpentMs=Math.max(0,deadline-Date.parse(log.availableAt||log.presentedAt));
       attempt.currentStepIndex+=1;
       const next=getCurrentQuestion(attempt);
-      if(!next)return finalizeAttempt(olympiad,attempt,'finished');
+      if(!next)return finalizeAttempt(olympiad,attempt,'finished',clusterEdition.appliesTo(attempt.variant)?endedAt:undefined);
       if(next.tourId!==question.tourId){
         const state=getTourState(attempt,tour.id);if(state)state.finishedAt=endedAt;
         startTourIfNeeded(attempt,getCurrentTour(attempt),endedAt);
@@ -885,8 +894,9 @@ function buildAttemptView(olympiad, attempt, settings) {
     autoSaveDrafts:Boolean(attempt.autoSaveDrafts),
     stateRevision: Math.max(0, Number(attempt.stateRevision) || 0),
     currentStepIndex: attempt.currentStepIndex,
-    certificateOrder: olympiad.certificateOrder || null,
+    certificateOrder: certificateOrderFor(olympiad, attempt),
     certificateAvailable: certificateAvailable(attempt, settings),
+    ...(clusterEdition.appliesTo(attempt.variant) ? { diplomaDegree: availableDiploma(attempt, summary) } : {}),
     story: storyRuns.storyView(attempt),
     dishService: buildDishService(attempt),
     progress: buildProgress(attempt),
@@ -2232,8 +2242,10 @@ async function buildRankedAttempts(olympiad, settings, options = {}) {
       };
     });
 
+  const canRank = attempt => (clusterEdition.appliesTo(attempt.variant) ? clusterEdition.eligible(attempt) : attempt.status === "reviewed") &&
+    (!attempt.storyRunId || options.forceScores || attempt._storyRun?.publishedAt);
   const rankedCompleted = prepared
-    .filter((attempt) => attempt.status === "reviewed" && (!attempt.storyRunId || options.forceScores || attempt._storyRun?.publishedAt))
+    .filter(canRank)
     .sort(compareAttemptsByRank)
     .map((attempt, index, sorted) => {
       const group = sorted.filter(a => require('./src/story-dialogue').rankingGroup(a) === require('./src/story-dialogue').rankingGroup(attempt));
@@ -2247,7 +2259,7 @@ async function buildRankedAttempts(olympiad, settings, options = {}) {
     });
 
   const unranked = prepared
-    .filter((attempt) => attempt.status !== "reviewed" || (!options.forceScores && attempt.storyRunId && !attempt._storyRun?.publishedAt))
+    .filter(attempt => !canRank(attempt))
     .sort((left, right) => safeDateMs(right.startedAt) - safeDateMs(left.startedAt))
     .map((attempt) => ({ rank: null, _source: attempt }));
 
@@ -2263,7 +2275,7 @@ async function buildRankedAttempts(olympiad, settings, options = {}) {
       summary: (attempt.storyRunId ? (options.forceScores || attempt._storyRun?.publishedAt) : exposeScores)
         ? attempt.summary
         : { totalFinalScore:null,totalMaxScore:attempt.summary.totalMaxScore,tourScores:attempt.summary.tourScores.map(t=>({tourId:t.tourId,code:t.code,title:t.title,maxScore:t.maxScore,finalScore:null,penalty:null})),totalPenalty:null,tieBreak:null },
-      diploma: attempt.status === "reviewed" && (!attempt.storyRunId || options.forceScores || attempt._storyRun?.publishedAt) ? attempt.diploma : ""
+      diploma: canRank(attempt) ? attempt.diploma : ""
     }));
 }
 
@@ -3711,11 +3723,12 @@ async function handleApi(req, res, url, runtime = {}) {
   }
 
   if (method === "GET" && pathname === "/api/public/olympiad") {
-    const data=getOlympiadPublicData(await ensureOlympiad());
+    const run = storyEnabled() ? await storyRuns.currentRun() : null;
+    const data=getOlympiadPublicData(await ensureOlympiad(), run);
     data.demonstration=publicDemo.demoEnabled();
     data.teacherDemo=publicDemo.teacherDemoRequested(url);
     data.storyEnabled=storyEnabled();
-    data.story=storyEnabled()?storyRuns.publicRun(await storyRuns.currentRun()):null;
+    data.story=storyRuns.publicRun(run);
     if(storyRuns.recoveryPolicy())data.recovery=storyRuns.recoveryPolicy();
     sendJson(res, 200, { ok: true, data });
     return;
@@ -3724,15 +3737,15 @@ async function handleApi(req, res, url, runtime = {}) {
   if (method === "POST" && pathname === "/api/public/register") {
     const olympiadData = await ensureOlympiad();
     const body = await parseBody(req, { maxBytes: 16 * 1024 });
+    const run=storyEnabled()?await storyRuns.currentRun():null;
     const profile = publicDemo.demoEnabled() ? publicDemo.anonymousProfile(req, publicDemo.teacherDemoRequested(url)) : body;
     if(!profile){sendJson(res,400,{ok:false,message:'Обновите демоверсию: не удалось создать анонимную сессию.'});return;}
-    const validation = validateOlympiadParticipantProfile(profile);
+    const validation = validateOlympiadParticipantProfile(profile, run);
     if (!validation.valid) {
       sendJson(res, 400, { ok: false, message: validation.message });
       return;
     }
 
-    const run=storyEnabled()?await storyRuns.currentRun():null;
     if (!storyEnabled() && !isOlympiadAvailable(olympiadData)) {
       sendJson(res, 403, { ok: false, message: "Олимпиада сейчас недоступна." });
       return;
@@ -3754,7 +3767,7 @@ async function handleApi(req, res, url, runtime = {}) {
         activeAttemptId: activeAttempt ? activeAttempt.id : null,
         alreadyCompleted: Boolean(completedAttempt && !activeAttempt),
         completedAttemptId: completedAttempt?.id || null,
-        repeatAllowed: Boolean(run&&!run.publishedAt&&storyRuns.entryOpen(run))
+        repeatAllowed: Boolean(run&&!clusterEdition.appliesTo(run)&&!run.publishedAt&&storyRuns.entryOpen(run))
       }
     });
     return;
@@ -3763,16 +3776,17 @@ async function handleApi(req, res, url, runtime = {}) {
   if (method === "POST" && pathname === "/api/public/attempts/start") {
     const olympiadData = await ensureOlympiad();
     const body = await parseBody(req, { maxBytes: 16 * 1024 });
+    const run=storyEnabled()?await storyRuns.currentRun():null;
+    const cluster = clusterEdition.appliesTo(run);
     const teacherDemo = publicDemo.teacherDemoRequested(url);
     const profile = publicDemo.demoEnabled() ? publicDemo.anonymousProfile(req, teacherDemo) : (body.participant || body);
     if(!profile){sendJson(res,400,{ok:false,message:'Обновите демоверсию: не удалось создать анонимную сессию.'});return;}
-    const validation = validateOlympiadParticipantProfile(profile);
+    const validation = validateOlympiadParticipantProfile(profile, run);
     if (!validation.valid) {
       sendJson(res, 400, { ok: false, message: validation.message });
       return;
     }
 
-    const run=storyEnabled()?await storyRuns.currentRun():null;
     if (!storyEnabled() && !isOlympiadAvailable(olympiadData)) {
       sendJson(res, 403, { ok: false, message: "Олимпиада сейчас недоступна." });
       return;
@@ -3787,6 +3801,11 @@ async function handleApi(req, res, url, runtime = {}) {
       return;
     }
 
+    if (cluster && body.acceptedRules !== true) {
+      sendJson(res, 400, { ok: false, message: "Подтвердите согласие с правилами олимпиады." });
+      return;
+    }
+
     const participantSignature = makeParticipantSignature(validation.profile);
     // New runs have a deterministic indexed identity. Avoid scanning all
     // participant summaries for every simultaneous start.
@@ -3794,6 +3813,10 @@ async function handleApi(req, res, url, runtime = {}) {
     let ownAttempt=run ? await loadLatestStoryAttempt(run.id,participantSignature) : null;
     let previousAttemptId=null,attemptNumber=1;
     if(body.retakeOf!==undefined){
+      if (cluster) {
+        sendJson(res, 409, { ok: false, message: "Положение предусматривает одну попытку на участника." });
+        return;
+      }
       if(!run||typeof body.retakeOf!=='string'||!/^attempt_[a-f0-9]{32}$/.test(body.retakeOf)){
         sendJson(res,400,{ok:false,message:'Некорректная повторная попытка.'});return;
       }
@@ -3852,9 +3875,10 @@ async function handleApi(req, res, url, runtime = {}) {
       sendJson(res, 403, { ok: false, message: "Вход закрыт. Начатые попытки продолжаются." });
       return;
     }
-    const variant = buildVariant(olympiadData, { seed: routeSeed });
+    const variant = buildVariant(olympiadData, { seed: routeSeed, edition: run?.edition });
     if(run) freezeStoryVariant(variant,run);
-    if(run&&body.tourBriefings===true)require('./src/answer-draft').minuteVariant(variant);
+    const tourPauses = Boolean(run && !cluster && body.tourBriefings === true);
+    if(tourPauses)require('./src/answer-draft').minuteVariant(variant);
     const startedAt = nowIso();
     const attempt = {
       id: attemptId,
@@ -3865,12 +3889,12 @@ async function handleApi(req, res, url, runtime = {}) {
       participantSignature,
       attemptNumber,
       ...(previousAttemptId?{previousAttemptId}:{}),
-      tourBriefingsEnabled:Boolean(run&&body.tourBriefings===true),
-      stationPausesEnabled:Boolean(run&&body.tourBriefings===true&&body.stationPauses===true),
+      tourBriefingsEnabled:tourPauses,
+      stationPausesEnabled:tourPauses && body.stationPauses === true,
       demonstration:publicDemo.demoEnabled(),
       ...(teacherDemo?{teacherDemo:true}:{}),
       ...(publicDemo.demoEnabled()?{demoVisitorHash:require('./src/demo-analytics').visitorKey(req.headers['x-demo-session'])}:{}),
-      autoSaveDrafts:Boolean(run&&body.tourBriefings===true),
+      autoSaveDrafts:tourPauses,
       routeSeed,
       accessTokenHash: hashAttemptAccessToken(accessToken),
       stateRevision: 0,
@@ -3977,7 +4001,7 @@ async function handleApi(req, res, url, runtime = {}) {
     if(!attempt||attempt.olympiadId!==olympiad.id){sendJson(res,404,{ok:false,message:"Попытка не найдена."});return;}
     if(!hasAttemptAccess(req,attempt)){sendAttemptAccessDenied(res);return;}
     attempt=await normalizeAndPersistIfChanged(olympiad,attempt);
-    const certificate=buildParticipantCertificate(olympiad,attempt,settings);
+    const certificate=buildParticipantCertificate(olympiad,attempt,settings,url.searchParams.get('document'));
     sendJson(res,certificate?200:409,certificate?{ok:true,data:certificate}:{ok:false,message:"Свидетельство доступно после завершения олимпиады."},{"Cache-Control":"private, no-store"});return;
   }
   if (method === "GET" && pathname.match(/^\/api\/public\/attempts\/[^/]+\/story-result$/)) {
@@ -4260,6 +4284,7 @@ async function handleApi(req, res, url, runtime = {}) {
       const nextQuestion = getCurrentQuestion(attempt);
       const previousTourId = currentQuestion.tourId;
       if (nextQuestion && nextQuestion.tourId === previousTourId) tourBriefings.stationPause(attempt, getCurrentTour(attempt), currentQuestion.id, savedAt);
+      const cluster = clusterEdition.appliesTo(attempt.variant);
       if (nextQuestion && nextQuestion.tourId !== previousTourId) {
         const previousTourState = getTourState(attempt, previousTourId);
         if (previousTourState && !previousTourState.finishedAt) {
@@ -4267,10 +4292,10 @@ async function handleApi(req, res, url, runtime = {}) {
         }
         const nextTour = getCurrentTour(attempt);
         if (nextTour) {
-          startTourIfNeeded(attempt, nextTour);
+          startTourIfNeeded(attempt, nextTour, cluster ? savedAt : undefined);
         }
       }
-      markQuestionPresented(attempt);
+      markQuestionPresented(attempt, cluster ? savedAt : undefined);
       if (nextQuestion) changedQuestionIds.push(nextQuestion.id);
       attempt = normalizeAttemptState(olympiadData, attempt);
     }
@@ -4460,6 +4485,14 @@ async function handleApi(req, res, url, runtime = {}) {
     }
     if(pathname.match(/^\/api\/admin\/story-runs\/[^/]+\/publish$/)&&method==="POST") {
       const id=pathname.split("/")[4],olympiad=await ensureOlympiad();
+      const run = await storyRuns.getRun(id);
+      if (clusterEdition.appliesTo(run) && !run.publishedAt) {
+        const body = await parseBody(req, {maxBytes:4096});
+        if (body.approvedProtocol !== true) {
+          sendJson(res, 409, {ok:false,message:'Подтвердите, что жюри утвердило итоговый протокол.'});
+          return;
+        }
+      }
       for(const a of (await loadAttemptSummaries()).filter(a=>a.storyRunId===id&&a.status==="in_progress")) await normalizeAndPersistIfChanged(olympiad,await loadAttemptById(a.id));
       try{const run=await storyRuns.publishRun(id);invalidateAttemptCaches();sendJson(res,200,{ok:true,data:storyRuns.publicRun(run)});}catch(error){sendJson(res,409,{ok:false,message:error.message});}return;
     }
@@ -4964,9 +4997,29 @@ async function handleApi(req, res, url, runtime = {}) {
       if (!attempt || attempt.olympiadId !== olympiad.id) {
         sendJson(res, 404, { ok: false, message: "Попытка не найдена." }); return;
       }
-      const certificate = buildParticipantCertificate(olympiad, attempt, { ...settings, showParticipantScore: true });
+      const certificate = buildParticipantCertificate(olympiad, attempt, { ...settings, showParticipantScore: true }, url.searchParams.get('document'));
       sendJson(res, certificate ? 200 : 409, certificate ? { ok: true, data: certificate }
         : { ok: false, message: "Сертификат доступен после завершения попытки участником." }, { "Cache-Control": "private, no-store" });
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/admin\/attempts\/[^/]+\/protocol$/.test(pathname)) {
+      const attempt = await loadAttemptById(pathname.split('/')[4]);
+      if (!attempt || attempt.olympiadId !== (await ensureOlympiad()).id) {
+        sendJson(res, 404, {ok:false,message:'Попытка не найдена.'}); return;
+      }
+      const body = await parseBody(req, {maxBytes:4096});
+      if (body.reason !== null && (typeof body.reason !== 'string' || !body.reason.trim() || body.reason.trim().length > 300)) {
+        sendJson(res, 400, {ok:false,message:'Укажите основание решения жюри, до 300 символов.'}); return;
+      }
+      try {
+        const reason = body.reason?.trim() || null;
+        await storyRuns.setProtocolExclusion(attempt, reason);
+        invalidateAttemptCaches();
+        sendJson(res, 200, {ok:true,data:{reason}});
+      } catch (error) {
+        sendJson(res, 409, {ok:false,message:error.message});
+      }
       return;
     }
 
@@ -5028,6 +5081,11 @@ async function handleApi(req, res, url, runtime = {}) {
             startedAt: attempt.startedAt,
             finishedAt: attempt.finishedAt,
             certificateAvailable: certificateAvailable(attempt, { ...settings, showParticipantScore: true }),
+            ...(clusterEdition.appliesTo(attempt.variant) ? {
+              diplomaDegree: availableDiploma(attempt, summary),
+              protocolExclusion: attempt._storyRun?.protocolExclusions?.[attempt.id] || null,
+              canSetProtocol: Boolean(attempt._storyRun && !attempt._storyRun.publishedAt && attempt.status !== 'in_progress')
+            } : {}),
             variantMeta: {
               issuedQuestionIds: attempt.variant.issuedQuestionIds,
               optionOrderLog: attempt.variant.optionOrderLog,
@@ -5051,8 +5109,29 @@ async function handleApi(req, res, url, runtime = {}) {
     if(method==='GET'&&/^\/api\/admin\/exports\/(csv|json)\/download$/.test(pathname)){
       const kind=pathname.split('/')[4],olympiad=await ensureOlympiad(),runId=url.searchParams.get('runId');
       const selected=a=>!runId||(a.storyRunId||'legacy')===runId;
-      const text=kind==='csv'?createAttemptsCsv((await buildExportRows(olympiad)).filter(selected)):
-        JSON.stringify(currentOlympiadAttempts(await loadAttempts(),olympiad.id).filter(selected).map(sanitizeAttemptForExport),null,2);
+      let protocol = null;
+      if (kind === 'csv' && url.searchParams.get('protocol') === '1') {
+        const run = runId ? await storyRuns.getRun(runId) : null;
+        if (!clusterEdition.appliesTo(run) || !storyRuns.publicationClosed(run)) {
+          sendJson(res, 409, {ok:false,message:'Данные для протокола доступны после закрытия входа 10 декабря.'}); return;
+        }
+        const attempts = currentOlympiadAttempts(await loadAttempts(), olympiad.id).filter(selected);
+        const normalized = [];
+        for (const attempt of attempts) {
+          const current = await normalizeAndPersistIfChanged(olympiad, attempt);
+          if (current.status === 'in_progress') {
+            sendJson(res, 409, {ok:false,message:'Дождитесь завершения всех активных попыток.'}); return;
+          }
+          Object.defineProperty(current, '_storyRun', {value:run, configurable:true});
+          if (!clusterEdition.eligible(current)) continue;
+          const summary = summarizeAttempt(olympiad, current);
+          normalized.push({participant:current.participant, summary, diploma:diplomaByScore(summary.totalFinalScore)});
+        }
+        normalized.sort((left, right) => right.summary.totalFinalScore - left.summary.totalFinalScore || left.participant.fullName.localeCompare(right.participant.fullName, 'ru'));
+        protocol = createProtocolCsv(normalized);
+      }
+      const text=protocol ?? (kind==='csv'?createAttemptsCsv((await buildExportRows(olympiad)).filter(selected)):
+        JSON.stringify(currentOlympiadAttempts(await loadAttempts(),olympiad.id).filter(selected).map(sanitizeAttemptForExport),null,2));
       res.writeHead(200,{'Content-Type':kind==='csv'?'text/csv; charset=utf-8':'application/json; charset=utf-8','Cache-Control':'private, no-store','Content-Disposition':`attachment; filename="results.${kind}"`,'X-Content-Type-Options':'nosniff'});res.end(text);return;
     }
     if (method === "POST" && pathname === "/api/admin/exports/csv") {

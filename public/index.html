@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="olympiad-story.css?v=story2" />
     <link rel="stylesheet" href="story-banquet.css?v=live-table5" />
     <link rel="stylesheet" href="restaurant-layout.css?v=layout5-oct12" />
-    <link rel="stylesheet" href="restaurant-comic.css?v=layout5-oct12" />
+    <link rel="stylesheet" href="restaurant-comic.css?v=cluster-20261210" />
     <link rel="stylesheet" href="olympiad-ready.css?v=manual-admission1" />
     <link rel="stylesheet" href="usability.css?v=teacher-certificate-20261126" />
   </head>
@@ -75,8 +75,8 @@
         </div>
       </section>
 
-      <section id="admission-banner" class="admission-banner" aria-label="Время проведения" data-open="false">
-        <div><strong id="admission-title">16 октября · 08:00–16:00</strong><p id="admission-description">Время московское. До открытия можно прочитать рекомендации и правила.</p></div>
+      <section id="admission-banner" class="admission-banner" aria-label="Время проведения" data-open="false" hidden>
+        <div><strong id="admission-title"></strong><p id="admission-description"></p></div>
         <span id="admission-status" class="admission-status" role="status">Старт ещё не открыт</span>
       </section>
       <section id="preparation-section" class="preparation-section" aria-labelledby="preparation-title">
@@ -123,7 +123,7 @@
               />
             </label>
             <label class="field field-wide">
-              <span>Группа и специальность</span>
+              <span id="group-name-label">Группа и специальность</span>
               <input
                 id="group-name"
                 type="text"
@@ -131,6 +131,10 @@
                 placeholder="№4/П-24, 43.01.09 Повар, кондитер"
                 required
               />
+            </label>
+            <label id="specialty-field" class="field field-wide hidden">
+              <span>Код и название профессии или специальности</span>
+              <input id="specialty" type="text" maxlength="200" placeholder="43.01.09 Повар, кондитер" />
             </label>
             <label class="field">
               <span>Наставник</span>
@@ -304,6 +308,7 @@
               <p>Отдельный горизонтальный документ A4. Его можно сохранить как PDF. Дипломы победителей оформляются отдельно.</p>
             </div>
             <button id="certificate-open" class="button primary" type="button">Открыть сертификат</button>
+            <button id="diploma-open" class="button primary hidden" type="button">Открыть диплом</button>
           </div>
           <div class="completion-feedback">
             <p>Поделитесь впечатлениями об олимпиаде — это займёт 1–2 минуты.</p>
@@ -343,7 +348,7 @@
     <script src="restaurant-atlas.js?v=layout5-oct12"></script>
     <script src="t2-country-match.js?v=1.7.0-oct16-ready1"></script>
     <script src="t3-detective.js?v=1.7.0-layout5-oct12"></script>
-    <script src="t4-guest-order.js?v=1.7.0-layout5-oct12"></script>
+    <script src="t4-guest-order.js?v=cluster-20261210"></script>
     <script src="t5-photo-model.js?v=1.7.0-story2"></script>
     <script src="t5-dish-service.js?v=1.7.0-layout5-oct12"></script>
     <script src="t5-photo-kitchen.js?v=teacher-demo-20261126"></script>
@@ -351,10 +356,10 @@
     <script src="restaurant-layout.js?v=oct16-ready1"></script>
     <script src="story-dialogue.js?v=layout5-oct12"></script>
     <script src="story-banquet.js?v=assembly45"></script>
-    <script src="olympiad-story.js?v=teacher-certificate-20261126"></script>
+    <script src="olympiad-story.js?v=cluster-20261210"></script>
     <script src="olympiad-device.js?v=oct16-ready1"></script>
     <script src="attempt-reserve.js?v=shared1"></script>
     <script src="demo-analytics.js?v=usability20261116"></script>
-    <script src="app.js?v=teacher-certificate-20261126"></script>
+    <script src="app.js?v=cluster-20261210"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
 const { shuffleArray, unique, nowIso } = require("./utils");
+const clusterEdition = require("./cluster-edition");
 
 function clone(value) {
   return global.structuredClone
@@ -768,6 +769,7 @@ function cuisineSpreadWithinLimit(flatQuestions) {
 function buildVariant(olympiad, options = {}) {
   const seed = String(options.seed || `variant-${Date.now()}-${Math.random()}`);
   const random = createSeededRandom(seed);
+  const cluster = clusterEdition.appliesTo(options);
   for (let attempt = 0; attempt < 40; attempt += 1) {
     const usedDishIds = new Set();
 
@@ -782,7 +784,13 @@ function buildVariant(olympiad, options = {}) {
     const flatQuestions = [];
     const tours = generatedTours.map((entry) => {
       const startIndex = globalIndex;
-      const preparedQuestions = entry.questions.map((question, index) => {
+      const positions = cluster && clusterEdition.sequence[entry.tour.code];
+      if (positions && (positions.length !== entry.questions.length || new Set(positions).size !== positions.length ||
+          positions.some(position => !Number.isInteger(position) || position < 1 || position > entry.questions.length))) {
+        throw new Error("Порядок заданий не соответствует банку кластерной олимпиады.");
+      }
+      const questions = positions ? positions.map(position => entry.questions[position - 1]) : entry.questions;
+      const preparedQuestions = questions.map((question, index) => {
         const enriched = addQuestionRuntimeMeta(
           question,
           entry.tour,
@@ -791,6 +799,7 @@ function buildVariant(olympiad, options = {}) {
           random,
           seed
         );
+        if (cluster && enriched.tourCode === "T1") enriched.imageAlt = `Фотография блюда к вопросу ${index + 1}`;
         globalIndex += 1;
         flatQuestions.push(enriched);
         return enriched;
@@ -822,6 +831,7 @@ function buildVariant(olympiad, options = {}) {
     if(shortClock)for(const tour of tours)tour.timeLimitMinutes=tour.questionCount*limitSeconds(tour.code)/60;
     if(questionClock)for(const q of flatQuestions){const tour=tours.find(t=>t.id===q.tourId);q.timeLimitSeconds=shortClock?limitSeconds(q.tourCode):tour.timeLimitMinutes*60/tour.questionCount;}
     const variant={
+      ...(cluster ? { edition: clusterEdition.id } : {}),
       ...(questionClock?{questionTimingVersion:assemblyClock?3:shortClock?2:1,conditionVersion:assemblyClock?6:shortClock?5:4,durationMinutes:tours.reduce((sum,t)=>sum+t.timeLimitMinutes,0)}:{}),
       schemaVersion: olympiad.schemaVersion || 2,
       blueprintVersion: olympiad.blueprintVersion || olympiad.schemaVersion || 2,
@@ -895,7 +905,7 @@ function sanitizeQuestionData(question, attempt) {
     return { id: question.id, type: question.type, presentationVersion: question.presentationVersion,
       prompt: question.prompt, maxScore: question.maxScore, tourId: question.tourId, tourCode: question.tourCode,
       tourTitle: question.tourTitle, tourOrder: question.tourOrder, sequenceInTour: question.sequenceInTour,
-      globalIndex: question.globalIndex, station: { number: question.station.number, title: question.station.title },
+      globalIndex: question.globalIndex, station: { number: question.sequenceInTour || question.station.number, title: question.station.title },
       dishes: dish ? [] : question.dishes.map(preview),
       selectedDish: dish ? { ...preview(dish), variantLabel: dish.variantLabel, modelPreset: dish.modelPreset,
         presentationVersion: question.presentationVersion,

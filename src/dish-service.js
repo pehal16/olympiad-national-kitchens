@@ -20,7 +20,7 @@ function buildDishService(attempt, requestedQuestion = null) {
     const plan = photo.plan(sanitizePhotoDish(dish), payload.selectedIngredientIds, "served");
     const photos = plan.layers.map(layer => ({ imageUrl: layer.path, imageAlt: layer.alt }));
     return {
-      questionId: question.id, number: question.station.number, dishTitle: dish.title,
+      questionId: question.id, number: question.sequenceInTour || question.station.number, dishTitle: dish.title,
       kind: dish.photo.kind,
       mood: attempt.storyRunId && !attempt._storyRun?.publishedAt ? "neutral" : saved.autoScore === question.maxScore ? "pleased" : "puzzled",
       composition: selected.map(item => item.text),

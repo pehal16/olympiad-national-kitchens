@@ -172,3 +172,26 @@
  .story-immersive #attempt-section:is([data-layout-version="4"],[data-layout-version="5"])[data-chapter="1"] #question-body{display:flex;flex-direction:column;padding:18px 12px;gap:18px;min-height:0;background:#fffbed}
  .story-immersive #attempt-section:is([data-layout-version="4"],[data-layout-version="5"])[data-chapter="4"] #question-card{display:block}
 }
+.story-attempt-history {
+  margin-top: 24px;
+}
+
+.story-attempt-history h3 { margin-bottom: 14px; }
+.story-attempt-answers { padding-left: 24px; }
+.story-attempt-answers li { padding: 8px 0; border-bottom: 1px solid #e5e0d3; overflow-wrap: anywhere; }
+.story-immersive #attempt-section[data-layout-version="5"] .restaurant-workspace:has(.story-chapter-compact) { grid-template-columns: minmax(0, 1fr); }
+.story-immersive #attempt-section .story-chapter.story-chapter-compact { display: block; padding: 0 16px; margin: 0; }
+.story-immersive #attempt-section .story-chapter-compact > summary { display: list-item; cursor: pointer; padding: 12px 0; font: 600 15px/1.4 system-ui, sans-serif; }
+.story-immersive #attempt-section .story-chapter-compact:not([open]) > :not(summary) { display: none; }
+.story-immersive #attempt-section .story-chapter-compact .story-narrator-stage { flex-direction: row; align-items: center; }
+.story-immersive #attempt-section .story-chapter-compact .story-portrait-frame { order: 0; width: 72px; height: 82px; flex: 0 0 72px; }
+.story-immersive #attempt-section .story-chapter-compact .story-narrator-portrait { position: static; width: 72px; height: 82px; object-fit: cover; }
+.story-immersive #attempt-section .story-chapter-compact .story-speech { order: 1; margin: 0; }
+.story-immersive #attempt-section .story-chapter-compact .story-speech::after { display: none; }
+.story-cluster-result #certificate-section h2 { font-size: clamp(23px, 3vw, 30px); }
+@media (max-width: 600px) {
+  .story-cluster-result #result-section { padding: 20px; }
+  .story-cluster-result #result-title { font-size: 30px; }
+  .story-cluster-result #certificate-section { padding: 17px; margin-top: 15px; }
+  .story-cluster-result #certificate-section button { width: 100%; }
+}

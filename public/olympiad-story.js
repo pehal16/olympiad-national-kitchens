@@ -16,10 +16,11 @@
   function phase(name){const line=doc.querySelector('.story-welcome-line');if(line&&name==='registered')line.textContent=doc.body.classList.contains('teacher-demo')?'«Альбом уже на столе. Начинайте, когда будете готовы».':'«Итак, познакомились! Альбом уже на столе. Подтвердите правила и начинайте, когда будете готовы: наш вечер отсчитывается только после старта». ';}
   function intro(olympiad){
     if(!olympiad.storyEnabled)return;
+    const cluster=olympiad.story?.edition==='cluster-2026-12-10';
     doc.body.classList.add('has-restaurant-story');
     const title=doc.getElementById('hero-title'),sub=doc.getElementById('hero-subtitle');
     title.textContent='Национальные кухни мира';
-    sub.textContent='Авторская цифровая олимпиада · сценарий «Ресторан путешествий»';
+    sub.textContent=cluster?'Кластерная студенческая интернет-олимпиада · 10 декабря 2026 года':'Авторская цифровая олимпиада · сценарий «Ресторан путешествий»';
     const hero=doc.querySelector('.landing-hero-media');
     if(!hero.querySelector('.restaurant-pizza-cover')){
       hero.style.backgroundImage='none';
@@ -34,13 +35,20 @@
       const formatter=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'medium',timeStyle:'short'});
       note.textContent=`Вход: ${formatter.format(new Date(olympiad.story.entryStartsAt))} — ${formatter.format(new Date(olympiad.story.entryEndsAt))} по Москве. Каждому — ${root.formatLimitMinutes(olympiad.durationMinutes)}.`;
     }
+    if(note&&cluster&&olympiad.story.admissionMode==='open')note.textContent='Вход открыт. После старта таймер идёт без пауз, включая переходы между турами.';
     let section=doc.getElementById('story-introduction');
     if(!section){
     section=el('section','story-introduction');section.id='story-introduction';
     section.append(el('p','story-invitation','Гость приглашает вас за стол'),el('blockquote','story-welcome-line','«Я привёз альбом из путешествий. Поможете собрать меню для моих друзей? В конце вечера нас ждёт целый стол историй».'));
     const route=el('ol','story-chapters');chapters.forEach(([name],i)=>route.append(el('li','',`${i+1}. ${name}`)));
     section.append(route);
-    const guide=el('div','story-tour-guide');guide.append(el('h3','','Как проходить пять глав'));
+    }
+    const details=doc.getElementById('rules-details');
+    const edition=cluster?'cluster':olympiad.teacherDemo?'teacher':'default';
+    if(details.dataset.guide!==edition){
+    details.dataset.guide=edition;
+    details.querySelector('.story-tour-guide')?.remove();
+    const guide=el('div','story-tour-guide');guide.append(el('h3','','Как проходить пять туров'));
     for(const text of [
       'Фотоальбом: узнайте десять блюд по фотографиям. Выберите один ответ и подтвердите его. За верный ответ — 2 балла; 10 минут, максимум 20.',
       'Карта: пять блоков по четыре блюда. Нажмите блюдо, затем страну, или перетащите карточку. Одна страна соответствует одному блюду. До подтверждения выбор можно изменить. За каждую верную пару — 1 балл; 5 минут, максимум 20.',
@@ -49,11 +57,14 @@
       'Финальная кухня: три блюда. Выберите ровно четыре компонента для указанной версии рецепта, выполните показанные действия и нажмите «Подать». Каждый верный компонент — 4 балла, максимум 16 за блюдо; 3 минуты, максимум 48.',
       'Соевый соус, имбирь и васаби сопровождают подачу роллов. Их выбирать не нужно; они не влияют на баллы.',
       'Перед каждым туром прочитайте пояснение и нажмите «Начать тур». До нажатия таймеры на паузе. На каждое задание, блок сопоставления или блюдо — 1 минута. Выбор автоматически сохраняется на сервере; по истечении минуты сохранённый выбор учитывается даже без кнопки «Далее». Неизменённый пустой ответ даёт 0 баллов. После перехода вернуться к заданию нельзя; время не переносится. Внутри тура таймер идёт и при уходе со страницы. Для уже начатых попыток действуют их исходные лимиты.',
-      'Сюжет не добавляет баллов. Сразу после личного завершения появляются общий стол истории и свидетельство с набранными баллами из 150. Правильные ответы не показываются. Ваше заработанное меню, реакции гостя и общие итоги открываются после публикации организатором.'
-    ].map((text,index) => !olympiad.teacherDemo ? text : index === 6
+      'Сразу после финиша можно открыть свидетельство с баллами из 150. Персональное меню и реакции гостя откроются после публикации итогов.'
+    ].map((text,index) => cluster
+      ? index<5 ? text.replace(/; \d+ минут(?:ы)?,/g, `. На весь тур ${root.formatLimitMinutes(olympiad.tours[index].timeLimitMinutes)},`)
+        : index===6 ? 'Все пять туров открываются подряд после одного старта. Можно читать историю гостя, пока идёт таймер задания. Переход к следующему вопросу происходит после подтверждения ответа или окончания времени.' : text
+      : !olympiad.teacherDemo ? text : index === 6
       ? 'Подтверждайте каждый ответ. Между турами можно прочитать пояснение и продолжить, когда будете готовы.'
       : text.replace(/; \d+ минут(?:ы)?, максимум/g, '; максимум'))) guide.append(el('p','',text));
-    doc.getElementById('rules-details').append(guide);
+    details.append(guide);
     }
     const entry=doc.getElementById('prestart-section'),copy=doc.querySelector('.landing-hero-copy');
     if(section.parentNode!==copy)copy.append(section);
@@ -73,11 +84,13 @@
     else if(dialogueAttempt){const key=dialogueKey(dialogueAttempt,dialogueAttempt.currentQuestion);opened.delete(key);try{root.localStorage.removeItem(key);}catch{}}
   }
   function chapter(attempt){
-    doc.body.classList.remove('story-result-active');
+    doc.body.classList.remove('story-result-active','story-cluster-result');
     if(attempt?.story)doc.getElementById('story-introduction')?.setAttribute('hidden','');
     if(!attempt?.story||attempt.story.decorationsDisabled||!attempt.currentQuestion){chapterNode?.remove();chapterNode=null;dialogueAttempt=null;return;}
     if(!chapterNode){chapterNode=el('details','story-chapter');doc.getElementById('question-card').before(chapterNode);}
     const q=attempt.currentQuestion,number=attempt.story.currentChapter;
+    const cluster=attempt.story.edition==='cluster-2026-12-10';
+    chapterNode.classList.toggle('story-chapter-compact',cluster);
     const changed=chapterNode.dataset.question!==q.id||chapterNode.dataset.attempt!==attempt.id;
     const previous=dialogueAttempt;if(previous?.id!==attempt.id){confirmedCount=attempt.progress.answeredCount;busyQuestion=null;}dialogueAttempt=attempt;
     if(changed){
@@ -95,8 +108,9 @@
       const response=el('div','story-extra-speech');response.append(el('span','story-speaker','Ваш гость'),el('p','',d.extra));exchange.append(student,response);
       const status=el('p','story-action-line');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
       copy.append(more,exchange,status);
-      const summary=el('summary','story-chapter-toggle','История гостя');
+      const summary=el('summary','story-chapter-toggle',cluster?chapters[number-1][0]+' · История гостя':'История гостя');
       chapterNode.replaceChildren(summary,stage,copy);
+      if(cluster)chapterNode.open=false;
       let wasOpen=opened.has(dialogueKey(attempt,q));try{wasOpen ||= root.localStorage.getItem(dialogueKey(attempt,q))==='open';}catch{}
       extra(wasOpen);
       if(previous?.id===attempt.id&&attempt.progress.answeredCount>previous.progress.answeredCount)say(number===4?'Заказ принят. Следующая записка уже перед вами.':'Записал. Откроем следующую страницу.');
@@ -144,6 +158,7 @@
   function result(attempt,api,notify){
     chapterNode?.remove();chapterNode=null;dialogueAttempt=null;
     doc.body.classList.remove('story-service-visible');
+    doc.body.classList.toggle('story-cluster-result',attempt?.story?.edition==='cluster-2026-12-10');
     if(attempt?.story)doc.getElementById('story-introduction')?.setAttribute('hidden','');
     clearTimer();if(!attempt?.story){doc.body.classList.remove('story-result-active');resultMount?.remove();resultMount=null;session=null;loaded=null;return;}
     doc.body.classList.add('story-result-active');
@@ -153,10 +168,12 @@
     for(const id of ['result-overview','result-next','result-tours'])doc.getElementById(id)?.classList.add('hidden');
     if(!resultMount){resultMount=el('section','story-result');doc.getElementById('result-tours').after(resultMount);}
     const teacherDemo=attempt.demonstration&&attempt.teacherDemo;
-    if(!teacherDemo)doc.getElementById('result-section').append(doc.getElementById('certificate-section'));
+    const cluster=attempt.story.edition==='cluster-2026-12-10';
+    if(cluster)doc.querySelector('#result-section .result-head').after(doc.getElementById('certificate-section'));
+    else if(!teacherDemo)doc.getElementById('result-section').append(doc.getElementById('certificate-section'));
     if(loaded){if(resultMount._publishedData!==loaded||resultMount._decorationsDisabled!==Boolean(session.story.decorationsDisabled))renderTable(loaded);return;}
     doc.getElementById('result-title').textContent='Меню принято. Спасибо за этот вечер!';
-    doc.getElementById('result-subtitle').textContent=teacherDemo?'Ответы сохранены. Теперь можно оформить демосертификат.':'Ответы сохранены. Ужин на общем столе — финальная сцена нашей истории. Свидетельство с баллами доступно в конце страницы. Ваше заработанное меню и реакции гостя откроются после публикации итогов.';
+    doc.getElementById('result-subtitle').textContent=teacherDemo?'Ответы сохранены. Теперь можно оформить демосертификат.':cluster?`Подтверждено ответов — ${attempt.progress.answeredCount} из ${attempt.progress.totalQuestions}. Ваше меню откроется после публикации итогов.`:'Ответы сохранены. Ужин на общем столе — финальная сцена нашей истории. Свидетельство с баллами доступно в конце страницы. Ваше заработанное меню и реакции гостя откроются после публикации итогов.';
     root.T5DishService?.hideInline();
     if(resultMount._waitingAttemptId!==attempt.id||resultMount._decorationsDisabled!==Boolean(attempt.story.decorationsDisabled)){
       resultMount.replaceChildren();resultMount._waitingAttemptId=attempt.id;resultMount._decorationsDisabled=Boolean(attempt.story.decorationsDisabled);
@@ -193,6 +210,17 @@
     for(const row of data.kitchen){const article=el('article','story-kitchen-row');article.append(el('h3','',row.receipt.dishTitle),el('p','',`Баллы: ${row.score} из ${row.maxScore}. ${row.fullyCorrect?'Блюдо добавлено в меню.':'Сохранён фактический состав вашей подачи.'}`),el('p','',row.receipt.composition.join(' · ')),button('Посмотреть подачу и реакцию',()=>{
       root.T5DishService?.sync({id:session.id+':review:'+Date.now(),status:'reviewed',dishService:row.receipt},()=>{});root.T5DishService?.setLocked(false);
     }));kitchen.append(article);}resultMount.append(kitchen);
+    if(data.history){
+      const history=el('section','story-attempt-history');history.append(el('h3','','Мои ответы по турам'));
+      for(const tour of data.history){
+        const section=el('details','story-answer-review');
+        section.append(el('summary','',`${tour.title} · ${tour.confirmed} из ${tour.answers.length} подтверждено`));
+        const rows=el('ol','story-attempt-answers');
+        for(const answer of tour.answers)rows.append(el('li','',answer.text));
+        section.append(rows);history.append(section);
+      }
+      resultMount.append(history);
+    }
   }
   doc.addEventListener('visibilitychange',()=>{clearTimer();if(!doc.hidden&&session&&!loaded)refresh();});
   root.OlympiadStory={intro,chapter,result,draft,action,updateState,phase};

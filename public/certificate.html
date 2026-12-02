@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Сертификат участника — Национальные кухни мира</title>
     <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
-    <link rel="stylesheet" href="certificate.css?v=teacher-certificate-20261126" />
+    <link rel="stylesheet" href="certificate.css?v=cluster-20261210" />
   </head>
   <body>
     <header class="document-toolbar">
       <a href="./" class="toolbar-back">← К результату</a>
       <div>
         <strong>Сертификат участника</strong>
-        <span>Горизонтальный лист A4 · неизменный макет</span>
+        <span>Альбомный формат A4</span>
       </div>
       <div class="document-actions">
         <button id="certificate-save" type="button" disabled>Сохранить как PDF</button>
@@ -55,6 +55,7 @@
           <p class="certificate-intro">Настоящим подтверждается, что</p>
           <h1 id="certificate-name"></h1>
           <p class="certificate-detail"><span id="certificate-participation">принял(а) участие в онлайн-олимпиаде</span><br />«Национальные кухни мира»</p>
+          <p id="certificate-institution" class="certificate-institution" hidden></p>
         </div>
         <div class="certificate-facts">
           <div class="certificate-fact">
@@ -74,10 +75,11 @@
           <span class="certificate-footer-left">Кулинария<br />открывает<br />границы</span>
           <span class="certificate-pilot-label">Тестовый запуск · неофициальный результат</span>
           <span class="certificate-footer-right">Больше, чем еда<br />Больше, чем знания</span>
+          <span id="certificate-event-date" hidden></span>
         </footer>
         <img class="certificate-seal" src="assets/olympiad/certificate/college-seal-user-v1.jpg" alt="Печать Горловского колледжа технологий и сервиса" width="510" height="352" decoding="async" />
       </article>
     </main>
-    <script src="certificate.js?v=teacher-certificate-20261126" defer></script>
+    <script src="certificate.js?v=cluster-20261210" defer></script>
   </body>
 </html>

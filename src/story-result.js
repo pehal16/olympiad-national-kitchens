@@ -3,6 +3,7 @@ const { buildDishService } = require('./dish-service');
 const { matchDetectiveAnswer } = require('./detective-answer');
 const { summarizeAttempt } = require('./scoring');
 const plates=require('./story-plates.json');
+const clusterEdition=require('./cluster-edition');
 function plateFor(id,title,explanation,version=null) {
   const asset=plates.find(p=>p.id===id);
   return { dishId:id,title,recipeVersion:version||asset?.description||'Блюдо действующего банка',assetVersion:1,imageUrl:asset?.imageUrl||null,imageAlt:title,explanation };
@@ -66,6 +67,14 @@ function buildStoryResult(olympiad,attempt) {
   const combined=new Map();
   for(const p of earned) { const key=p.dishId+'|'+p.recipeVersion; if(combined.has(key)) combined.get(key).actions.push(...p.actions); else combined.set(key,p); }
   // Keep the empty array for already-open older clients without supplying keys.
-  return {state:'published',demonstration:Boolean(attempt.demonstration),publishedAt:attempt.demonstration?attempt.finishedAt:attempt._storyRun.publishedAt,plates:[...combined.values()],collectionMax:51,summary:summarizeAttempt(olympiad,attempt),kitchen,review:[]};
+  const history = clusterEdition.appliesTo(attempt.variant) ? attempt.variant.tours.map(tour => {
+    const questions = attempt.variant.questions.slice(tour.stepStart, tour.stepEnd + 1);
+    const answers = questions.map(question => {
+      const answer = attempt.answers?.[question.id];
+      return { text: answer ? answerText(question, answer.answerPayload) : attempt.questionLog?.[question.id]?.timedOutAt ? 'Время истекло' : 'Ответ отсутствует' };
+    });
+    return { title: tour.title, confirmed: questions.filter(question => attempt.answers?.[question.id]).length, answers };
+  }) : null;
+  return {state:'published',demonstration:Boolean(attempt.demonstration),publishedAt:attempt.demonstration?attempt.finishedAt:attempt._storyRun.publishedAt,plates:[...combined.values()],collectionMax:51,summary:summarizeAttempt(olympiad,attempt),kitchen,review:[],...(history ? {history} : {})};
 }
 module.exports={freezeStoryVariant,buildStoryResult};

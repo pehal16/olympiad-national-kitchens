@@ -305,9 +305,11 @@ function diplomaByScore(score) {
 function compareAttemptsByRank(left, right) {
   const leftSummary = left.summary;
   const rightSummary = right.summary;
+  const scoreDifference = rightSummary.totalFinalScore - leftSummary.totalFinalScore;
+  if (left.storyRunId === right.storyRunId && require('./cluster-edition').appliesTo(left.variant) && require('./cluster-edition').appliesTo(right.variant)) return scoreDifference;
 
   return (
-    rightSummary.totalFinalScore - leftSummary.totalFinalScore ||
+    scoreDifference ||
     rightSummary.tieBreak.tour5 - leftSummary.tieBreak.tour5 ||
     rightSummary.tieBreak.tour4PlusTour3 - leftSummary.tieBreak.tour4PlusTour3 ||
     leftSummary.tieBreak.tour3Penalty - rightSummary.tieBreak.tour3Penalty ||

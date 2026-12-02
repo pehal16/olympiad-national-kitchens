@@ -72,6 +72,19 @@ function createAttemptsCsv(rows) {
   return lines.join("\n");
 }
 
+function createProtocolCsv(rows) {
+  const headers = ["№", "ФИО участника", "Организация", "Группа", "T1 (20)", "T2 (20)", "T3 (30)", "T4 (32)", "T5 (48)", "Итого (150)", "Место", "Наградной документ", "Примечание или решение по обращению"];
+  const scoreCounts = new Map();
+  for (const row of rows) scoreCounts.set(row.summary.totalFinalScore, 1 + (scoreCounts.get(row.summary.totalFinalScore) || 0));
+  const lines = rows.map((row, index) => [
+    index + 1, row.participant.fullName, row.participant.institution, row.participant.groupName,
+    ...row.summary.tourScores.map(tour => tour.finalScore), row.summary.totalFinalScore,
+    scoreCounts.get(row.summary.totalFinalScore) === 1 ? index + 1 : '', row.diploma,
+    scoreCounts.get(row.summary.totalFinalScore) > 1 ? 'Одинаковый итоговый балл. Место определяет жюри.' : ''
+  ]);
+  return '\uFEFF' + [headers, ...lines].map(row => row.map(csvEscape).join(';')).join('\r\n');
+}
+
 function saveExportFile(fileName, content) {
   const { EXPORTS_DIR } = require("./store");
   ensureDir(EXPORTS_DIR);
@@ -82,5 +95,6 @@ function saveExportFile(fileName, content) {
 
 module.exports = {
   createAttemptsCsv,
+  createProtocolCsv,
   saveExportFile
 };

@@ -348,13 +348,13 @@ async function createAttemptAtomic(attempt) {
         SELECT ?1,json_set(?2,'$.participant.mentorName',COALESCE((SELECT mentor_override FROM olympiad_registrations
           WHERE run_id=?5 AND participant_signature=json_extract(?2,'$.participantSignature')),json_extract(?2,'$.participant.mentorName'),'')),?3,0,?4,?5 FROM olympiad_story_runs r WHERE r.id=?5 AND r.stopped=0
         AND r.published_at IS NULL AND COALESCE(json_extract(r.payload_json,'$.admissionMode'),'auto')!='closed'
-        AND (json_extract(r.payload_json,'$.admissionMode')='open' OR r.entry_mode='anytime' OR
+        AND ((json_extract(r.payload_json,'$.admissionMode')='open' AND COALESCE(json_extract(r.payload_json,'$.edition'),'')!=?7) OR r.entry_mode='anytime' OR
           (r.entry_starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')
           AND ${require('./story-runs').admissionEndSql('r.')}>julianday('now')))
         AND (?6 IS NULL OR EXISTS(SELECT 1 FROM attempts p WHERE p.id=?6 AND p.story_run_id=?5
           AND json_extract(p.payload_json,'$.participantSignature')=json_extract(?2,'$.participantSignature')
           AND json_extract(p.payload_json,'$.status')!='in_progress'))
-        ON CONFLICT(id) DO NOTHING`,String(storedAttempt.id),JSON.stringify(cloneAttemptState(storedAttempt)),storedAt,storedAttempt.accessTokenHash,storedAttempt.storyRunId,storedAttempt.previousAttemptId||null),
+        ON CONFLICT(id) DO NOTHING`,String(storedAttempt.id),JSON.stringify(cloneAttemptState(storedAttempt)),storedAt,storedAttempt.accessTokenHash,storedAttempt.storyRunId,storedAttempt.previousAttemptId||null,require('./cluster-edition').id),
       statement(`INSERT INTO attempt_variants(id,payload_json,updated_at) SELECT ?1,?2,?3
         WHERE EXISTS(SELECT 1 FROM attempts WHERE id=?1 AND access_token_hash=?4) ON CONFLICT(id) DO NOTHING`,String(storedAttempt.id),JSON.stringify(storedAttempt.variant),storedAt,storedAttempt.accessTokenHash)
     ];

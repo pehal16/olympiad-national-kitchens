@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-02
 
+## December cluster olympiad (2026-12-02)
+
+- The 10 December edition follows order № 253 of 1 December 2026 and the matching regulation. The organizer specified a midnight Moscow start. The prepared admission window lasts through the end of 10 December. Create this edition as its own run. The Windows setup command backs up the existing official SQLite database before selecting it and preserves the earlier runs and issued variants.
+- All participants in this edition receive the same revised sequence within each of the five tours. Answer choices, matching cards and kitchen components still shuffle per attempt. 36 questions total 150 points and 18 minutes 45 seconds. Tours 1–4 use 30 seconds per task and each kitchen dish uses 45. The timer advances through chapter and station changes. The server accepts only explicitly submitted answers. Each registered identity has one attempt for the run.
+- The participant can expand the story while working and open the personal certificate immediately after finishing. The personal menu, answer history and diplomas open after the organizer confirms the approved protocol and publishes. Diplomas I, II and III start at 130, 110 and 90 points. The organizer can record a pre-publication exclusion with a reason and download eligible rows for the protocol. The supplied regulation references an absent point 9.2, so CSV leaves place blank for tied totals for the jury to decide.
+- The isolated SQLite rehearsal completed 150 simultaneous participants, 36 synchronized rounds, 5940 answer requests including retries, and 150 certificate reads. Answer p95 was 871.4 ms on the local workstation. Capacity of the college iRU and its external tunnel requires a separate rehearsal. Verify the installation and saved schedule on iRU. [Windows hosting runbook](windows-hosting-runbook.md)
+
 ## Ticket import and printable grade-sheet preview (2026-12-02)
 
 - Exam sheets accept a separate ticket column by roster order, or a ticket column with an explicit header in the same Word or Excel table as the names. The roster review retains each ticket next to its name. Bulk import keeps empty positions, leading zeros and suffixes, and rejects a row-count mismatch before writing.

@@ -144,8 +144,44 @@ async function loadTrial(paths) {
 async function main() {
   const paths = trialPaths(option("state-dir"));
   if (process.argv.includes("--backup")) await backupTrial(paths);
+  else if (process.argv.includes("--prepare-cluster-20261210")) await prepareClusterRun(paths);
   else if (process.argv.includes("--load")) await loadTrial(paths);
   else await startTrial(paths, { port: Number(option("port", "3100")), openBrowser: !process.argv.includes("--no-browser") });
+}
+
+async function prepareClusterRun(paths) {
+  const official = activeDatabasePaths(paths);
+  if (official.database === paths.database || !fs.existsSync(paths.credentials)) {
+    throw new Error('Для подготовки проведения нужна действующая основная база олимпиады на ПК.');
+  }
+  const { DatabaseSync } = require('node:sqlite');
+  const inspection = new DatabaseSync(official.database, {readOnly:true});
+  try {
+    const active = inspection.prepare(`SELECT 1 FROM attempts
+      WHERE json_extract(payload_json,'$.status')='in_progress'
+      AND (json_extract(payload_json,'$.expiresAt') > ? OR json_type(payload_json,'$.tourBriefing')='object') LIMIT 1`)
+      .get(new Date().toISOString());
+    if (active) throw new Error('Есть активные попытки. Дождитесь их завершения перед подготовкой нового проведения.');
+  } finally {
+    inspection.close();
+  }
+
+  await backupTrial(official);
+  const cluster = require('../src/cluster-edition');
+  const runs = require('../src/story-runs');
+  const db = require('../src/sqlite-d1').createSqliteD1(official.database);
+  try {
+    runs.configureStoryStorage({DB:db});
+    let run = (await runs.listRuns()).find(record => record.date === cluster.date);
+    if (run && (!cluster.appliesTo(run) || run.publishedAt)) {
+      throw new Error('На 10 декабря уже есть проведение с другими условиями или опубликованными итогами. Проверьте его в кабинете организатора.');
+    }
+    if (!run) run = await runs.createRun(cluster.date, {startTime:cluster.startTime,endTime:cluster.endTime});
+    await runs.selectRun(run.id);
+    console.log(JSON.stringify(runs.publicRun(run), null, 2));
+  } finally {
+    db.close();
+  }
 }
 
 if (require.main === module) main().catch(error => { console.error(`\n${error.message}`); process.exitCode = 1; });

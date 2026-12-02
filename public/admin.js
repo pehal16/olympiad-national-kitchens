@@ -20,7 +20,8 @@ function isoValue(value){const d=new Date(value+'+03:00');if(!Number.isFinite(d.
 function view(name){state.view=name;document.querySelectorAll('[data-panel]').forEach(n=>n.hidden=n.dataset.panel!==name);document.querySelectorAll('[data-view]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.view===name)));}
 function option(select,value,text){const n=el('option',text);n.value=value;select.append(n);}
 function fill(select,items,placeholder,empty=false){const old=select.value;select.replaceChildren();option(select,'',placeholder);if(empty)option(select,'__empty','Не указан');for(const value of [...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru')))option(select,value,value);if([...select.options].some(o=>o.value===old))select.value=old;}
-function runLabel(run){return run.entryMode==='anytime'?'Пробный свободный вход':formatDate(run.entryStartsAt)+(run.isCurrent?' · основное':'');}
+function clusterRun(run){return run?.edition==='cluster-2026-12-10';}
+function runLabel(run){return run.entryMode==='anytime'?'Пробный свободный вход':(clusterRun(run)?'Кластерная олимпиада · ':'')+formatDate(run.entryStartsAt)+(run.isCurrent?' · основное':'');}
 const currentRun = () => state.runs.find(run => run.isCurrent);
 
 function admissionView(run, now) {
@@ -28,7 +29,7 @@ function admissionView(run, now) {
   if (run.stopped || run.admissionMode === 'closed') {
     return { open: false, note: 'Приём закрыт вручную. Начатые попытки продолжаются.' };
   }
-  if (run.admissionMode === 'open') return { open: true, note: 'Приём открыт вручную до выключения.' };
+  if (run.admissionMode === 'open' && !clusterRun(run)) return { open: true, note: 'Приём открыт вручную до выключения.' };
   if (run.entryMode === 'anytime') return { open: true, note: 'Приём открыт без даты закрытия.' };
 
   const startsAt = Date.parse(run.entryStartsAt);
@@ -95,7 +96,8 @@ function mountAdmission(run, head) {
     if (badge.textContent !== status) badge.textContent = status;
     badge.classList.toggle('is-open', open);
     toggle.setAttribute('aria-checked', String(open));
-    toggle.disabled = state.busy || Boolean(latest.publishedAt);
+    const insideWindow = now >= Date.parse(latest.entryStartsAt) && now < Date.parse(latest.effectiveEntryEndsAt || latest.entryEndsAt);
+    toggle.disabled = state.busy || Boolean(latest.publishedAt) || (clusterRun(latest) && !insideWindow);
     toggleText.textContent = open ? 'Включено' : 'Выключено';
     const scheduled = !latest.stopped && (latest.admissionMode || 'auto') === 'auto';
     auto.setAttribute('aria-pressed', String(scheduled));
@@ -167,8 +169,14 @@ function renderRuns(force=false){
  const metrics=el('div',undefined,'admin-counts');for(const [label,value]of [['Начали',run.started],['Проходят',run.active],['Завершили',run.completed]]){const card=el('div');card.append(el('strong',value),el('span',label));metrics.append(card);}row.append(metrics);
  const details=el('details',undefined,'admin-run-publication');details.append(el('summary','Оформление и публикация общих итогов'));
  const decor=btn(run.decorationsDisabled?'Включить оформление':'Отключить оформление',()=>mutate(`/api/admin/story-runs/${run.id}`,{decorationsDisabled:!run.decorationsDisabled},'PATCH','story-run-message'));
- const publish=btn(run.publishedAt?'Итоги опубликованы':'Опубликовать общие итоги',()=>mutate(`/api/admin/story-runs/${run.id}/publish`,{},'POST','story-run-message'),'button primary');publish.disabled=!run.canPublish;
- details.append(el('p','Окончание олимпиады не публикует общие результаты автоматически. Они откроются только после вашего нажатия «Опубликовать общие итоги». Личные свидетельства доступны участникам после финиша.','muted'),decor,publish);
+ const cluster=clusterRun(run);
+ const publish=btn(run.publishedAt?'Итоги опубликованы':'Опубликовать общие итоги',()=>{
+  if (cluster && !confirm('Жюри утвердило итоговый протокол? После публикации участники смогут открыть заработанные дипломы и персональное меню.')) return;
+  return mutate(`/api/admin/story-runs/${run.id}/publish`,cluster?{approvedProtocol:true}:{},'POST','story-run-message');
+ },'button primary');publish.disabled=!run.canPublish;
+ details.append(el('p',cluster?'После завершения всех попыток скачайте данные для протокола. Опубликуйте итоги после утверждения жюри.':'Окончание олимпиады не публикует общие результаты автоматически. Они откроются только после вашего нажатия «Опубликовать общие итоги». Личные свидетельства доступны участникам после финиша.','muted'),decor);
+ if(cluster){const protocol=btn('Скачать данные для протокола',()=>exportProtocol(run));protocol.disabled=!run.canPublish&&!run.publishedAt;details.append(protocol);}
+ details.append(publish);
  if(run.publicationBlockers?.length)details.append(el('p',run.publicationBlockers.join(' '),'muted'));row.append(details);mount.append(row);
  for(const r of state.runs.filter(r=>!r.isCurrent)){const line=el('div',undefined,'admin-archive-run');line.append(el('strong',runLabel(r)),el('span',r.publishedAt?'Итоги опубликованы':`${r.started} начали · ${r.completed} завершили`));if(!r.publishedAt)line.append(btn('Сделать основным',()=>mutate('/api/admin/story-runs/current',{runId:r.id})));$('story-run-list').append(line);}
 }
@@ -239,12 +247,29 @@ function appendCertificateAccess(mount,data){
  const row=el('div',undefined,'admin-certificate-access');
  if(data.attempt.certificateAvailable){
   const link=el('a','Открыть сертификат / PDF','button primary admin-certificate-link');link.href='/certificate.html?attempt='+encodeURIComponent(data.attempt.id)+'&organizer=1'+(remoteOrganizer?'&remote=1':'');link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';row.append(link,el('p','Откройте документ и нажмите «Сохранить как PDF».','muted'));
- }else row.append(el('p','Сертификат станет доступен после завершения попытки участником.','muted'));
+  if(data.attempt.diplomaDegree){const diploma=link.cloneNode();diploma.href=link.href+'&document=diploma';diploma.textContent=`Диплом ${data.attempt.diplomaDegree} степени / PDF`;row.append(diploma);}
+ }else if(!data.attempt.protocolExclusion)row.append(el('p','Сертификат станет доступен после завершения попытки участником.','muted'));
  mount.append(row);
+}
+function appendProtocolDecision(mount, attempt, person) {
+ if (!attempt.canSetProtocol && !attempt.protocolExclusion) return;
+ const details=el('details');details.append(el('summary',attempt.protocolExclusion?'Попытка исключена из протокола':'Решение жюри о зачёте'));
+ if(attempt.protocolExclusion)details.append(el('p',attempt.protocolExclusion));
+ if(attempt.canSetProtocol){
+  const form=el('form'),label=el('label','Основание для исключения','field'),input=el('input');input.required=true;input.maxLength=300;input.value=attempt.protocolExclusion||'';label.append(input);
+  const submit=el('button','Исключить из протокола','button secondary');submit.type='submit';
+  const status=el('p',undefined,'muted');status.setAttribute('role','status');
+  const save=async reason=>{submit.disabled=true;try{await api('/api/admin/attempts/'+encodeURIComponent(attempt.id)+'/protocol',{method:'PATCH',body:{reason}});await loadPersonAttempt(person,attempt.id);}catch(error){status.textContent=error.message;}finally{submit.disabled=false;}};
+  form.append(label,submit);
+  if(attempt.protocolExclusion)form.append(btn('Вернуть в протокол',()=>save(null)));
+  form.append(status);form.addEventListener('submit',event=>{event.preventDefault();save(input.value);});details.append(form);
+ }
+ mount.append(details);
 }
 async function openPerson(person){
  state.editing=person;state.detailRequest++;state.editingAttemptId=null;
  $('participant-title').textContent=person.participant.fullName;$('participant-profile').replaceChildren(el('p',person.participant.institution+' · '+person.participant.groupName),el('p','Прохождений в этом проведении: '+attemptCount(person)));
+ if(person.participant.specialty)$('participant-profile').append(el('p',person.participant.specialty));
  $('mentor-input').value=person.participant.mentorName||'';message('mentor-message','');$('attempt-detail').replaceChildren();
  const history=attemptHistory(person),mount=$('attempt-history');mount.replaceChildren();mount.hidden=!history.length;
  if(history.length){
@@ -266,6 +291,7 @@ async function loadPersonAttempt(person,attemptId){
   const selected=attemptHistory(person).find(a=>a.id===attemptId);
   mount.replaceChildren(el('h3','Попытка '+selected.number+' из '+attemptCount(person)),el('p',data.summary.totalFinalScore+' / '+data.summary.totalMaxScore+' баллов · Начало: '+formatAttemptDate(data.attempt.startedAt)),el('p','Статус: '+(statusLabels[data.attempt.status]||data.attempt.status)+(data.attempt.finishedAt?' · Завершение: '+formatAttemptDate(data.attempt.finishedAt):''),'muted'));
   mount.dataset.attemptId=attemptId;appendCertificateAccess(mount,data);
+  appendProtocolDecision(mount,data.attempt,person);
   for(const tour of data.tours){
    const section=el('details');section.append(el('summary',tour.code+' · '+tour.title+' · '+(tour.score?.finalScore??0)+' / '+tour.maxScore));
    for(const q of tour.questions){const card=el('div',undefined,'admin-question');card.append(questionHeading(q),el('p','Ответ участника:'),renderAnswerReview(q),el('p','Правильный ответ:'),el('pre',q.correctAnswer||'—'),el('p','Баллы: '+(q.answer?.finalScore??0)+' / '+q.maxScore));section.append(card);}mount.append(section);
@@ -280,6 +306,14 @@ function downloadPeople(){const rows=[['ФИО','Учреждение','Груп
 async function previewImport(e){e.preventDefault();state.preview=null;$('import-preview').hidden=true;try{const data=await api('/api/admin/participants/import',{method:'POST',body:{runId:state.runId,preview:true,text:$('import-text').value,defaults:{institution:$('import-institution').value,groupName:$('import-group').value}}});state.preview={runId:state.runId,people:data.participants};const mount=$('import-preview');mount.replaceChildren(el('h3',`Готово к добавлению: ${data.count}`));if(data.duplicates)mount.append(el('p',`Повторы в списке: ${data.duplicates}. Они будут добавлены один раз.`));const list=el('ol',undefined,'admin-import-list');for(const p of data.participants)list.append(el('li',`${p.fullName} · ${p.institution} · ${p.groupName}${p.mentorName?' · '+p.mentorName:''}`));mount.append(list,btn(`Добавить участников (${data.count})`,applyImport,'button primary'));mount.hidden=false;message('import-message','Проверьте фамилии, группы и проведение перед добавлением.');}catch(error){message('import-message',error.message,true);}}
 async function applyImport(){const preview=state.preview;if(!preview||state.busy)return;state.busy=true;let added=0,existing=0;try{for(let i=0;i<preview.people.length;i+=70){const data=await api('/api/admin/participants/import',{method:'POST',body:{runId:preview.runId,participants:preview.people.slice(i,i+70)}});added+=data.added;existing+=data.alreadyPresent;message('import-message',`Сохраняется список: ${Math.min(i+70,preview.people.length)} из ${preview.people.length}`);}state.preview=null;$('import-preview').hidden=true;message('import-message',`Добавлено: ${added}. Уже были в списке: ${existing}. Дубли не создаются.`);await loadPeople();}catch(error){message('import-message',`Уже добавлено: ${added}. ${error.message} Можно повторить сохранение без дублей.`,true);}finally{state.busy=false;}}
 async function exportResults(kind){try{const response=await fetch(adminRoute(`/api/admin/exports/${kind}/download?runId=${encodeURIComponent(state.resultRunId)}`),{credentials:'same-origin'});if(!response.ok)throw Error('Не удалось скачать результаты. Обновите страницу и повторите.');download(await response.text(),kind==='csv'?'text/csv;charset=utf-8':'application/json;charset=utf-8',`Результаты-${state.resultRunId}.${kind}`);message('admin-message','Файл результатов скачан.');}catch(e){message('admin-message',e.message,true);}}
+async function exportProtocol(run){
+ try{
+  const response=await fetch(adminRoute(`/api/admin/exports/csv/download?protocol=1&runId=${encodeURIComponent(run.id)}`),{credentials:'same-origin'});
+  if(!response.ok)throw Error((await response.json()).message||'Не удалось скачать данные для протокола.');
+  download(await response.blob(),'text/csv;charset=utf-8',`Данные-для-протокола-${run.date}.csv`);
+  message('story-run-message','Данные для протокола скачаны.');
+ }catch(error){message('story-run-message',error.message,true);}
+}
 async function loadSystem(){const data=await api('/api/admin/summary'),s=data.diagnostics||{},mount=$('system-info');mount.replaceChildren();for(const [name,value]of [['Хранилище',s.storageBackend||data.diagnostics?.storageBackend||'—'],['Версия',s.appVersion||'1.7.0'],['Попыток',data.counts?.attempts??'—'],['Активных',data.counts?.activeAttempts??'—'],['Последняя активность',formatDate(s.lastActivityAt)]]){const card=el('div');card.append(el('span',name),el('strong',value));mount.append(card);}const analytics=$('system-analytics');analytics.replaceChildren();for(const tour of data.tourAnalytics||[])analytics.append(el('p',`${tour.code} · ${tour.title}: средний балл ${tour.averageScore} / ${tour.maxScore}`));for(const p of data.suspiciousAttempts||[])analytics.append(el('p',`${p.fullName||p.participant?.fullName||'Попытка'} · ${p.reasons?.join('; ')||'Требуется проверка'}`));if(!analytics.childElementCount)analytics.append(el('p','Пока нет данных для аналитики.'));}
 function refresh() {
   if (refreshInFlight) return refreshInFlight;

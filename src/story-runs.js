@@ -1,6 +1,7 @@
 "use strict";
 const { readJson, writeJson } = require('./utils');
 const { retryD1 } = require('./d1-retry');
+const clusterEdition = require('./cluster-edition');
 let env = null;
 function configureStoryStorage(value) { env = value; }
 function enabled() { return String(env?.STORY_ENABLED ?? process.env.STORY_ENABLED ?? 'false')==='true'; }
@@ -26,7 +27,14 @@ function scheduleWindow(startsAt,endsAt){
 }
 async function rescheduleRun(id,patch){
  const run=await getRun(id);if(!run||run.publishedAt)throw new Error('Нельзя изменить расписание после публикации итогов. Создайте новое проведение.');
- const window=scheduleWindow(patch.entryStartsAt,patch.entryEndsAt),next={...run,...window,entryGraceMinutes:0,admissionMode:'auto',stopped:false};
+ const window=scheduleWindow(patch.entryStartsAt,patch.entryEndsAt);
+ if (clusterEdition.appliesTo(run) !== (window.date === clusterEdition.date)) {
+   throw new Error('Кластерная олимпиада 10 декабря требует отдельного проведения.');
+ }
+ if (clusterEdition.appliesTo(run) && window.entryEndsAt > '2026-12-10T21:00:00.000Z') {
+   throw new Error('Вход должен закрыться не позже полуночи по Москве.');
+ }
+ const next={...run,...window,entryGraceMinutes:0,admissionMode:'auto',stopped:false};
  if(env?.DB){
   await retryD1(()=>env.DB.batch([
    env.DB.prepare(`UPDATE olympiad_story_runs SET event_date=?,entry_starts_at=?,entry_ends_at=?,entry_mode='scheduled',stopped=0,
@@ -55,7 +63,8 @@ function admissionEndSql(prefix='') {
 }
 function entryOpen(run, now = Date.now()) {
   return Boolean(run && !run.stopped && !run.publishedAt && run.admissionMode!=='closed' &&
-    (run.admissionMode==='open' || run.entryMode==='anytime' || (now >= Date.parse(run.entryStartsAt) && now < admissionEndsAt(run))));
+    ((run.admissionMode==='open' && !clusterEdition.appliesTo(run)) || run.entryMode==='anytime' ||
+      (now >= Date.parse(run.entryStartsAt) && now < admissionEndsAt(run))));
 }
 function publicationClosed(run, now = Date.now()) {
   // A manual opening after the scheduled end must still block publication.
@@ -66,7 +75,8 @@ function makeRun(date, id = require('crypto').randomUUID(), window = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Укажите дату проведения.');
   const start = new Date(`${date}T00:00:00+03:00`);
   if (!Number.isFinite(start.getTime()) || new Date(start.getTime()+10800000).toISOString().slice(0,10)!==date) throw new Error('Некорректная дата.');
-  const bounded=window.startTime!==undefined||window.endTime!==undefined;
+  const cluster=date===clusterEdition.date;
+  const bounded=cluster||window.startTime!==undefined||window.endTime!==undefined;
   const startTime=window.startTime??'00:00',endTime=window.endTime??'24:00';
   const minutes=(time,end=false)=>{
     if(end&&time==='24:00')return 1440;
@@ -76,6 +86,7 @@ function makeRun(date, id = require('crypto').randomUUID(), window = {}) {
   const from=minutes(startTime),to=minutes(endTime,true);
   if(to<=from)throw new Error('Закрытие входа должно быть позже открытия в выбранную дату.');
   return { id, date, entryMode:'scheduled', timeZone:'Europe/Moscow', entryStartsAt:new Date(start.getTime()+from*60000).toISOString(), entryEndsAt:new Date(start.getTime()+to*60000).toISOString(),
+    ...(cluster ? { edition: clusterEdition.id } : {}),
     ...(bounded?{fixedAdmission:true}:{}),
     blueprintVersion:15, storyVersion:1, assetVersion:1, createdAt:new Date().toISOString(), publishedAt:null, stopped:false, decorationsDisabled:false };
 }
@@ -119,6 +130,9 @@ async function ensureAnytimeRun() {
 async function updateRun(id, patch) {
   const run=await getRun(id); if(!run) throw new Error('Проведение не найдено.');
   if(patch.admissionMode!==undefined && !['auto','open','closed'].includes(patch.admissionMode)) throw new Error('Выберите ручное включение, выключение или расписание.');
+  if (clusterEdition.appliesTo(run) && patch.admissionMode === 'open' && !entryOpen({ ...run, stopped: false, admissionMode: 'auto' })) {
+    throw new Error('Вручную открыть вход можно только в пределах расписания 10 декабря.');
+  }
   if(run.publishedAt && (patch.admissionMode!==undefined || patch.stopped===false)) throw new Error('Итоги уже опубликованы. Новые старты этого проведения закрыты.');
   const next={...run};
   for(const key of ['stopped','decorationsDisabled']) if(typeof patch[key]==='boolean') next[key]=patch[key];
@@ -143,10 +157,10 @@ async function publishRun(id, now=Date.now()) {
   const stamp=new Date(now).toISOString();
   if(env?.DB) {
     await retryD1(() => env.DB.prepare(`UPDATE olympiad_story_runs SET published_at=?1 WHERE id=?2 AND published_at IS NULL
-      AND (stopped=1 OR COALESCE(json_extract(payload_json,'$.admissionMode'),'auto')!='open')
+      AND (stopped=1 OR COALESCE(json_extract(payload_json,'$.admissionMode'),'auto')!='open' OR json_extract(payload_json,'$.edition')=?3)
       AND ((entry_mode='anytime' AND (stopped=1 OR json_extract(payload_json,'$.admissionMode')='closed')) OR (entry_mode='scheduled' AND ${admissionEndSql()}<=julianday(?1)))
       AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.story_run_id=?2
-        AND json_extract(a.payload_json,'$.status')='in_progress')`).bind(stamp,id).run());
+        AND json_extract(a.payload_json,'$.status')='in_progress')`).bind(stamp,id,clusterEdition.id).run());
     const run=await getRun(id); if(!run?.publishedAt) throw new Error('Публикация доступна после закрытия входа и завершения всех попыток.');
     return run;
   }
@@ -159,18 +173,42 @@ async function publishRun(id, now=Date.now()) {
   if(!closed||attempts.some(a=>a.storyRunId===id&&a.status==='in_progress')) throw new Error('Вход ещё открыт или есть активные попытки.');
   run.publishedAt=stamp; writeJson(localFile(),runs); return run;
 }
+
+async function setProtocolExclusion(attempt, reason) {
+  const run = attempt._storyRun;
+  if (!clusterEdition.appliesTo(run) || !clusterEdition.appliesTo(attempt.variant) || run.publishedAt || attempt.status === 'in_progress') {
+    throw new Error('Решение можно записать для завершённой попытки до публикации итогов.');
+  }
+  if (env?.DB) {
+    const result = await retryD1(() => env.DB.prepare(`UPDATE olympiad_story_runs
+      SET payload_json=json_set(payload_json, '$.protocolExclusions.' || ?,json(?))
+      WHERE id=? AND published_at IS NULL`).bind(attempt.id, JSON.stringify(reason), run.id).run());
+    if (!result.meta?.changes) throw new Error('Итоги уже опубликованы.');
+  } else {
+    const runs = readJson(localFile(), []);
+    const stored = runs.find(item => item.id === run.id);
+    if (!stored || stored.publishedAt) throw new Error('Итоги уже опубликованы.');
+    stored.protocolExclusions = { ...stored.protocolExclusions, [attempt.id]: reason };
+    writeJson(localFile(), runs);
+  }
+}
 async function currentRun(now=Date.now()) {
   const selected=await selectedRunId();if(selected){const run=await getRun(selected);if(run)return run;}
   const officialDate=env?.OFFICIAL_OLYMPIAD_DATE??process.env.OFFICIAL_OLYMPIAD_DATE;
   if(officialDate){
-    const wanted=makeRun(officialDate,`official-${officialDate}`,{startTime:env?.OFFICIAL_OLYMPIAD_START_TIME??process.env.OFFICIAL_OLYMPIAD_START_TIME??'08:00',endTime:env?.OFFICIAL_OLYMPIAD_END_TIME??process.env.OFFICIAL_OLYMPIAD_END_TIME??'16:00'});
+    const cluster = officialDate === clusterEdition.date;
+    const window = {
+      startTime: env?.OFFICIAL_OLYMPIAD_START_TIME ?? process.env.OFFICIAL_OLYMPIAD_START_TIME ?? (cluster ? clusterEdition.startTime : '08:00'),
+      endTime: env?.OFFICIAL_OLYMPIAD_END_TIME ?? process.env.OFFICIAL_OLYMPIAD_END_TIME ?? (cluster ? clusterEdition.endTime : '16:00')
+    };
+    const wanted=makeRun(officialDate,`official-${officialDate}`,window);
     let official=(await listRuns()).find(r=>r.date===officialDate);
     if(!official){
       if(env?.DB){
         await retryD1(()=>env.DB.prepare('INSERT INTO olympiad_story_runs(id,event_date,entry_starts_at,entry_ends_at,entry_mode,payload_json) VALUES(?,?,?,?,?,?) ON CONFLICT(event_date) DO NOTHING')
           .bind(wanted.id,wanted.date,wanted.entryStartsAt,wanted.entryEndsAt,'scheduled',JSON.stringify(wanted)).run());
         official=(await listRuns()).find(r=>r.date===officialDate);
-      }else official=await createRun(officialDate,{startTime:env?.OFFICIAL_OLYMPIAD_START_TIME??process.env.OFFICIAL_OLYMPIAD_START_TIME??'08:00',endTime:env?.OFFICIAL_OLYMPIAD_END_TIME??process.env.OFFICIAL_OLYMPIAD_END_TIME??'16:00'});
+      }else official=await createRun(officialDate,window);
     }
     if(!official||official.entryStartsAt!==wanted.entryStartsAt||official.entryEndsAt!==wanted.entryEndsAt)throw new Error('Сохранённое время проведения отличается от настройки. Изменение существующих попыток не выполнено.');
     return official;
@@ -193,6 +231,7 @@ function recoveryPolicy(){
 function publicRun(run, now=Date.now()) {
   if(!run) return null;
   return { id:run.id,date:run.date,entryMode:run.entryMode||'scheduled',timeZone:run.timeZone,entryStartsAt:run.entryStartsAt,entryEndsAt:run.entryEndsAt,
+    ...(clusterEdition.appliesTo(run) ? { edition: clusterEdition.id } : {}),
     blueprintVersion:run.blueprintVersion,storyVersion:run.storyVersion,assetVersion:run.assetVersion,
     serverTime:new Date(now).toISOString(),entryOpen:entryOpen(run,now),admissionMode:run.admissionMode||'auto',stopped:run.stopped,publishedAt:run.publishedAt,decorationsDisabled:run.decorationsDisabled };
 }
@@ -209,9 +248,10 @@ function storyView(attempt) {
   const recordedMap=mapQuestion?mapQuestion.items.map(item=>({dish:item.text,country:mapQuestion.buckets.find(b=>b.id===attempt.answers[mapQuestion.id].answerPayload?.buckets?.[item.id])?.label||'не выбрано'})):[];
   return { runId:attempt.storyRunId,storyVersion:1,assetVersion:attempt.variant?.assetVersion||1,conditionVersion:require('./story-dialogue').conditionVersion(attempt),dialogueVersion:attempt.variant?.dialogueVersion||0,currentChapter:Math.min(5,Math.max(1,Number(attempt.variant?.questions?.[attempt.currentStepIndex]?.tourOrder)||5)),
     recordedPhotos,recordedMap,
-    repeatAllowed:Boolean(run&&!run.publishedAt&&entryOpen(run)),resultAvailable:Boolean((run?.publishedAt||attempt.demonstration)&&attempt.status!=='in_progress'),entryMode:run?.entryMode||'scheduled',entryOpen:entryOpen(run),entryEndsAt:run?.entryEndsAt||null,decorationsDisabled:Boolean(run?.decorationsDisabled) };
+    ...(clusterEdition.appliesTo(attempt.variant) ? { edition: clusterEdition.id } : {}),
+    repeatAllowed:Boolean(run&&!clusterEdition.appliesTo(run)&&!run.publishedAt&&entryOpen(run)),resultAvailable:Boolean((run?.publishedAt||attempt.demonstration)&&attempt.status!=='in_progress'),entryMode:run?.entryMode||'scheduled',entryOpen:entryOpen(run),entryEndsAt:run?.entryEndsAt||null,decorationsDisabled:Boolean(run?.decorationsDisabled) };
 }
 function scoresVisible(attempt,settings) {
   return attempt.status!=='in_progress' && (attempt.demonstration || (attempt.storyRunId ? Boolean(attempt._storyRun?.publishedAt) : Boolean(settings.showParticipantScore)));
 }
-module.exports={configureStoryStorage,enabled,makeRun,entryOpen,publicationClosed,admissionEndsAt,admissionEndSql,listRuns,getRun,createRun,updateRun,publishRun,currentRun,publicRun,hydrate,storyView,scoresVisible,recoveryPolicy,selectRun,rescheduleRun,scheduleWindow,selectedRunId};
+module.exports={configureStoryStorage,enabled,makeRun,entryOpen,publicationClosed,admissionEndsAt,admissionEndSql,listRuns,getRun,createRun,updateRun,publishRun,setProtocolExclusion,currentRun,publicRun,hydrate,storyView,scoresVisible,recoveryPolicy,selectRun,rescheduleRun,scheduleWindow,selectedRunId};

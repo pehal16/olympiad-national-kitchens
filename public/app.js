@@ -86,6 +86,7 @@ const elements = {
   registrationSubmit: document.getElementById("registration-submit"),
   fullName: document.getElementById("full-name"),
   institution: document.getElementById("institution"),
+  specialty: document.getElementById("specialty"),
   groupName: document.getElementById("group-name"),
   mentorName: document.getElementById("mentor-name"),
   registrationMessage: document.getElementById("registration-message"),
@@ -149,6 +150,7 @@ const elements = {
   resultTours: document.getElementById("result-tours"),
   certificateSection: document.getElementById("certificate-section"),
   certificateOpen: document.getElementById("certificate-open"),
+  diplomaOpen: document.getElementById("diploma-open"),
   appVersionLabel: document.getElementById("app-version-label"),
   examGuardOverlay: document.getElementById("exam-guard-overlay"),
   examGuardTitle: document.getElementById("exam-guard-title"),
@@ -196,6 +198,10 @@ function updateHeroAction() {
   }
 }
 
+function isClusterEdition(story) {
+  return story?.edition === 'cluster-2026-12-10';
+}
+
 function updateAdmissionBanner() {
   const banner=document.getElementById('admission-banner'),run=state.olympiad?.story;
   if(!banner)return;
@@ -209,6 +215,9 @@ function updateAdmissionBanner() {
   const before=(Date.parse(run.serverTime)||Date.now())<Date.parse(run.entryStartsAt);
   document.getElementById('admission-status').textContent=run.publishedAt?'Итоги опубликованы':run.stopped||run.admissionMode==='closed'?'Организатор закрыл вход':run.entryOpen?'Можно начинать':before?'Старт ещё не открыт':'Приём завершён';
   document.getElementById('admission-description').textContent=state.olympiad.teacherDemo && run.entryOpen ? 'Можно начать без регистрации и проходить в своём темпе.' : run.entryOpen?(run.admissionMode==='open'?'Организатор открыл олимпиаду. Каждому — минута на каждое задание, между турами — пауза.':'Начните в пределах времени входа. Каждому — минута на каждое задание, между турами — пауза.'):run.publishedAt?'Участники могут вернуться к своим результатам.':run.stopped||run.admissionMode==='closed'?'Начатые попытки продолжаются. Новые старты возобновляет организатор.':before?'Время московское. До открытия изучите рекомендации и правила.':'Приём новых участников завершён. Начатые попытки продолжаются в пределах своего личного времени.';
+  if (isClusterEdition(run) && run.entryOpen) {
+    document.getElementById('admission-description').textContent = 'Время московское. После старта у вас 18 минут 45 секунд. На каждое задание действует свой лимит.';
+  }
 }
 
 function refreshNavigationState() {
@@ -2038,6 +2047,7 @@ function participantFromForm() {
     fullName: elements.fullName.value.trim(),
     institution: elements.institution.value.trim(),
     groupName: elements.groupName.value.trim(),
+    ...(isClusterEdition(state.olympiad?.story) ? { specialty: elements.specialty.value.trim() } : {}),
     mentorName: elements.mentorName.value.trim()
   };
 }
@@ -2093,6 +2103,11 @@ function formatLimitMinutes(value) {
 }
 
 function renderRules() {
+  const cluster = isClusterEdition(state.olympiad?.story);
+  document.getElementById('specialty-field').classList.toggle('hidden', !cluster);
+  elements.specialty.required = cluster;
+  document.getElementById('group-name-label').textContent = cluster ? 'Учебная группа' : 'Группа и специальность';
+  elements.groupName.placeholder = cluster ? 'Например, №4/П-24' : '№4/П-24, 43.01.09 Повар, кондитер';
   const rules = [
     `Общий лимит: ${formatLimitMinutes(state.olympiad.durationMinutes)}.`,
     "На компьютере прохождение работает в полноэкранном режиме, на телефоне — в активной вкладке. Таймер идёт непрерывно.",
@@ -2104,6 +2119,10 @@ function renderRules() {
     "Итог фиксируется после завершения."
   ];
 
+  if (cluster) {
+    rules.splice(1, 0, 'У каждого участника одна попытка. На задание в турах 1–4 даётся 30 секунд, на блюдо в финальной кухне — 45 секунд.', 'Ответ принят после подтверждения сохранения. Когда время задания истекает, открывается следующее. Черновик при этом не засчитывается.');
+    document.querySelector('.preparation-note').textContent = 'До старта проверьте связь и прочитайте правила всех пяти туров. В первых четырёх турах у вас 30 секунд на задание, в пятом — 45 секунд на блюдо. Подтверждайте ответы, пока на таймере есть время.';
+  }
   if (state.olympiad.teacherDemo) rules.splice(0, 4, "Демонстрация без регистрации и ограничения времени.");
   elements.rulesList.innerHTML = "";
   rules.forEach((rule) => {
@@ -2124,6 +2143,7 @@ function renderParticipant() {
 
   elements.participantName.textContent = state.participant.fullName;
   const meta = [state.participant.institution, state.participant.groupName];
+  if (state.participant.specialty) meta.push(state.participant.specialty);
   if (state.participant.mentorName) {
     meta.push(`Наставник: ${state.participant.mentorName}`);
   }
@@ -3118,7 +3138,7 @@ function renderQuestion(question) {
         rememberDraft(hydratedQuestion.id, answer);scheduleDraftSave();
         if (!hasPendingAnswers() && !state.isSubmittingAnswer && !state.isFinishingAttempt) {
           setAttemptSaveStatus(answer.selectedIngredientIds?.length ? "Состав ещё не отправлен" : hydratedQuestion.selectedDish ? "Выберите компоненты" : "Выберите блюдо", "idle");
-          setAttemptSyncMeta(hydratedQuestion.teacherDemo ? "Завершите сборку и нажмите «Подать»." : hydratedQuestion.presentationVersion === 4 ? "Завершите сборку и нажмите «Подать». Сохранённый выбор учтётся и по окончании минуты." : "Черновик не является ответом. Запись подтверждает сервер.", { routine: hydratedQuestion.presentationVersion === 4 });
+          setAttemptSyncMeta(isClusterEdition(state.attempt.story) || hydratedQuestion.teacherDemo ? "Завершите сборку и нажмите «Подать»." : hydratedQuestion.presentationVersion === 4 ? "Завершите сборку и нажмите «Подать». Сохранённый выбор учтётся и по окончании минуты." : "Черновик не является ответом. Запись подтверждает сервер.", { routine: hydratedQuestion.presentationVersion === 4 });
         }
         refreshAttemptControls(); updateExamCockpit();
       },
@@ -3176,7 +3196,7 @@ function renderQuestion(question) {
         rememberDraft(hydratedQuestion.id, answer);scheduleDraftSave();
         if (!hasPendingAnswers() && !state.isSubmittingAnswer && !state.isFinishingAttempt) {
           setAttemptSaveStatus(answer.selectedOptionId ? "Заказ ещё не отправлен" : "Выберите блюдо", "idle");
-          setAttemptSyncMeta(state.attempt.teacherDemo ? "Выбор сохраняется автоматически до подтверждения." : "Выбор сохраняется автоматически; его можно изменить до конца минуты или подтвердить сейчас.");
+          setAttemptSyncMeta(isClusterEdition(state.attempt.story) ? "Нажмите «Подтвердить заказ» до окончания времени." : state.attempt.teacherDemo ? "Выбор сохраняется автоматически до подтверждения." : "Выбор сохраняется автоматически; его можно изменить до конца минуты или подтвердить сейчас.");
         }
         refreshAttemptControls(); updateExamCockpit();
       }
@@ -3276,6 +3296,13 @@ function prepareRepeat() {
 
 function scheduleDraftSave() {
   clearTimeout(state.draftTimer);
+  if (isClusterEdition(state.attempt?.story) && state.attempt?.status === 'in_progress') {
+    const payload = state.questionController?.getAnswer?.();
+    if (payload && !state.isSubmittingAnswer && !state.isFinishingAttempt && !hasPendingAnswers()) {
+      setAttemptSaveStatus(hasMeaningfulAnswer(payload) ? 'Черновик · ждёт подтверждения' : 'Ответ ещё не выбран', 'idle');
+    }
+    return;
+  }
   if(!state.attempt?.autoSaveDrafts||state.attempt?.tourBriefing||state.attempt.status!=='in_progress')return;
   const payload=state.questionController?.getAnswer?.();
   if(payload&&state.draftSavedKey!==state.attempt.id+state.attempt.currentQuestion?.id+JSON.stringify(payload))setAttemptSaveStatus(hasMeaningfulAnswer(payload)?'Сохраняем выбор…':'Ответ ещё не выбран',hasMeaningfulAnswer(payload)?'pending':'idle');
@@ -3388,6 +3415,9 @@ function renderCertificate(attempt, scoresVisible) {
 
   elements.certificateSection.classList.toggle("hidden", !available);
   elements.certificateOpen.disabled = !available;
+  const degree = attempt?.diplomaDegree;
+  elements.diplomaOpen.classList.toggle('hidden', !available || !degree);
+  if (degree) elements.diplomaOpen.textContent = `Диплом ${degree} степени`;
 
   const heading = document.getElementById("certificate-heading");
   const description = elements.certificateSection.querySelector(".certificate-actions p");
@@ -3401,8 +3431,9 @@ function renderCertificate(attempt, scoresVisible) {
     elements.certificateOpen.textContent = attempt.demonstration ? "Открыть образец" : "Открыть свидетельство";
     description.textContent = attempt.demonstration
       ? "Пробное прохождение завершено. Образец с демонстрационными баллами можно сохранить как PDF. Он не подтверждает участие в официальной олимпиаде."
-      : "Олимпиада завершена. В свидетельстве указаны ваши баллы из 150 и приказ № 199 / 05.10.2026. Документ можно сохранить как PDF.";
+      : "В свидетельстве указаны ваши баллы из 150. Документ можно сохранить как PDF.";
   }
+  elements.certificateSection.querySelector('.completion-feedback')?.classList.toggle('hidden', Boolean(attempt?.demonstration || isClusterEdition(attempt?.story)));
 }
 
 function renderResult() {
@@ -3512,6 +3543,9 @@ function describeAttemptTransition(previousAttempt, nextAttempt) {
     return "";
   }
   if(previousAttempt?.timing?.questionLimitSeconds&&previousAttempt.currentStepIndex!==nextAttempt.currentStepIndex&&nextAttempt.progress.answeredCount===previousAttempt.progress.answeredCount){
+    if (isClusterEdition(previousAttempt.story)) return nextAttempt.status === 'in_progress'
+      ? 'Время вышло. Черновик не засчитан. Открыто следующее задание.'
+      : 'Время вышло. В итог вошли подтверждённые ответы.';
     return nextAttempt.status==='in_progress'?'Время на задание истекло. Сохранённый на сервере выбор учтён; открыто следующее задание.':'Время завершилось. Неподтверждённые ответы не записаны; ранее сохранённые ответы учтены.';
   }
 
@@ -3574,7 +3608,7 @@ function applyAttemptState(attempt, options = {}) {
   rememberRecoveryReference();
   if (attempt?.id) state.activeAttemptId = attempt.id;
   const syncService = () => {
-    if(attempt?.tourBriefing||(attempt?.story&&attempt.status!=='in_progress')){window.T5DishService?.hideInline();return;}
+    if(isClusterEdition(attempt?.story)||attempt?.tourBriefing||(attempt?.story&&attempt.status!=='in_progress')){window.T5DishService?.hideInline();return;}
     window.T5DishService?.sync(attempt, () => {
       refreshAttemptControls();
       if (state.attempt?.status === 'in_progress') elements.questionBody.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
@@ -3963,7 +3997,7 @@ async function startAttempt() {
         api("/api/public/attempts/start", {
           method: "POST",
           attemptToken,
-          body: JSON.stringify({ participant: state.participant, tourBriefings:true, stationPauses:Boolean(state.olympiad.stationPausesSupported), ...(state.retakeOf?{retakeOf:state.retakeOf}:{}) })
+          body: JSON.stringify({ participant: state.participant, acceptedRules: elements.startConsent?.checked === true, tourBriefings:true, stationPauses:Boolean(state.olympiad.stationPausesSupported), ...(state.retakeOf?{retakeOf:state.retakeOf}:{}) })
         }),
       {
         attempts: 2,
@@ -3986,7 +4020,7 @@ async function startAttempt() {
     setAttemptSyncMeta(`Подключение подтверждено: ${formatDateTime(new Date())}`, { routine: true });
     showMessage(
       elements.attemptMessage,
-      attempt.teacherDemo ? "Маршрут открыт. Подтверждайте ответы, чтобы переходить к следующим заданиям." : "Маршрут открыт. Ответы будут автоматически сохраняться в облаке, а защищённый режим олимпиады включён.",
+      attempt.teacherDemo || attempt.story?.edition === 'cluster-2026-12-10' ? "Маршрут открыт. Подтверждайте ответы, чтобы переходить к следующим заданиям." : "Маршрут открыт. Ответы будут автоматически сохраняться в облаке, а защищённый режим олимпиады включён.",
       "success"
     );
     if (hasPendingAnswers()) {
@@ -4096,7 +4130,10 @@ async function finishAttempt() {
   }
 
   const incompleteKitchen = state.attempt.currentQuestion?.type === "final_kitchen" && !state.questionController?.isComplete?.();
-  const confirmed = window.confirm(incompleteKitchen
+  const cluster = isClusterEdition(state.attempt.story);
+  const confirmed = window.confirm(cluster
+    ? 'Завершить олимпиаду досрочно? В итог войдут подтверждённые ответы. После завершения вернуться к заданиям нельзя.'
+    : incompleteKitchen
     ? "Завершить олимпиаду досрочно? Незавершённая сборка не будет засчитана. Прежние ответы сохранены; вернуться к заданиям нельзя."
     : "Завершить олимпиаду досрочно? Текущий ответ будет отправлен на сервер, после завершения вернуться к заданиям нельзя.");
   if (!confirmed) {
@@ -4113,7 +4150,7 @@ async function finishAttempt() {
       await flushPendingAnswers({ allowWhileFinishing: true });
     }
     const currentQuestion = state.attempt.currentQuestion;
-    if (currentQuestion && state.questionController?.getAnswer) {
+    if (!cluster && currentQuestion && state.questionController?.getAnswer) {
       const answerPayload = state.questionController.getAnswer();
       const answerIsMeaningful = hasMeaningfulAnswer(answerPayload) &&
         (currentQuestion.type !== "final_kitchen" || state.questionController.isComplete());
@@ -4195,7 +4232,12 @@ async function init() {
   const refreshStoryAdmission = async () => {
     if (!state.olympiad?.storyEnabled || state.attempt || document.hidden) return;
     try {
+      const previousEdition = state.olympiad.story?.edition;
       state.olympiad = await api("/api/public/olympiad");
+      if (previousEdition !== state.olympiad.story?.edition) {
+        renderHero();
+        renderRules();
+      }
       window.OlympiadStory?.intro(state.olympiad);
       updateAdmissionBanner();
       updateHeroAction();
@@ -4286,6 +4328,10 @@ async function init() {
   elements.certificateOpen.addEventListener("click", () => {
     if (elements.certificateSection.classList.contains("hidden")) return;
     window.location.assign(`${teacherDemoBase}/certificate.html?attempt=${encodeURIComponent(state.attempt.id)}`);
+  });
+  elements.diplomaOpen.addEventListener('click', () => {
+    if (!state.attempt?.diplomaDegree) return;
+    window.location.assign(`${teacherDemoBase}/certificate.html?attempt=${encodeURIComponent(state.attempt.id)}&document=diploma`);
   });
   if (elements.examGuardReturn) {
     elements.examGuardReturn.addEventListener("click", restoreExamMode);
