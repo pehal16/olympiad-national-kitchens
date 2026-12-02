@@ -3138,6 +3138,7 @@ function serveStatic(req, res, pathname) {
     ".ico": "image/x-icon",
     ".png": "image/png",
     ".webp": "image/webp",
+    ".woff2": "font/woff2",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".svg": "image/svg+xml"

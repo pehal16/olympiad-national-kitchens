@@ -1,4 +1,4 @@
-const CACHE_NAME = "national-kitchens-cluster-20261210";
+const CACHE_NAME = "national-kitchens-cluster-awards-20261202";
 const PRECACHE_URLS = [
   "/usability.css?v=teacher-certificate-20261126",
   "/olympiad-ready.css?v=manual-admission1",
@@ -20,8 +20,10 @@ const PRECACHE_URLS = [
   "/t5-photo-model.js?v=1.7.0-story2",
   "/t5-dish-service.js?v=1.7.0-layout5-oct12",
   "/t5-photo-kitchen.js?v=teacher-demo-20261126",
-  "/certificate.css?v=cluster-20261210",
-  "/certificate.js?v=cluster-20261210",
+  "/certificate.css?v=cluster-awards-20261202",
+  "/certificate.js?v=cluster-awards-20261202",
+  "/assets/olympiad/certificate/fonts/Cormorant-Garamond-Medium.woff2",
+  "/assets/olympiad/certificate/fonts/Manrope-Regular.woff2",
   "/assets/olympiad/certificate/college-seal-user-v1.jpg",
   "/attempt-reserve.js?v=shared1",
   "/demo-analytics.js?v=usability20261116",

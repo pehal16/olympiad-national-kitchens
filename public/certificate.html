@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Сертификат участника — Национальные кухни мира</title>
     <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
-    <link rel="stylesheet" href="certificate.css?v=cluster-20261210" />
+    <link rel="stylesheet" href="certificate.css?v=cluster-awards-20261202" />
   </head>
   <body>
     <header class="document-toolbar">
@@ -55,7 +55,6 @@
           <p class="certificate-intro">Настоящим подтверждается, что</p>
           <h1 id="certificate-name"></h1>
           <p class="certificate-detail"><span id="certificate-participation">принял(а) участие в онлайн-олимпиаде</span><br />«Национальные кухни мира»</p>
-          <p id="certificate-institution" class="certificate-institution" hidden></p>
         </div>
         <div class="certificate-facts">
           <div class="certificate-fact">
@@ -75,11 +74,47 @@
           <span class="certificate-footer-left">Кулинария<br />открывает<br />границы</span>
           <span class="certificate-pilot-label">Тестовый запуск · неофициальный результат</span>
           <span class="certificate-footer-right">Больше, чем еда<br />Больше, чем знания</span>
-          <span id="certificate-event-date" hidden></span>
         </footer>
         <img class="certificate-seal" src="assets/olympiad/certificate/college-seal-user-v1.jpg" alt="Печать Горловского колледжа технологий и сервиса" width="510" height="352" decoding="async" />
       </article>
     </main>
-    <script src="certificate.js?v=cluster-20261210" defer></script>
+    <template id="cluster-award-template">
+      <img class="certificate-art" src="assets/olympiad/certificate/ornamental-frame-v1.png" alt="" />
+      <aside class="cluster-award-band" aria-hidden="true" hidden>
+        <div class="cluster-award-band-title"><span>Национальные</span><strong>кухни мира</strong></div>
+        <div class="cluster-award-globe" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="cluster-award-band-divider"></div>
+        <div class="cluster-award-band-date"><strong>2026</strong><span>Горловка</span></div>
+      </aside>
+      <header class="cluster-award-issuer">
+        <div class="cluster-award-emblems">
+          <div class="cluster-award-crest"><img src="brand-gkts-shield.jpg" alt="Герб Горловского колледжа технологий и сервиса" /></div>
+          <div class="cluster-award-prof"><img src="brand-prof-tourism.png" alt="Профессионалитет — туризм и сфера услуг" /></div>
+        </div>
+        <div>
+          <p>Государственное бюджетное профессиональное<br />образовательное учреждение</p>
+          <strong>«Горловский колледж<br />технологий и сервиса»</strong>
+          <p class="cluster-award-sector">Образовательный кластер СПО по отрасли «Туризм и сфера услуг»</p>
+        </div>
+      </header>
+      <div class="cluster-award-main">
+        <div class="cluster-award-title"><strong></strong><span></span></div>
+        <p class="cluster-award-intro"></p>
+        <h1 id="certificate-name" class="cluster-award-name"></h1>
+        <div class="cluster-award-divider" aria-hidden="true"></div>
+        <p class="cluster-award-purpose"></p>
+        <p class="cluster-award-event">«Национальные кухни мира»</p>
+        <p class="cluster-award-institution" hidden></p>
+      </div>
+      <footer class="cluster-award-footer">
+        <dl class="cluster-award-facts">
+          <div><dt>Результат</dt><dd id="certificate-score"></dd></div>
+          <div class="cluster-award-mentor" hidden><dt>Наставник</dt><dd id="certificate-mentor"></dd></div>
+        </dl>
+        <div class="cluster-award-signature"><span>Директор</span><span aria-hidden="true"></span><span>В. А. Гаваза</span></div>
+        <div class="cluster-award-requisites"><span id="certificate-event-date"></span><span id="certificate-number"></span></div>
+      </footer>
+    </template>
+    <script src="certificate.js?v=cluster-awards-20261202" defer></script>
   </body>
 </html>

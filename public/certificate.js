@@ -59,32 +59,60 @@
     fields.mentor.style.fontSize = `${mentorName.length > 70 ? 12 : mentorName.length > 35 ? 15 : 19}px`;
   }
 
-  function renderClusterDocument(attempt) {
-    const diploma = attempt.diplomaDegree;
-    const title = diploma ? `Диплом ${diploma} степени` : 'Свидетельство об участии';
+  async function renderClusterDocument(attempt) {
+    const degree = attempt.diplomaDegree;
+    const title = degree ? `Диплом ${degree} степени` : 'Сертификат участника';
+    const template = document.getElementById('cluster-award-template');
+    sheet.replaceChildren(template.content.cloneNode(true));
     sheet.classList.add('certificate-cluster-edition');
-    sheet.classList.toggle('certificate-diploma', Boolean(diploma));
+    if (degree) sheet.dataset.diplomaDegree = degree;
     sheet.setAttribute('aria-label', title);
     document.body.classList.add('has-cluster-document');
     document.title = `${title} — Национальные кухни мира`;
     document.querySelector('.document-toolbar strong').textContent = title;
-    sheet.querySelector('.certificate-brand-copy strong').textContent = 'Горловский колледж технологий и сервиса';
-    sheet.querySelector('.certificate-brand-copy span').textContent = 'Образовательный кластер СПО «Туризм и сфера услуг»';
-    sheet.querySelector('.certificate-title strong').textContent = diploma ? 'ДИПЛОМ' : 'СВИДЕТЕЛЬСТВО';
-    sheet.querySelector('.certificate-title span').textContent = diploma ? `${diploma} СТЕПЕНИ` : 'ОБ УЧАСТИИ';
-    sheet.querySelector('.certificate-event').textContent = '«Национальные кухни мира»';
-    sheet.querySelector('.certificate-intro').textContent = diploma ? 'Награждается' : 'Участник олимпиады';
-    sheet.querySelector('.certificate-detail').textContent = 'Студенческая интернет-олимпиада среди образовательных организаций кластера СПО';
-    const institution = document.getElementById('certificate-institution');
+    sheet.querySelector('.cluster-award-band').hidden = !degree;
+    if (degree) sheet.querySelector('.certificate-art').remove();
+    sheet.querySelector('.cluster-award-title strong').textContent = degree ? 'ДИПЛОМ' : 'СЕРТИФИКАТ';
+    sheet.querySelector('.cluster-award-title span').textContent = degree ? `${degree} СТЕПЕНИ` : 'УЧАСТНИКА';
+    sheet.querySelector('.cluster-award-intro').textContent = degree ? 'Награждается' : 'Настоящим подтверждается, что';
+    sheet.querySelector('.cluster-award-purpose').textContent = degree
+      ? 'За высокий результат в студенческой интернет-олимпиаде'
+      : 'принял(а) участие в студенческой интернет-олимпиаде';
+    const name = sheet.querySelector('#certificate-name');
+    name.textContent = attempt.participant.fullName;
+    const institution = sheet.querySelector('.cluster-award-institution');
     institution.textContent = attempt.institution || '';
     institution.hidden = !attempt.institution;
-    const eventDate = document.getElementById('certificate-event-date');
-    eventDate.textContent = `Горловка · ${dateFormat.format(new Date(attempt.eventDate))}`;
-    eventDate.hidden = false;
-    sheet.querySelector('.certificate-seal')?.remove();
-    const fit = () => sheet.style.setProperty('--certificate-preview-zoom', Math.min(1, (innerWidth - 24) / sheet.offsetWidth));
-    window.addEventListener('resize', fit);
-    return fit;
+    sheet.querySelector('#certificate-score').textContent = `${attempt.summary.totalFinalScore} из ${attempt.summary.totalMaxScore} баллов`;
+    sheet.querySelector('#certificate-mentor').textContent = attempt.participant.mentorName || '';
+    sheet.querySelector('.cluster-award-mentor').hidden = !attempt.participant.mentorName;
+    sheet.querySelector('#certificate-event-date').textContent = `Горловка · ${dateFormat.format(new Date(attempt.eventDate))}`;
+    const order = attempt.certificateOrder;
+    sheet.querySelector('#certificate-number').textContent = `Приказ № ${order.number} от ${dateFormat.format(new Date(order.date))}`;
+
+    sheet.hidden = false;
+    const fitPreview = () => sheet.style.setProperty('--certificate-preview-zoom', Math.min(1, (innerWidth - 24) / sheet.offsetWidth));
+    fitPreview();
+    window.addEventListener('resize', fitPreview);
+    const images = Array.from(sheet.querySelectorAll('img'));
+    try {
+      await Promise.all([
+        document.fonts.load('500 48px "Olympiad Cormorant"', 'Национальные кухни мира'),
+        document.fonts.load('400 14px "Olympiad Manrope"', 'Национальные кухни мира'),
+        ...images.map(image => image.decode())
+      ]);
+    } catch {
+      status.textContent = 'Часть оформления не загрузилась. Обновите страницу перед сохранением PDF.';
+      status.classList.add('error');
+      return;
+    }
+    const body = sheet.querySelector('.cluster-award-main');
+    for (let fontSize = 53; fontSize >= 25; fontSize -= 1) {
+      name.style.fontSize = `${fontSize}px`;
+      if (name.offsetHeight <= 110 && body.scrollHeight <= body.clientHeight) break;
+    }
+    status.textContent = '';
+    saveButton.disabled = false;
   }
 
   function openDemoEditor(attemptId, participant) {
@@ -216,29 +244,31 @@
       return;
     }
     const allowPersonalization = !organizerMode && attempt.demonstration === true && attempt.teacherDemo === true;
+    if (attempt.eventDate) {
+      await renderClusterDocument(attempt);
+      return;
+    }
     renderNames(participant.fullName, participant.mentorName);
     if (attempt.demonstration) {
       sheet.classList.add('is-demo');
       document.querySelector('.document-toolbar strong').textContent='Демонстрационный сертификат';
       document.querySelector('.certificate-pilot-label').textContent='Образец · не подтверждает участие в официальной олимпиаде';
     }
-    const fitCluster = attempt.eventDate ? renderClusterDocument(attempt) : null;
-    if (organizerMode && !fitCluster) document.title = `Свидетельство — ${participant.fullName}`;
+    if (organizerMode) document.title = `Свидетельство — ${participant.fullName}`;
     fields.score.textContent = `${score} из ${maxScore} баллов`;
     const orderDate = dateFormat.format(new Date(order.date));
-    fields.number.textContent = attempt.demonstration ? 'Демонстрация' : fitCluster ? `№ ${order.number} от ${orderDate}` : `№ ${order.number} / ${orderDate}`;
+    fields.number.textContent = attempt.demonstration ? 'Демонстрация' : `№ ${order.number} / ${orderDate}`;
     // Story participants receive the document at their own finish.
     // Retain the previous pilot annotation only for legacy attempts.
     if (attempt.story && !attempt.demonstration) document.querySelector('.certificate-pilot-label')?.remove();
 
     sheet.hidden = false;
     fitParticipantName();
-    if (fitCluster) fitCluster();
     await Promise.all(Array.from(sheet.images || sheet.querySelectorAll("img"), (image) =>
       image.decode ? image.decode().catch(() => undefined) : Promise.resolve()
     ));
     const seal = sheet.querySelector(".certificate-seal");
-    if (!fitCluster && (!seal?.complete || !seal.naturalWidth)) {
+    if (!seal?.complete || !seal.naturalWidth) {
       status.textContent = "Печать не загрузилась. Обновите страницу перед сохранением сертификата.";
       status.classList.add("error");
       saveButton.disabled = true;
@@ -251,9 +281,9 @@
       saveButton.disabled = true;
       return;
     }
-    status.textContent = allowPersonalization || fitCluster ? "" : "В окне печати выберите «Сохранить как PDF» и горизонтальный формат A4. На телефоне лист можно сдвигать по горизонтали; сам макет не меняется.";
+    status.textContent = allowPersonalization ? "" : "В окне печати выберите «Сохранить как PDF» и горизонтальный формат A4. На телефоне лист можно сдвигать по горизонтали; сам макет не меняется.";
     saveButton.disabled = false;
-    feedbackLink.hidden = organizerMode || Boolean(attempt.demonstration || fitCluster);
+    feedbackLink.hidden = organizerMode || Boolean(attempt.demonstration);
     if (allowPersonalization) openDemoEditor(attemptId, participant);
   }
 

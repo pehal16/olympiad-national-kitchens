@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-02
 
+## Cluster award layouts (2026-12-02)
+
+- The December certificate follows the issued October 16 participant certificate. It uses the archived teal-and-gold culinary illustration and the same crest, sector mark and typefaces. The three diplomas follow the issued October 19 full-bleed series with the green side panel, globe and individual gold, slate and bronze degree accents. Both layouts carry the cluster designation, order № 253, event date, confirmed score and an optional mentor. The printed signature line is available for the director.
+- The templates load only for December award data. The original October and teacher demonstration documents use their existing renderers. Award eligibility, publication and access use the existing endpoints. Chromium checks used a temporary SQLite database and rendered four one-page landscape A4 PDFs with the bundled fonts. The checks covered long names, missing mentors, 1366 and 390 pixel previews and the print button.
+
 ## December cluster olympiad (2026-12-02)
 
 - The 10 December edition follows order № 253 of 1 December 2026 and the matching regulation. The organizer specified a midnight Moscow start. The prepared admission window lasts through the end of 10 December. Create this edition as its own run. The Windows setup command backs up the existing official SQLite database before selecting it and preserves the earlier runs and issued variants.
