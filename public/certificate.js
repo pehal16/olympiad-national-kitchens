@@ -65,17 +65,20 @@
     const template = document.getElementById('cluster-award-template');
     sheet.replaceChildren(template.content.cloneNode(true));
     sheet.classList.add('certificate-cluster-edition');
-    if (degree) sheet.dataset.diplomaDegree = degree;
+    if (degree) {
+      sheet.dataset.diplomaDegree = degree;
+      document.documentElement.classList.add('has-portrait-award');
+    }
     const artwork = new Image();
     artwork.className = 'cluster-award-art';
     artwork.alt = '';
-    artwork.src = `assets/olympiad/certificate/${degree ? 'cluster-diploma-route' : 'cluster-certificate-atlas'}.webp`;
-    sheet.querySelector(degree ? '.cluster-award-title' : '.cluster-award-layout').prepend(artwork);
+    artwork.src = `assets/olympiad/certificate/${degree ? 'cluster-degree-medallion' : 'cluster-shared-table'}.webp`;
+    sheet.querySelector(degree ? '.cluster-award-qualifier' : '.cluster-award-title').prepend(artwork);
     sheet.setAttribute('aria-label', title);
     document.body.classList.add('has-cluster-document');
     document.title = `${title} — Национальные кухни мира`;
     document.querySelector('.document-toolbar strong').textContent = title;
-    sheet.querySelector('.cluster-award-title strong').textContent = degree ? 'ДИПЛОМ' : 'СЕРТИФИКАТ';
+    sheet.querySelector('.cluster-award-title strong').textContent = degree ? 'Диплом' : 'Сертификат';
     const grade = sheet.querySelector('.cluster-award-degree');
     grade.textContent = degree || '';
     grade.hidden = !degree;
@@ -114,9 +117,9 @@
       return;
     }
     const body = sheet.querySelector('.cluster-award-main');
-    const smallestSingleLine = degree ? 50 : 52;
+    const smallestSingleLine = degree ? 50 : 48;
     let wrappedSize;
-    for (let fontSize = degree ? 60 : 68; fontSize >= 25; fontSize -= 1) {
+    for (let fontSize = degree ? 63 : 68; fontSize >= 25; fontSize -= 1) {
       name.style.fontSize = `${fontSize}px`;
       if (name.offsetHeight > 110 || body.scrollHeight > body.clientHeight) continue;
       if (name.offsetHeight <= fontSize + 1) break;
