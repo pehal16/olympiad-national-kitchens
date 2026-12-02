@@ -65,7 +65,10 @@ test("rosters, grade words and template-specific states preserve exact student o
 
 test("private saved sheets reject foreign access and stale revisions and download printable PDF", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gkts-grade-sheets-"));
-  const instance = createApp({ storageDir: root });
+  const instance = createApp({
+    storageDir: root,
+    assetRoot: path.resolve("constructor/public"),
+  });
   const server = instance.app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
