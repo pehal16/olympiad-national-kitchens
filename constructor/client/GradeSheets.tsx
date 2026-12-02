@@ -18,14 +18,19 @@ import {
   readGrades,
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
-import { inspectRoster, rosterNameKey } from "../shared/grade-roster.mjs";
+import {
+  inspectRoster,
+  readTickets,
+  rosterNameKey,
+} from "../shared/grade-roster.mjs";
 import {
   AssessmentPicker,
   GradeSheetPreview,
   RosterReview,
   groupKey,
+  assessmentOptions,
 } from "./GradeSheetTools";
-import type { Catalog } from "./GradeSheetTools";
+import type { Catalog, Plan } from "./GradeSheetTools";
 import "./grade-sheets.css";
 
 type Student = { name: string; grade: string; ticket: string };
@@ -48,6 +53,8 @@ export default function GradeSheets({
     null,
   );
   const [preview, setPreview] = useState(false);
+  const [reviewForPreview, setReviewForPreview] = useState(false);
+  const [tickets, setTickets] = useState("");
   const [manual, setManual] = useState(false);
   const [grades, setGrades] = useState("");
   const [error, setError] = useState("");
@@ -137,6 +144,8 @@ export default function GradeSheets({
     setReview(null);
     setManual(false);
     setGrades("");
+    setTickets("");
+    setReviewForPreview(false);
     setNotice("");
   }
   async function create() {
@@ -147,6 +156,8 @@ export default function GradeSheets({
     setReview(null);
     setManual(false);
     setGrades("");
+    setTickets("");
+    setReviewForPreview(false);
     setNotice("");
     await refresh();
   }
@@ -185,6 +196,22 @@ export default function GradeSheets({
         plan.entries.some((entry) => entry.type === key),
       )
     : SHEET_TYPES;
+  function selectionFor(plan: Plan, type: string) {
+    const choices = assessmentOptions(plan, type);
+    return choices.length === 1
+      ? { assessmentKey: choices[0].key, subjects: choices[0].subjects }
+      : { assessmentKey: "", subjects: [""] };
+  }
+  useEffect(() => {
+    if (
+      sheet &&
+      plan &&
+      !manual &&
+      (catalogMode || !sheet.specialty) &&
+      sheet.specialty !== plan.specialty
+    )
+      edit({ specialty: plan.specialty });
+  }, [plan, sheet, manual, catalogMode]);
   function setGroup(group: string) {
     if (!sheet) return;
     if (groupKey(group) === groupKey(sheet.group)) {
@@ -192,10 +219,11 @@ export default function GradeSheets({
       return;
     }
     const match = findPlan(group);
+    if (match || plan) setManual(false);
     edit({
       group,
       ...(match
-        ? { specialty: match.specialty, subjects: [""], assessmentKey: "" }
+        ? { specialty: match.specialty, ...selectionFor(match, sheet.type) }
         : plan
           ? { specialty: "", subjects: [""], assessmentKey: "" }
           : {}),
@@ -216,7 +244,7 @@ export default function GradeSheets({
       return;
     edit({
       type,
-      ...(catalogMode ? { subjects: [""], assessmentKey: "" } : {}),
+      ...(catalogMode ? selectionFor(plan, type) : {}),
       rows: incompatible
         ? sheet.rows.map((row) =>
             allowed.has(row.grade) ? row : { ...row, grade: "" },
@@ -224,7 +252,16 @@ export default function GradeSheets({
         : sheet.rows,
     });
   }
-  function applyRoster(names: string[]) {
+  function reviewRoster(forPreview = false) {
+    setError("");
+    try {
+      setReview(inspectRoster(roster));
+      setReviewForPreview(forPreview);
+    } catch (cause) {
+      report(cause);
+    }
+  }
+  function applyRoster(rows: { name: string; ticket?: string }[]) {
     if (!sheet) return;
     if (
       sheet.rows.length &&
@@ -237,14 +274,21 @@ export default function GradeSheets({
       sheet.rows.map((row) => [rosterNameKey(row.name), row]),
     );
     edit({
-      rows: names.map((name) => {
+      rows: rows.map(({ name, ticket }) => {
         const match = previous.get(rosterNameKey(name));
-        return { name, grade: match?.grade || "", ticket: match?.ticket || "" };
+        return {
+          name,
+          grade: match?.grade || "",
+          ticket: ticket ?? match?.ticket ?? "",
+        };
       }),
     });
     setRoster("");
     setReview(null);
     setError("");
+    setTickets("");
+    if (reviewForPreview) setPreview(true);
+    setReviewForPreview(false);
   }
   const exportReady =
     !!sheet?.rows.length && (!catalogMode || !!sheet.assessmentKey);
@@ -302,6 +346,12 @@ export default function GradeSheets({
                 list="college-grade-groups"
                 maxLength={80}
                 onChange={setGroup}
+                onBlur={() => {
+                  const label = plan?.groups.find(
+                    (name) => groupKey(name) === groupKey(sheet.group),
+                  );
+                  if (label && label !== sheet.group) edit({ group: label });
+                }}
                 placeholder="Введите номер или выберите группу"
                 autoComplete="off"
               />
@@ -327,6 +377,9 @@ export default function GradeSheets({
                 {catalogError && <p role="status">{catalogError}</p>}
                 {plan && (
                   <p className="sheet-specialty">
+                    <span className="sheet-program-label">
+                      Специальность / профессия
+                    </span>
                     {plan.specialty} · {catalog?.academicYear}
                   </p>
                 )}
@@ -449,19 +502,11 @@ export default function GradeSheets({
               />
               <p>
                 Подойдёт таблица из Word или Excel, нумерованный список, строка
-                с именами или текст с переносами.
+                с именами или текст с переносами.{" "}
+                {ticket &&
+                  "Чтобы загрузить билеты вместе с ФИО, назовите колонку «Билет»."}
               </p>
-              <Button
-                disabled={!roster.trim()}
-                onClick={() => {
-                  setError("");
-                  try {
-                    setReview(inspectRoster(roster));
-                  } catch (cause) {
-                    report(cause);
-                  }
-                }}
-              >
+              <Button disabled={!roster.trim()} onClick={() => reviewRoster()}>
                 Разобрать список
               </Button>
             </details>
@@ -475,6 +520,46 @@ export default function GradeSheets({
                     onChange={(initials: boolean) => edit({ initials })}
                   />
                 </div>
+                {ticket && (
+                  <details className="sheet-import">
+                    <summary>Вставить номера билетов</summary>
+                    <Textarea
+                      label="Номера билетов по порядку списка"
+                      value={tickets}
+                      onChange={setTickets}
+                      maxLength={10_000}
+                      rows={4}
+                      placeholder={"12\n7А\n—\n3"}
+                    />
+                    <p>
+                      Одна строка на студента, в порядке списка. Для пропуска
+                      оставьте пустую строку или поставьте тире.
+                    </p>
+                    <Button
+                      disabled={!tickets.trim()}
+                      onClick={() => {
+                        try {
+                          const values = readTickets(
+                            tickets,
+                            sheet.rows.length,
+                          );
+                          edit({
+                            rows: sheet.rows.map((row, i) => ({
+                              ...row,
+                              ticket: values[i],
+                            })),
+                          });
+                          setTickets("");
+                          setError("");
+                        } catch (cause) {
+                          report(cause);
+                        }
+                      }}
+                    >
+                      Применить номера билетов
+                    </Button>
+                  </details>
+                )}
                 <div className="sheet-grid">
                   <table>
                     <thead>
@@ -641,8 +726,11 @@ export default function GradeSheets({
             <div className="sheets-actions">
               <Button
                 onClick={() => {
-                  setError("");
-                  setPreview(true);
+                  if (roster.trim()) reviewRoster(true);
+                  else {
+                    setError("");
+                    setPreview(true);
+                  }
                 }}
               >
                 <Eye size={16} /> Предпросмотр
@@ -673,7 +761,11 @@ export default function GradeSheets({
         <RosterReview
           value={review}
           onApply={applyRoster}
-          onClose={() => setReview(null)}
+          allowTickets={!!ticket}
+          onClose={() => {
+            setReview(null);
+            setReviewForPreview(false);
+          }}
         />
       )}
       {preview && sheet && (

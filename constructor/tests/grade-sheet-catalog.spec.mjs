@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import catalog from "../shared/grade-assessment-catalog.json" with { type: "json" };
 import { SHEET_TYPES } from "../shared/grade-sheet.mjs";
-import { inspectRoster } from "../shared/grade-roster.mjs";
+import { inspectRoster, readTickets } from "../shared/grade-roster.mjs";
 import { validateSheet } from "../server/grade-sheets.mjs";
 import { blankSheet } from "../shared/grade-sheet.mjs";
 
@@ -100,4 +100,24 @@ test("pasted plain text, numbered lists and spreadsheet columns preserve roster 
       .length,
     1,
   );
+});
+
+test("ticket paste distinguishes the exam ticket column from ordinal and grade fields", () => {
+  const pasted = inspectRoster(
+    "№ п/п\tФИО\tОценка\t№ варианта, билета\r\n1\tИванов Иван\t5\t№ 007А\r\n2\tПетрова Анна\t4\t",
+  );
+  assert.deepEqual(pasted.names, ["Иванов Иван", "Петрова Анна"]);
+  assert.deepEqual(pasted.tickets, ["№ 007А", ""]);
+  assert.equal(
+    inspectRoster("№\tФИО\tОценка\n1\tИванов Иван\t5").tickets,
+    undefined,
+  );
+  assert.deepEqual(readTickets("Номер билета\r\n№ 007А\r\n\r\n12/2\r\n", 3), [
+    "007А",
+    "",
+    "12/2",
+  ]);
+  assert.deepEqual(readTickets("007А\t—\t12/2", 3), ["007А", "", "12/2"]);
+  assert.throws(() => readTickets("007А\n12", 3), /студентов: 3/u);
+  assert.throws(() => readTickets("007А\nоценка\n12", 3), /строке 2/u);
 });

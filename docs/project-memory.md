@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-02
 
+## Ticket import and printable grade-sheet preview (2026-12-02)
+
+- Exam sheets accept a separate ticket column by roster order, or a ticket column with an explicit header in the same Word or Excel table as the names. The roster review retains each ticket next to its name. Bulk import keeps empty positions, leading zeros and suffixes, and rejects a row-count mismatch before writing.
+- The program is shown separately as a field filled from the group plan. Group matching accepts whitespace, common dash variants and a group prefix. A unique assessment item can be selected automatically. Optional subject search is collapsed by default.
+- Preview renders the shared printable data directly in the dialog, including the blank form and the ticket column. If a pasted roster is pending, the preview action shows the review first. Browser acceptance covered desktop and mobile with frames disabled, a combined roster, bulk ticket replacement, group autofill, reopened data, and ticket numbers in actual PDF and Word exports.
+
 ## Curriculum-based grade sheets and preview (2026-12-02)
 
 - «Ведомости» now offers 41 group labels for 37 plans in the college’s current 2026/27 plan set. The institution’s [official education page](https://gorlkts.gosuslugi.ru/svedeniya-ob-obrazovatelnoy-organizatsii/obrazovanie/) lists the OPOP references. Group-level assessment forms, disciplines, professional modules, courses and practices were taken from the corresponding «Действующие УП - 2026» plans, including five beauty-industry scans checked by their assessment columns and notes. Two subgroups and their common group label can refer to the same plan. Where the source explicitly bundles a complex assessment, the option includes every component. Semester labels are omitted where the source does not identify a semester reliably. Refresh the catalog when the college adopts another plan or intake; unknown group labels can still use editable requisites.

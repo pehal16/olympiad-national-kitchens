@@ -5,6 +5,39 @@ const normalizeName = (value) =>
   value.normalize("NFC").trim().replace(/\s+/gu, " ");
 export const rosterNameKey = (name) =>
   normalizeName(name).toLocaleLowerCase("ru");
+const ticketHeading =
+  /^(?:(?:№|номер)\s*(?:экзаменационного\s+)?(?:билета|варианта)(?:\s*[,/]\s*(?:билета|варианта))?|(?:экзаменационный\s+)?билет|вариант)\s*[:.]?$/iu;
+export function parseTicket(cell) {
+  const value = normalizeName(cell).replace(/^№\s*/u, "");
+  if (!value || /^[-–—]+$/u.test(value)) return "";
+  return value.length <= 24 &&
+    /\d/u.test(value) &&
+    /^[\p{L}\d ./–—-]+$/u.test(value)
+    ? value
+    : null;
+}
+
+export function readTickets(text, expected) {
+  if (text.length > 10_000)
+    throw Error("Скопируйте одну колонку номеров билетов.");
+  const cells = text.replace(/^\uFEFF/u, "").split(/\r\n|[\n\r\t]/u);
+  if (ticketHeading.test(cells[0].trim())) cells.shift();
+  if (cells.length === expected + 1 && cells.at(-1) === "") cells.pop();
+  if (cells.length !== expected)
+    throw Error(
+      "Строк с билетами: " +
+        cells.length +
+        ", студентов: " +
+        expected +
+        ". Вставьте по одной строке на студента.",
+    );
+  return cells.map((cell, index) => {
+    const value = parseTicket(cell);
+    if (value === null)
+      throw Error("Проверьте номер билета в строке " + (index + 1) + ".");
+    return value;
+  });
+}
 
 function nameChunks(value) {
   const tokens = value.replace(/(\p{L}\.)(?=\p{L})/gu, "$1 ").split(/\s+/u);
@@ -47,23 +80,27 @@ export function inspectRoster(text) {
   const names = [],
     skipped = [];
   let column = null;
+  let ticketColumn = -1;
+  const tickets = [];
   let pending = [];
-  function add(name) {
-    if (name.length <= 160 && names.length < 201) names.push(name);
-    else skipped.push(name);
+  function add(name, ticket) {
+    if (name.length <= 160 && names.length < 201) {
+      names.push(name);
+      tickets.push(ticket);
+    } else skipped.push(name);
   }
   function flush() {
     if (!pending.length) return;
     const value = pending.join(" ");
     const chunks = nameChunks(value);
-    if (chunks.length) chunks.forEach(add);
+    if (chunks.length) chunks.forEach((name) => add(name));
     else skipped.push(value);
     pending = [];
   }
   for (const line of input.split(/[\r\n\u2028\u2029]+/u)) {
     const row = line.trim();
     if (!row) continue;
-    const cells = row.split(/[\t|;]/u).map(normalizeName);
+    const cells = line.split(/[\t|;]/u).map(normalizeName);
     const surname = cells.findIndex((cell) => /^фамилия$/iu.test(cell));
     const first = cells.findIndex((cell) => /^имя$/iu.test(cell));
     const patron = cells.findIndex((cell) => /^отчество$/iu.test(cell));
@@ -74,6 +111,7 @@ export function inspectRoster(text) {
       flush();
       column =
         full >= 0 ? [full] : [surname, first, ...(patron < 0 ? [] : [patron])];
+      ticketColumn = cells.findIndex((cell) => ticketHeading.test(cell));
       continue;
     }
     if (column && cells.length > Math.max(...column) && cells.length > 1) {
@@ -83,7 +121,9 @@ export function inspectRoster(text) {
         .filter(Boolean)
         .join(" ");
       const chunks = nameChunks(value);
-      if (value && chunks.length) chunks.forEach(add);
+      if (value && chunks.length === 1) add(chunks[0], cells[ticketColumn]);
+      else if (value && chunks.length && ticketColumn < 0)
+        chunks.forEach((name) => add(name));
       else if (value) skipped.push(value);
       continue;
     }
@@ -123,7 +163,7 @@ export function inspectRoster(text) {
       }
       flush();
       const chunks = nameChunks(part);
-      if (chunks.length) chunks.forEach(add);
+      if (chunks.length) chunks.forEach((name) => add(name));
       else skipped.push(part);
     }
   }
@@ -136,7 +176,12 @@ export function inspectRoster(text) {
     if (used.has(key)) duplicates.add(key);
     used.add(key);
   }
-  return { names, skipped, duplicates: [...duplicates] };
+  return {
+    names,
+    skipped,
+    duplicates: [...duplicates],
+    ...(tickets.some((value) => value !== undefined) ? { tickets } : {}),
+  };
 }
 
 export function readRoster(text) {
