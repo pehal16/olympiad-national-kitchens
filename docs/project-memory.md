@@ -9,6 +9,8 @@ Last updated: 2026-12-02
 - Roster import accepts spreadsheet or Word tables, separated names, numbered lists, or run-together full names. A review window lets the teacher correct uncertain rows and duplicates before applying. Grades survive a list update for the same normalized full name. «Предпросмотр» renders the current draft with the same HTML as PDF and supports returning to the editor or downloading either format.
 - Browser acceptance covered `1-ПК-23`, the second-semester КДЗ bundle (two МДК and УП.01), spreadsheet paste, manual roster correction, a 26-person one-page PDF, DOCX contents, reopening edited grades and an A4 preview at 1366 and 390 px. Tests check catalog data, valid output fields and multiple roster formats.
 
+- Timeweb activated `973af267d5987884b5256e0050c8aeac4745f237` after a verified backup in run `46856410840`. The protected cabinet loaded 41 group labels, saved and reopened the 26-person sheet for the three-part college КДЗ selection, and generated a 2676-byte Word file and a 27873-byte single-page PDF. The production probe removed its own synthetic sheet. Constructor CI and local tests passed (124 constructor and 342 root tests). Both builds, both isolated acceptance routes and the local and public PM01 checks passed.
+
 ## Teacher assessment grade sheets (2026-12-02)
 
 - The teacher cabinet has a dedicated «Ведомости» view based on the five supplied college blanks. It covers exams, complex exams, credits, differentiated credits and complex differentiated credits. A qualification-exam variant uses the exam layout. Editable institution, group, specialty, subjects/MDK, teacher names, date and sheet number appear in both printable exports.
