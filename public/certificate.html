@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Сертификат участника — Национальные кухни мира</title>
     <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
-    <link rel="stylesheet" href="certificate.css?v=cluster-awards-20261202" />
+    <link rel="stylesheet" href="certificate.css?v=cluster-awards-20261202-v2" />
   </head>
   <body>
     <header class="document-toolbar">
@@ -79,42 +79,43 @@
       </article>
     </main>
     <template id="cluster-award-template">
-      <img class="certificate-art" src="assets/olympiad/certificate/ornamental-frame-v1.png" alt="" />
-      <aside class="cluster-award-band" aria-hidden="true" hidden>
-        <div class="cluster-award-band-title"><span>Национальные</span><strong>кухни мира</strong></div>
-        <div class="cluster-award-globe" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-        <div class="cluster-award-band-divider"></div>
-        <div class="cluster-award-band-date"><strong>2026</strong><span>Горловка</span></div>
-      </aside>
       <header class="cluster-award-issuer">
         <div class="cluster-award-emblems">
           <div class="cluster-award-crest"><img src="brand-gkts-shield.jpg" alt="Герб Горловского колледжа технологий и сервиса" /></div>
           <div class="cluster-award-prof"><img src="brand-prof-tourism.png" alt="Профессионалитет — туризм и сфера услуг" /></div>
         </div>
         <div>
-          <p>Государственное бюджетное профессиональное<br />образовательное учреждение</p>
-          <strong>«Горловский колледж<br />технологий и сервиса»</strong>
+          <p>Государственное бюджетное профессиональное образовательное учреждение</p>
+          <strong>«Горловский колледж технологий и сервиса»</strong>
           <p class="cluster-award-sector">Образовательный кластер СПО по отрасли «Туризм и сфера услуг»</p>
         </div>
       </header>
-      <div class="cluster-award-main">
-        <div class="cluster-award-title"><strong></strong><span></span></div>
-        <p class="cluster-award-intro"></p>
-        <h1 id="certificate-name" class="cluster-award-name"></h1>
-        <div class="cluster-award-divider" aria-hidden="true"></div>
-        <p class="cluster-award-purpose"></p>
-        <p class="cluster-award-event">«Национальные кухни мира»</p>
-        <p class="cluster-award-institution" hidden></p>
+      <div class="cluster-award-layout">
+        <div class="cluster-award-main">
+          <div class="cluster-award-event">
+            <p>Студенческая интернет-олимпиада</p>
+            <strong>«Национальные кухни мира»</strong>
+          </div>
+          <div class="cluster-award-title"><strong></strong><span></span></div>
+          <div class="cluster-award-recipient">
+            <p class="cluster-award-intro" hidden>Награждается</p>
+            <h1 id="certificate-name" class="cluster-award-name"></h1>
+            <p class="cluster-award-institution" hidden></p>
+          </div>
+          <dl class="cluster-award-facts">
+            <div><dt>Результат</dt><dd id="certificate-score"></dd></div>
+            <div class="cluster-award-mentor" hidden><dt>Наставник</dt><dd id="certificate-mentor"></dd></div>
+          </dl>
+        </div>
+        <figure class="cluster-award-art" aria-hidden="true">
+          <img src="assets/olympiad/certificate/cluster-porcelain-globe.webp" width="1024" height="1536" alt="" />
+        </figure>
       </div>
       <footer class="cluster-award-footer">
-        <dl class="cluster-award-facts">
-          <div><dt>Результат</dt><dd id="certificate-score"></dd></div>
-          <div class="cluster-award-mentor" hidden><dt>Наставник</dt><dd id="certificate-mentor"></dd></div>
-        </dl>
         <div class="cluster-award-signature"><span>Директор</span><span aria-hidden="true"></span><span>В. А. Гаваза</span></div>
         <div class="cluster-award-requisites"><span id="certificate-event-date"></span><span id="certificate-number"></span></div>
       </footer>
     </template>
-    <script src="certificate.js?v=cluster-awards-20261202" defer></script>
+    <script src="certificate.js?v=cluster-awards-20261202-v2" defer></script>
   </body>
 </html>

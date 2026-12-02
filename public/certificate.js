@@ -70,14 +70,9 @@
     document.body.classList.add('has-cluster-document');
     document.title = `${title} — Национальные кухни мира`;
     document.querySelector('.document-toolbar strong').textContent = title;
-    sheet.querySelector('.cluster-award-band').hidden = !degree;
-    if (degree) sheet.querySelector('.certificate-art').remove();
     sheet.querySelector('.cluster-award-title strong').textContent = degree ? 'ДИПЛОМ' : 'СЕРТИФИКАТ';
     sheet.querySelector('.cluster-award-title span').textContent = degree ? `${degree} СТЕПЕНИ` : 'УЧАСТНИКА';
-    sheet.querySelector('.cluster-award-intro').textContent = degree ? 'Награждается' : 'Настоящим подтверждается, что';
-    sheet.querySelector('.cluster-award-purpose').textContent = degree
-      ? 'За высокий результат в студенческой интернет-олимпиаде'
-      : 'принял(а) участие в студенческой интернет-олимпиаде';
+    sheet.querySelector('.cluster-award-intro').hidden = !degree;
     const name = sheet.querySelector('#certificate-name');
     name.textContent = attempt.participant.fullName;
     const institution = sheet.querySelector('.cluster-award-institution');
@@ -99,6 +94,7 @@
       await Promise.all([
         document.fonts.load('500 48px "Olympiad Cormorant"', 'Национальные кухни мира'),
         document.fonts.load('400 14px "Olympiad Manrope"', 'Национальные кухни мира'),
+        document.fonts.load('800 60px "Olympiad Manrope"', 'Сертификат и диплом'),
         ...images.map(image => image.decode())
       ]);
     } catch {
@@ -107,7 +103,7 @@
       return;
     }
     const body = sheet.querySelector('.cluster-award-main');
-    for (let fontSize = 53; fontSize >= 25; fontSize -= 1) {
+    for (let fontSize = 57; fontSize >= 25; fontSize -= 1) {
       name.style.fontSize = `${fontSize}px`;
       if (name.offsetHeight <= 110 && body.scrollHeight <= body.clientHeight) break;
     }

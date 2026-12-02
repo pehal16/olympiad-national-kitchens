@@ -4,8 +4,8 @@ Last updated: 2026-12-02
 
 ## Cluster award layouts (2026-12-02)
 
-- The December certificate follows the issued October 16 participant certificate. It uses the archived teal-and-gold culinary illustration and the same crest, sector mark and typefaces. The three diplomas follow the issued October 19 full-bleed series with the green side panel, globe and individual gold, slate and bronze degree accents. Both layouts carry the cluster designation, order № 253, event date, confirmed score and an optional mentor. The printed signature line is available for the director.
-- The templates load only for December award data. The original October and teacher demonstration documents use their existing renderers. Award eligibility, publication and access use the existing endpoints. Chromium checks used a temporary SQLite database and rendered four one-page landscape A4 PDFs with the bundled fonts. The checks covered long names, missing mentors, 1366 and 390 pixel previews and the print button.
+- The current December series groups the award title, full name, institution and confirmed score in a left column. The right panel uses `cluster-porcelain-globe.webp`, an illustration created with the built-in ImageGen tool for this edition and encoded at 1024 × 1536 pixels. Manrope headings and Cormorant Garamond names use bundled font files. The college crest, sector mark, cluster designation, order № 253, event date, optional mentor and director's signature line are present. Gold, slate blue and bronze highlight the three diploma degrees.
+- The shared December award template loads from the existing certificate API data. October and teacher demo routes use the legacy renderer. The new illustration and extra-bold font enter the static cache when someone opens an award. Chromium checks used temporary SQLite and rendered four single-page landscape A4 PDFs with embedded typefaces. The checks covered long names, long institution names, optional mentors, 1366, 390 and 320 pixel previews and the print action.
 
 ## December cluster olympiad (2026-12-02)
 
