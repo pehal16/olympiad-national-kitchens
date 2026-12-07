@@ -14,6 +14,7 @@ import {
   blankSheet,
   readRoster,
   readGrades,
+  readTicketGrades,
   gradeLabel,
   numberWords,
   SHEET_TYPES,
@@ -88,6 +89,24 @@ test("grade column paste keeps blank student positions and validates row count",
   ]);
   assert.throws(() => readGrades("5\n4", "exam", 3), /студентов 3/u);
   assert.throws(() => readGrades("\n6\n3", "exam", 3), /строке 2/u);
+});
+
+test("pasting tickets and grades together keeps blanks and validates both columns", () => {
+  assert.deepEqual(
+    readTicketGrades(
+      "Билет\tОценка\r\n007А\t5\r\n\t3\r\n12/2\t\r\n",
+      "exam",
+      3,
+    ),
+    { tickets: ["007А", "", "12/2"], grades: ["5", "3", ""] },
+  );
+  assert.deepEqual(readTicketGrades("3 5\n\n— 4\n", "exam", 3), {
+    tickets: ["3", "", ""],
+    grades: ["5", "", "4"],
+  });
+  assert.throws(() => readTicketGrades("12\t2", "exam", 2), /студентов: 2/u);
+  assert.throws(() => readTicketGrades("12\t6", "exam", 1), /строке 1/u);
+  assert.throws(() => readTicketGrades("текст\t5", "exam", 1), /номер билета/u);
 });
 
 test("private saved sheets reject foreign access and stale revisions and download printable PDF", async (t) => {

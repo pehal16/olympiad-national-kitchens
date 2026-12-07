@@ -1,3 +1,5 @@
+import { readTickets } from "./grade-roster.mjs";
+
 export { readRoster } from "./grade-roster.mjs";
 
 export const SHEET_TYPES = [
@@ -102,6 +104,33 @@ export function readGrades(text, type, expected) {
       throw Error(`Неизвестная оценка в строке ${index + 1}.`);
     return grade;
   });
+}
+export function readTicketGrades(text, type, expected) {
+  const rows = text.replace(/^\uFEFF/u, "").split(/\r\n|[\n\r]/u);
+  if (
+    /^(?:(?:№|номер)\s*)?билет(?:а)?\s*[\t;,]\s*оценка$/iu.test(rows[0].trim())
+  )
+    rows.shift();
+  if (rows.length === expected + 1 && rows.at(-1) === "") rows.pop();
+  const tickets = [];
+  const grades = [];
+  for (const [index, row] of rows.entries()) {
+    const cells = /[\t;,]/u.test(row)
+      ? row.split(/[\t;,]/u)
+      : row.trim().split(/\s+(?=[2-5]\s*$|[-–—]\s*$)/u);
+    if (row.trim() && cells.length !== 2)
+      throw Error(
+        "В строке " +
+          (index + 1) +
+          " укажите билет и оценку. Для пропуска поставьте тире.",
+      );
+    tickets.push(cells[0] || "");
+    grades.push(cells[1] || "");
+  }
+  return {
+    tickets: readTickets(tickets.join("\n"), expected),
+    grades: readGrades(grades.join("\n"), type, expected),
+  };
 }
 export function shortName(name) {
   const [surname, ...parts] = name.trim().split(/\s+/u);

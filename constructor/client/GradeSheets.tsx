@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, blobRequest, download } from "./api";
-import { Button, Input, Select, Textarea, Toggle } from "./ui";
+import { Button, Input, Select, Textarea } from "./ui";
 import {
   SHEET_TYPES,
   blankSheet,
@@ -17,6 +17,7 @@ import {
   gradeWords,
   hasSheetTemplate,
   readGrades,
+  readTicketGrades,
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
 import {
@@ -27,6 +28,7 @@ import {
 import {
   AssessmentPicker,
   GradeSheetPreview,
+  PrintableGradeSheet,
   RosterReview,
   groupKey,
   assessmentOptions,
@@ -120,9 +122,11 @@ export default function GradeSheets({
   );
   const [preview, setPreview] = useState(false);
   const [reviewForPreview, setReviewForPreview] = useState(false);
-  const [tickets, setTickets] = useState("");
   const [manual, setManual] = useState(false);
-  const [grades, setGrades] = useState("");
+  const [batch, setBatch] = useState("");
+  const [batchKind, setBatchKind] = useState("both");
+  const [rowError, setRowError] = useState("");
+  const [newStudent, setNewStudent] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -209,8 +213,10 @@ export default function GradeSheets({
     setRoster("");
     setReview(null);
     setManual(false);
-    setGrades("");
-    setTickets("");
+    setBatch("");
+    setBatchKind("both");
+    setRowError("");
+    setNewStudent(null);
     setReviewForPreview(false);
     setNotice("");
   }
@@ -221,8 +227,10 @@ export default function GradeSheets({
     setRoster("");
     setReview(null);
     setManual(false);
-    setGrades("");
-    setTickets("");
+    setBatch("");
+    setBatchKind("both");
+    setRowError("");
+    setNewStudent(null);
     setReviewForPreview(false);
     setNotice("");
     await refresh();
@@ -352,17 +360,58 @@ export default function GradeSheets({
     setRoster("");
     setReview(null);
     setError("");
-    setTickets("");
+    setBatch("");
+    setRowError("");
     if (reviewForPreview) setPreview(true);
     setReviewForPreview(false);
   }
   const sourceAvailable = !!sheet && hasSheetTemplate(sheet.type);
+  const pasteKind = ticket ? batchKind : "grades";
+  function applyBatch() {
+    if (!sheet) return;
+    try {
+      const count = sheet.rows.length;
+      const values =
+        pasteKind === "both"
+          ? readTicketGrades(batch, sheet.type, count)
+          : pasteKind === "tickets"
+            ? { tickets: readTickets(batch, count), grades: undefined }
+            : {
+                tickets: undefined,
+                grades: readGrades(batch, sheet.type, count),
+              };
+      edit({
+        rows: sheet.rows.map((row, i) => ({
+          ...row,
+          ticket: values.tickets?.[i] ?? row.ticket,
+          grade: values.grades?.[i] ?? row.grade,
+        })),
+      });
+      setBatch("");
+      setRowError("");
+      setNotice("Данные добавлены в строки ведомости");
+    } catch (cause) {
+      setRowError((cause as Error).message);
+    }
+  }
+  function addStudent() {
+    if (!sheet || newStudent === null || sheet.rows.length >= 200) return;
+    const name = newStudent.trim().replace(/\s+/gu, " ");
+    if (!/\p{L}/u.test(name)) return setRowError("Введите ФИО студента.");
+    if (
+      sheet.rows.some((row) => rosterNameKey(row.name) === rosterNameKey(name))
+    )
+      return setRowError("Студент с таким ФИО уже есть в списке.");
+    edit({ rows: [...sheet.rows, { name, ticket: "", grade: "" }] });
+    setNewStudent(null);
+    setRowError("");
+  }
   const exportReady =
     sourceAvailable &&
     !!sheet?.rows.length &&
     (!catalogMode || !!sheet.assessmentKey);
   return (
-    <div className="sheets-layout">
+    <div className={"sheets-layout" + (sheet ? " sheets-with-paper" : "")}>
       <aside className="panel sheets-list">
         <Button onClick={() => act(create)} disabled={busy}>
           <Plus size={18} /> Новая ведомость
@@ -572,51 +621,105 @@ export default function GradeSheets({
                 Разобрать список
               </Button>
             </details>
+            <div className="sheets-row-tools">
+              <strong>Студентов — {sheet.rows.length}</strong>
+              <Button
+                kind="secondary"
+                disabled={sheet.rows.length >= 200 || newStudent !== null}
+                onClick={() => {
+                  setNewStudent("");
+                  setRowError("");
+                }}
+              >
+                <Plus size={16} /> Добавить студента
+              </Button>
+            </div>
+            {newStudent !== null && (
+              <form
+                className="sheet-add-row"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addStudent();
+                }}
+              >
+                <Input
+                  label="ФИО нового студента"
+                  value={newStudent}
+                  onChange={setNewStudent}
+                  maxLength={160}
+                  autoFocus
+                />
+                <Button type="submit" disabled={!newStudent.trim()}>
+                  Добавить
+                </Button>
+                <Button
+                  kind="secondary"
+                  onClick={() => {
+                    setNewStudent(null);
+                    setRowError("");
+                  }}
+                >
+                  Отмена
+                </Button>
+              </form>
+            )}
+            {newStudent !== null && rowError && (
+              <p role="alert" className="error">
+                {rowError}
+              </p>
+            )}
             {sheet.rows.length > 0 && (
               <>
-                <div className="sheets-row-tools">
-                  <strong>Студентов — {sheet.rows.length}</strong>
-                </div>
-                {ticket && (
-                  <details className="sheet-import">
-                    <summary>Вставить номера билетов</summary>
-                    <Textarea
-                      label="Номера билетов по порядку списка"
-                      value={tickets}
-                      onChange={setTickets}
-                      maxLength={10_000}
-                      rows={4}
-                      placeholder={"12\n7А\n—\n3"}
-                    />
-                    <p>
-                      Одна строка на студента, в порядке списка. Для пропуска
-                      оставьте пустую строку или поставьте тире.
-                    </p>
-                    <Button
-                      disabled={!tickets.trim()}
-                      onClick={() => {
-                        try {
-                          const values = readTickets(
-                            tickets,
-                            sheet.rows.length,
-                          );
-                          edit({
-                            rows: sheet.rows.map((row, i) => ({
-                              ...row,
-                              ticket: values[i],
-                            })),
-                          });
-                          setTickets("");
-                          setError("");
-                        } catch (cause) {
-                          report(cause);
-                        }
+                <details className="sheet-import sheet-batch">
+                  <summary>
+                    {ticket ? "Вставить билеты и оценки" : "Вставить оценки"}
+                  </summary>
+                  {ticket && (
+                    <Select
+                      label="Что вставить"
+                      value={pasteKind}
+                      options={[
+                        ["both", "Билеты и оценки"],
+                        ["tickets", "Только билеты"],
+                        ["grades", "Только оценки"],
+                      ]}
+                      onChange={(kind: string) => {
+                        setBatchKind(kind);
+                        setRowError("");
                       }}
-                    >
-                      Применить номера билетов
-                    </Button>
-                  </details>
-                )}
+                    />
+                  )}
+                  <Textarea
+                    label="Данные по порядку списка"
+                    value={batch}
+                    onChange={setBatch}
+                    maxLength={15_000}
+                    rows={4}
+                    placeholder={
+                      pasteKind === "both"
+                        ? "007А\t5\n12\t4\n—\t3"
+                        : pasteKind === "tickets"
+                          ? "007А\n12\n—"
+                          : sheet.type === "credit"
+                            ? "зачтено\nне зачтено\nн/я"
+                            : "5\n4\n3"
+                    }
+                  />
+                  <p>
+                    Одна строка на студента, в порядке списка. Пустая ячейка или
+                    тире очистят соответствующее поле.
+                    {pasteKind === "both" &&
+                      " Вставьте две колонки из Excel или введите пары вроде «007А 5»."}
+                  </p>
+                  <Button disabled={!batch.trim()} onClick={applyBatch}>
+                    Применить к списку
+                  </Button>
+                  {newStudent === null && rowError && (
+                    <p role="alert" className="error">
+                      {rowError}
+                    </p>
+                  )}
+                </details>
                 <div className="sheet-grid">
                   <table>
                     <thead>
@@ -690,8 +793,8 @@ export default function GradeSheets({
                             <button
                               type="button"
                               className="icon-button"
-                              title="Удалить строку"
-                              aria-label={"Удалить строку " + (index + 1)}
+                              title="Удалить студента"
+                              aria-label={"Удалить студента " + (index + 1)}
                               onClick={() => {
                                 if (
                                   (row.grade || row.ticket) &&
@@ -715,72 +818,12 @@ export default function GradeSheets({
                     </tbody>
                   </table>
                 </div>
-                <details className="sheet-import">
-                  <summary>Вставить колонку оценок</summary>
-                  <Textarea
-                    label="Оценки по порядку списка"
-                    value={grades}
-                    onChange={setGrades}
-                    rows={4}
-                    placeholder={
-                      sheet.type === "credit"
-                        ? "зачтено\nне зачтено\nн/я"
-                        : "5\n4\n3\nн/я"
-                    }
-                  />
-                  <Button
-                    disabled={!grades.trim()}
-                    onClick={() => {
-                      try {
-                        const values = readGrades(
-                          grades,
-                          sheet.type,
-                          sheet.rows.length,
-                        );
-                        edit({
-                          rows: sheet.rows.map((row, i) => ({
-                            ...row,
-                            grade: values[i],
-                          })),
-                        });
-                        setGrades("");
-                        setError("");
-                      } catch (cause) {
-                        report(cause);
-                      }
-                    }}
-                  >
-                    Применить оценки
-                  </Button>
-                  <p>
-                    Одна строка на студента. Пустая строка или тире оставят
-                    оценку незаполненной.
-                  </p>
-                </details>
                 <p className="sheet-summary">
                   Допущено {summary.admitted}. Оценок не заполнено{" "}
                   {summary.missing}. Не явились {summary.counts.absent}.
                 </p>
               </>
             )}
-            <div className="sheets-manual-row">
-              <Button
-                kind="secondary"
-                disabled={sheet.rows.length >= 200}
-                onClick={() =>
-                  setReview({
-                    names: sheet.rows.map((row) => row.name),
-                    skipped: [],
-                    duplicates: [],
-                  })
-                }
-              >
-                <Plus size={16} />{" "}
-                {sheet.rows.length
-                  ? "Дополнить список"
-                  : "Ввести список вручную"}
-              </Button>
-            </div>
             <div className="sheets-actions">
               <Button
                 disabled={!sourceAvailable}
@@ -792,7 +835,7 @@ export default function GradeSheets({
                   }
                 }}
               >
-                <Eye size={16} /> Предпросмотр
+                <Eye size={16} /> Открыть бланк
               </Button>
               <Button onClick={() => act(save)} disabled={!dirty}>
                 <Save size={16} /> Сохранить
@@ -816,6 +859,19 @@ export default function GradeSheets({
           </fieldset>
         )}
       </section>
+      {sheet && (
+        <section
+          className="panel sheets-live-paper"
+          aria-label="Предпросмотр ведомости"
+        >
+          <h2>Печатный бланк</h2>
+          {sourceAvailable ? (
+            <PrintableGradeSheet key={sheet.id} sheet={sheet} />
+          ) : (
+            <p className="sheet-help">Для этой формы нужен исходный бланк.</p>
+          )}
+        </section>
+      )}
       {review && (
         <RosterReview
           value={review}

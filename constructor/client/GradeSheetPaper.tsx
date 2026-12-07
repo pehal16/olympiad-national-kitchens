@@ -11,18 +11,22 @@ export default function GradeSheetPaper({ sheet }: { sheet: unknown }) {
   const view = useRef<HTMLDivElement>(null);
   const [state, setState] = useState({ loading: true, error: "" });
   useEffect(() => {
-    const target = view.current!;
-    target.replaceChildren();
     setState({ loading: true, error: "" });
-    let active = true;
+    const controller = new AbortController();
     let task: ReturnType<typeof getDocument> | undefined;
-    void (async () => {
+    const update = async () => {
       try {
-        const blob = await blobRequest("/grade-sheets/preview", sheet);
+        const blob = await blobRequest(
+          "/grade-sheets/preview",
+          sheet,
+          undefined,
+          controller.signal,
+        );
         const data = await blob.arrayBuffer();
-        if (!active) return;
+        if (controller.signal.aborted) return;
         task = getDocument({ data });
         const doc = await task.promise;
+        const pages = document.createDocumentFragment();
         for (let i = 1; i <= doc.numPages; i++) {
           const page = await doc.getPage(i);
           const viewport = page.getViewport({ scale: 1.65 });
@@ -32,21 +36,24 @@ export default function GradeSheetPaper({ sheet }: { sheet: unknown }) {
           canvas.setAttribute("role", "img");
           canvas.setAttribute("aria-label", "Лист " + i + " шаблона ведомости");
           await page.render({ canvas, viewport }).promise;
-          if (!active) return;
-          target.append(canvas);
-          setState({ loading: false, error: "" });
+          if (controller.signal.aborted) return;
+          pages.append(canvas);
           page.cleanup();
         }
+        view.current?.replaceChildren(pages);
+        setState({ loading: false, error: "" });
       } catch (cause) {
-        if (active)
+        if (!controller.signal.aborted)
           setState({
             loading: false,
             error: (cause as Error).message || "Не удалось показать PDF.",
           });
       }
-    })();
+    };
+    const timer = window.setTimeout(update, 350);
     return () => {
-      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
       void task?.destroy().catch(() => undefined);
     };
   }, [sheet]);
@@ -57,13 +64,17 @@ export default function GradeSheetPaper({ sheet }: { sheet: unknown }) {
       aria-label="Печатный бланк ведомости"
       tabIndex={0}
     >
-      {state.loading && <p role="status">Открываем исходный бланк…</p>}
+      {state.loading && (
+        <p role="status" className="sheet-paper-status">
+          Обновляем бланк…
+        </p>
+      )}
       {state.error && (
-        <p className="error" role="alert">
+        <p className="error sheet-paper-status" role="alert">
           {state.error}
         </p>
       )}
-      <div className="sheet-pdf-pages" ref={view} />
+      <div className="sheet-pdf-pages" ref={view} hidden={!!state.error} />
     </div>
   );
 }

@@ -240,6 +240,13 @@ export function RosterReview({
 type PreviewSheet = Omit<ReturnType<typeof blankSheet>, "rows"> & {
   rows: { name: string; grade: string; ticket: string }[];
 };
+export function PrintableGradeSheet({ sheet }: { sheet: PreviewSheet }) {
+  return (
+    <Suspense fallback={<p role="status">Открываем исходный бланк…</p>}>
+      <GradeSheetPaper key={sheet.type} sheet={sheet} />
+    </Suspense>
+  );
+}
 export function GradeSheetPreview({
   sheet,
   busy,
@@ -256,9 +263,7 @@ export function GradeSheetPreview({
   return (
     <Modal title="Предпросмотр ведомости" wide onClose={onClose}>
       <div className="sheets-preview">
-        <Suspense fallback={<p role="status">Открываем исходный бланк…</p>}>
-          <GradeSheetPaper sheet={sheet} />
-        </Suspense>
+        <PrintableGradeSheet sheet={sheet} />
         {error && (
           <p role="alert" className="error">
             {error}

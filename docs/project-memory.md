@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-07
 
+## Grade-sheet editor and live print preview (2026-12-07)
+
+- The editor accepts tickets and grades in one paste, with a choice of both columns, tickets only, or grades only. Tab-separated spreadsheet rows, separators and simple pairs such as «007А 5» preserve the existing order. Both columns are validated before the list changes. Individual fields remain editable.
+- Teachers can add one student by name beside the roster and remove a row with the existing confirmation for entries with a grade or ticket. The printed preview updates from the current draft with a short delay while typing. The original form appears beside the editor on wide screens and below it on narrow screens. «Открыть бланк» opens the larger preview.
+
 ## Grade-sheet column alignment (2026-12-07)
 
 - Pasting a column of grades preserves empty positions at the beginning, in the middle and at the end of the student list. A final spreadsheet newline is removed only when it is extra to the expected student count. A dash leaves a grade blank. A count mismatch or invalid value rejects the entire paste before any grades change.

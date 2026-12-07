@@ -39,10 +39,12 @@ export async function blobRequest(
   path: string,
   body?: unknown,
   participant?: string,
+  signal?: AbortSignal,
 ): Promise<Blob> {
   const response = await fetch(BASE + path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "same-origin",
+    signal,
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(csrf ? { "X-CSRF-Token": csrf } : {}),
