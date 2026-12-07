@@ -108,11 +108,12 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     status = 200,
     method = body === undefined ? "GET" : "POST",
   ) {
+    const multipart = body instanceof FormData;
     const response = await fetch(base + route, {
       method,
       headers: login
         ? {
-            "Content-Type": "application/json",
+            ...(multipart ? {} : { "Content-Type": "application/json" }),
             Cookie: "constructor_session=" + login.token,
             "X-CSRF-Token": login.csrf,
           }
@@ -120,7 +121,7 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
             "Content-Type": "application/json",
             Authorization: "Bearer " + workerToken,
           },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
     });
     const payload = await response.json();
     assert.equal(response.status, status, payload.error);
@@ -161,6 +162,24 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     remaining: 0,
   });
   assert.equal(JSON.parse(instance.store.meta(historyMarker)).cleaned, true);
+
+  const search = new FormData();
+  search.set("instruction", "Найди сведения о миссии Europa Clipper.");
+  search.set("projectId", "");
+  search.set("effort", "maximum");
+  search.set("webSearch", "true");
+  await call(chats + "/message", search, owner, 503);
+  await call(worker + "/pulse", { ...heartbeat, qwenReady: true }, null);
+  assert.equal((await call("/assistant/status")).qwenOnline, true);
+  const searchThread = await call(chats + "/message", search, owner, 202);
+  const { job: searchJob } = await call(worker + "/claim", heartbeat, null);
+  assert.equal(searchJob.input.effort, "maximum");
+  assert.equal(searchJob.input.webSearch, true);
+  await call(worker + "/web-search", { id: searchJob.id, lease: "wrong" }, null, 409);
+  await call(worker + "/complete", {
+    id: searchJob.id, lease: searchJob.lease, decision: { action: "evidence" },
+  }, null);
+  await call(chats + "/" + searchThread.id, {}, owner, 200, "DELETE");
 
   const initial = await call(chats + "/message", action, owner, 202);
   const route = chats + "/" + initial.id;

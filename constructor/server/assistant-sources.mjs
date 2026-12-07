@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import { isIP } from "node:net";
 import {
   clips,
   maxLectureBytes,
@@ -42,6 +43,87 @@ const knownStandards = new Map([
   ],
   ["09.02.07", ["https://spolab.firpo.ru/npdv2/category-doc/get/5306"]],
 ]);
+
+export async function searchAssistantWeb(message) {
+  const links = (message.match(/https:\/\/[^\s<>"\])]+/giu) || [])
+    .map((url) => allowedURL(url.replace(/[.,;]+$/u, "")))
+    .filter(Boolean)
+    .slice(0, 3);
+  const query = message
+    .replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[\s().-]*){7,}/giu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 260);
+  const clipsFor = (items) => items.filter((item) => item.excerpt && item.url)
+    .slice(0, 3)
+    .map(({ title, url, kind, locator, excerpt }) => ({
+      title, url, kind, excerpts: [{ locator, text: excerpt }],
+    }));
+  if (links.length) {
+    const get = requestCache(new Map());
+    const code = message.match(/\b\d{2}\.\d{2}\.\d{2}\b/u)?.[0] || "";
+    const documents = await Promise.all(
+      links.map((url) => publicDocument(url, code, terms(query), get, true)),
+    );
+    const sources = clipsFor(documents.flat());
+    if (sources.length) return sources;
+  }
+  if (query.length < 3) return [];
+  const search = new URL("https://html.duckduckgo.com/html/");
+  search.searchParams.set("q", query);
+  search.searchParams.set("kl", "ru-ru");
+  const response = await fetch(search, {
+    redirect: "error",
+    signal: AbortSignal.timeout(10500),
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GKTS Assistant/1.0",
+      Accept: "text/html",
+    },
+  });
+  if (!response.ok || Number(response.headers.get("content-length")) > 500_000) {
+    await response.body?.cancel();
+    return [];
+  }
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of response.body || []) {
+    bytes += chunk.length;
+    if (bytes > 500_000) return [];
+    chunks.push(chunk);
+  }
+  const page = load(Buffer.concat(chunks).toString("utf8"));
+  const seen = new Set();
+  const sources = [];
+  for (const result of page(".result").toArray()) {
+    if (page(result).hasClass("result--ad")) continue;
+    const entry = page(result).find(".result__a").first();
+    const title = compact(entry.text()).slice(0, 180);
+    const text = compact(page(result).find(".result__snippet").first().text()).slice(0, 1000);
+    let url;
+    try {
+      const link = new URL(entry.attr("href") || "", search);
+      url = new URL(
+        link.hostname === "duckduckgo.com" && link.pathname === "/l/"
+          ? link.searchParams.get("uddg") || ""
+          : link.href,
+      );
+    } catch { continue; }
+    if (!title || !text || url.protocol !== "https:" || url.port ||
+        url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/gu, "")) ||
+        !url.hostname.includes(".") || /\.(?:local|localhost|internal)$/iu.test(url.hostname)) continue;
+    url.hash = "";
+    if (seen.has(url.href)) continue;
+    seen.add(url.href);
+    sources.push({
+      title,
+      url: url.href,
+      kind: "web",
+      excerpts: [{ locator: "Выдержка из результатов поиска", text }],
+    });
+    if (sources.length === 4) break;
+  }
+  return sources;
+}
 const referencePages = [
   {
     topic: /дрожж|фермент|брожен|yeast|ferment/iu,

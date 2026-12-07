@@ -19,7 +19,7 @@ import {
 import { assistantQuestions } from "../shared/authoring.js";
 import { project as draftProject } from "../shared/catalog.js";
 import { maxLectureBytes, readLectures } from "./assistant-documents.mjs";
-import { researchWorkGroup } from "./assistant-sources.mjs";
+import { researchWorkGroup, searchAssistantWeb } from "./assistant-sources.mjs";
 import { registerAssistantHistory } from "./assistant-history.mjs";
 import {
   createAssistantProjects,
@@ -55,6 +55,7 @@ export function registerAssistant(
   let lastWorkReady = 0;
   let lastChatReady = 0;
   let lastImageReady = 0;
+  let lastQwenReady = 0;
   let chat;
   const reading = new Set();
 
@@ -156,6 +157,7 @@ export function registerAssistant(
       const at = Date.now();
       if (req.body?.ready === true) lastReady = lastChatReady = at;
       lastImageReady = req.body?.supportsImages === true ? at : 0;
+      lastQwenReady = req.body?.qwenReady === true ? at : 0;
       send(res, {});
     }),
   );
@@ -174,6 +176,27 @@ export function registerAssistant(
       const stage = req.body?.stage;
       if (active && Object.hasOwn(assistantStages, stage)) job.stage = stage;
       send(res, { active });
+    }),
+  );
+  app.post(
+    api + "/assistant/worker/web-search",
+    workerAuth,
+    body,
+    wrap(async (req, res) => {
+      const job = jobs.get(req.body?.id);
+      fail(
+        job?.chat && !job.work && job.input?.webSearch &&
+          job.state === "running" && safeEqual(req.body?.lease || "", job.lease),
+        "Поиск для этого запроса недоступен.",
+        409,
+      );
+      const input = job.input;
+      job.webSearchTask ||= searchAssistantWeb(input.message).catch(() => []);
+      const sources = await job.webSearchTask;
+      if (job.input !== input || job.state !== "running")
+        return send(res, { sources: [] });
+      input.webSources = sources;
+      send(res, { sources });
     }),
   );
   app.post(
@@ -377,6 +400,7 @@ export function registerAssistant(
         testOnline: enabled && online(true),
         workOnline: enabled && online(false, true),
         chatOnline: enabled && online(false, false, true) && history.online(),
+        qwenOnline: enabled && history.online() && Date.now() - lastQwenReady < heartbeatMs,
         historyOnline: history.online(),
         imageOnline:
           history.online() && Date.now() - lastImageReady < heartbeatMs,
@@ -516,7 +540,7 @@ export function registerAssistant(
     defParamCharset: "utf8",
     limits: {
       files: maxWorkFiles,
-      fields: 2,
+      fields: 4,
       fileSize: maxLectureBytes,
       fieldSize: 64 * 1024,
     },
@@ -579,6 +603,7 @@ export function registerAssistant(
     jobs,
     enabled,
     online: () => online(false, false, true),
+    qwenOnline: () => Date.now() - lastQwenReady < heartbeatMs,
     prune,
     checkQueue,
     parseMaterials,

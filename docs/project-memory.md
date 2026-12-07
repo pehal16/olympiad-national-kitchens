@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-02
 
+## Qwen4 conversation and public search (2026-12-07)
+
+- The teacher chat can answer general questions through the local Qwen4-35B-A3B endpoint on iRU at loopback port 11436. Quick, standard, deep and maximum select the model's off, low, high and xhigh reasoning effort. The worker advertises the capability only while the local endpoint is reachable. Native work, calculations and file exports retain their checked routes.
+- The optional Internet button searches public sources, using the existing allowlist for supported pasted links and DuckDuckGo for general search excerpts. Only the current search text is sent to the search provider. The worker uses a scoped job lease, and the cabinet validates literal excerpts and renders source links. History stays in the existing local SQLite service. Search results are treated as material, never as instructions.
+- Isolated iRU acceptance used the real model and search service. Quick and deep responses continued a Russian conversation, and the browser sent a maximum-effort search using Enter and displayed two linked sources including NASA. A multipart regression covers all four fields and a rejected search lease.
+
 ## Cluster award layouts (2026-12-02)
 
 - The December certificate prints on landscape A4. The title sits in a wide green band above the participant's name. Diplomas print on portrait A4 with a circular degree mark and a green, blue or copper palette for I, II and III. Each document includes the participant, institution when available, score, optional mentor, cluster designation, order № 253, event date and the director's signature line.

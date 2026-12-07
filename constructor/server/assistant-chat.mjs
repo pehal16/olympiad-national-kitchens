@@ -3,6 +3,7 @@ import { assistantRounds } from "../shared/authoring.js";
 import { project as draftProject, TYPES } from "../shared/catalog.js";
 import {
   chatEditFields,
+  chatEfforts,
   maxAssistantRules,
   maxChatMessage,
   readChatDecision,
@@ -254,6 +255,7 @@ export function registerAssistantChat(
     jobs,
     enabled,
     online,
+    qwenOnline,
     prune,
     checkQueue,
     parseMaterials,
@@ -576,6 +578,15 @@ export function registerAssistantChat(
           ? "Составь учебную работу по приложенным лекциям."
           : "");
       fail(text, "Напишите сообщение или прикрепите лекцию.");
+      const effort = req.body?.effort;
+      const webSearch = req.body?.webSearch === "true";
+      fail(
+        effort === undefined ||
+          (typeof effort === "string" && Object.hasOwn(chatEfforts, effort)),
+        "Неизвестный режим рассуждения.",
+      );
+      if (webSearch || effort)
+        fail(qwenOnline(), "Qwen4 пока недоступна. Повторите запрос без расширенного режима.", 503);
       const thread = key
         ? await active(await current(user, key))
         : createThread(user);
@@ -731,6 +742,8 @@ export function registerAssistantChat(
         input: {
           kind: "chat",
           intentV2: true,
+          ...(effort ? { effort } : {}),
+          ...(webSearch ? { webSearch: true } : {}),
           ...(illustrate ? { retryIllustration: true } : {}),
           scope: { owner: user.id, thread: thread.id },
           artifactEnabled: true,
@@ -1031,11 +1044,15 @@ export function registerAssistantChat(
         return false;
       }
       if (value?.action === "evidence") {
-        const evidence = readEvidence(value.evidence, job.input);
+        const evidenceInput = job.input.webSearch
+          ? { ...job.input, attachments: job.input.webSources || [] }
+          : job.input;
+        const evidence = readEvidence(value.evidence, evidenceInput);
         await settle(
           job,
-          evidence?.text ||
-            "По доступным материалам ответ пока не подтверждён.",
+          job.input.webSearch && !job.input.webSources?.length
+            ? "Интернет-поиск не вернул источников. Попробуйте указать более короткий запрос."
+            : evidence?.text || "По доступным материалам ответ пока не подтверждён.",
           {},
           evidence?.citations?.length ? { citations: evidence.citations } : {},
         );

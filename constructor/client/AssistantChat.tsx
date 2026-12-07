@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Download,
   FileText,
+  Globe,
   MessageCircle,
   Paperclip,
   Plus,
@@ -14,6 +15,7 @@ import {
 import {
   maxAssistantRules,
   maxChatMessage,
+  chatEfforts,
 } from "../shared/assistant-chat.mjs";
 import { maxWorkFiles } from "../shared/assistant-work.mjs";
 import { assistantStages } from "../shared/assistant-jobs.mjs";
@@ -140,6 +142,9 @@ export default function AssistantChat({
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<boolean | null>(null);
+  const [qwenOnline, setQwenOnline] = useState(false);
+  const [effort, setEffort] = useState<keyof typeof chatEfforts>("standard");
+  const [webSearch, setWebSearch] = useState(false);
   const [historyOnline, setHistoryOnline] = useState<boolean | null>(null);
   const [imageOnline, setImageOnline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -210,12 +215,14 @@ export default function AssistantChat({
         .then((value) => {
           if (!live) return;
           setStatus(value.chatOnline === true);
+          setQwenOnline(value.qwenOnline === true);
           setHistoryOnline(value.historyOnline === true);
           setImageOnline(value.imageOnline === true);
         })
         .catch(() => {
           if (!live) return;
           setStatus(false);
+          setQwenOnline(false);
           setHistoryOnline(false);
           setImageOnline(false);
         });
@@ -314,6 +321,10 @@ export default function AssistantChat({
     const form = new FormData();
     form.set("instruction", message);
     form.set("projectId", selected);
+    if (qwenOnline) {
+      form.set("effort", effort);
+      if (webSearch) form.set("webSearch", "true");
+    }
     for (const file of files) form.append("lectures", file);
     try {
       receive(
@@ -593,10 +604,9 @@ export default function AssistantChat({
             <p role="status">Открываем чат…</p>
           ) : !thread?.messages.length ? (
             <div className="chat-welcome">
-              <h2>Что подготовим?</h2>
+              <h2>Чем помочь?</h2>
               <p>
-                Дайте поручение своими словами, прикрепите лекции или выберите
-                работу, которую хотите проверить или изменить.
+                Задайте вопрос, продолжите разговор или прикрепите материалы для работы.
               </p>
               <div className="chat-suggestions">
                 <Button
@@ -886,13 +896,13 @@ export default function AssistantChat({
             placeholder={
               thread?.pending?.state === "clarify"
                 ? "Ответьте на уточнение…"
-                : "Напишите поручение или вопрос…"
+                : "Напишите сообщение…"
             }
             value={message}
             disabled={busy && !isWorking}
             onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
-              if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void submit();
               }
@@ -914,6 +924,31 @@ export default function AssistantChat({
             >
               <Paperclip size={17} /> Документы
             </Button>
+            {qwenOnline && (
+              <>
+                <select
+                  aria-label="Глубина рассуждения"
+                  title="Глубина рассуждения Qwen4"
+                  value={effort}
+                  disabled={busy || isWorking}
+                  onChange={(event) => setEffort(event.target.value as keyof typeof chatEfforts)}
+                >
+                  {Object.entries(chatEfforts).map(([key, mode]) => (
+                    <option key={key} value={key}>{mode.label}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={webSearch ? "button chat-web-active" : "button"}
+                  title="Искать в интернете. Поисковый запрос передаётся DuckDuckGo"
+                  aria-pressed={webSearch}
+                  disabled={busy || isWorking}
+                  onClick={() => setWebSearch(!webSearch)}
+                >
+                  <Globe size={17} /> Интернет
+                </button>
+              </>
+            )}
             {thread?.pending && (
               <Button disabled={busy} onClick={() => void runAction("/cancel")}>
                 <Square size={14} /> Остановить

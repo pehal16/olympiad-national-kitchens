@@ -5,12 +5,14 @@ const sourceKinds = new Set([
   "official",
   "standard",
   "standard_excerpt",
+  "web",
 ]);
 const publicKinds = new Set([
   "textbook",
   "official",
   "standard",
   "standard_excerpt",
+  "web",
 ]);
 const normativeKinds = new Set(["official", "standard", "standard_excerpt"]);
 const unverifiedText =

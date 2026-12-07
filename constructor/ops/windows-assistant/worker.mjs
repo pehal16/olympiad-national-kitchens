@@ -33,7 +33,9 @@ import { assistantReason } from "../../shared/assistant-jobs.mjs";
 import {
   chatMathRequest,
   chatRequest,
+  chatEfforts,
   isCalculationRequest,
+  qwenChatRequest,
   readChatDecision,
 } from "../../shared/assistant-chat.mjs";
 import {
@@ -67,10 +69,12 @@ import {
 } from "../../shared/assistant-work.mjs";
 
 const ollama = "http://127.0.0.1:11435";
+const qwen = "http://127.0.0.1:11436";
 const model = process.env.GKTS_ASSISTANT_MODEL || defaultModel;
 const api = "/api/constructor/v1/assistant/worker";
 
-async function json(url, { body, headers, timeout = 5000 } = {}) {
+async function json(url, { body, headers, timeout = 5000, signal } = {}) {
+  const deadline = AbortSignal.timeout(timeout);
   const response = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
     headers: {
@@ -79,7 +83,7 @@ async function json(url, { body, headers, timeout = 5000 } = {}) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     redirect: "error",
-    signal: AbortSignal.timeout(timeout),
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -148,6 +152,49 @@ async function modelPresent() {
   return models.some(
     (entry) => entry.name.toLowerCase() === model.toLowerCase(),
   );
+}
+
+async function qwenPresent() {
+  const { model_alias: alias } = await json(qwen + "/props", { timeout: 2500 });
+  return alias === "qwen4-35b-a3b";
+}
+
+async function qwenComplete(body, signal) {
+  const result = await json(qwen + "/v1/chat/completions", {
+    body, signal, timeout: 135_000,
+  });
+  return result.choices?.[0]?.message?.content?.trim();
+}
+
+async function answerFromWeb(input, runtime) {
+  const { sources = [] } = await runtime.search().catch(() => ({}));
+  if (!sources.length) return { action: "evidence", evidence: null };
+  runtime.setStage("generate");
+  const evidenceInput = { ...input, attachments: sources };
+  const request = verificationRequest(evidenceInput, model);
+  const effort = chatEfforts[input.effort] || chatEfforts.standard;
+  const evidence = await qwenComplete({
+    model: "qwen4-35b-a3b",
+    temperature: 0,
+    reasoning_effort: effort.effort,
+    reasoning_budget: Math.max(0, effort.tokens - 850),
+    max_tokens: effort.tokens,
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: "evidence_reply", strict: true, schema: request.format },
+    },
+    messages: [
+      { role: "system", content: request.system + " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке." },
+      { role: "user", content: request.prompt },
+    ],
+  }, runtime.signal).then((text) => JSON.parse(text)).catch(() => null);
+  runtime.setStage("validate");
+  return {
+    action: "evidence",
+    evidence: evidence || (
+      runtime.signal.aborted ? null : await structured(request, 50_000).catch(() => null)
+    ),
+  };
 }
 
 async function generate(input) {
@@ -651,6 +698,7 @@ async function generateIntentChat(input, runtime) {
     };
   const { scope, imageScope, ...context } = input;
   const { setStage } = runtime;
+  if (input.webSearch) return answerFromWeb(context, runtime);
   const direct = explicitIntent(context);
   if (!direct || ["chat", "create", "artifact"].includes(direct.action)) {
     const continued = continueWork(context);
@@ -676,6 +724,19 @@ async function generateIntentChat(input, runtime) {
       replies: [],
       lectures: context.attachments,
     });
+  const plainChat =
+    input.effort && !context.clarification &&
+    (!direct || direct.action === "chat") &&
+    !wantsEvidence(context) &&
+    !isCalculationRequest(context.message, Boolean(context.calculationContext)) &&
+    !/\b(?:word|docx|html|pdf)\b|(?<!\p{L})(?:работ[уыае]|тур[а-яё]*|проект[а-яё]*|черновик[а-яё]*|олимпиад[а-яё]*|тест[а-яё]*|экзамен[а-яё]*|задани[а-яё]*|квест[а-яё]*|вставь|добавь|переименуй|выгруз[а-яё]*)(?!\p{L})/iu.test(context.message);
+  if (plainChat) {
+    setStage("generate");
+    const text = await qwenComplete(qwenChatRequest(context), runtime.signal)
+      .catch(() => "");
+    if (text) return { action: "answer", text };
+    if (runtime.signal.aborted) return null;
+  }
   const classified = !direct || needsBrief
     ? await structured(intentRequest(context, model), 20_000).catch(() => null)
     : null;
@@ -832,13 +893,15 @@ async function work() {
     if (pulsing) return;
     pulsing = true;
     try {
-      const [ready, generator] = await Promise.all([
+      const [ready, generator, qwenReady] = await Promise.all([
         modelPresent().catch(() => false),
         imageGeneratorReady().catch(() => false),
+        qwenPresent().catch(() => false),
       ]);
       await endpoint("/pulse", {
         ready,
         supportsImages: Boolean(history && generator),
+        qwenReady: Boolean(history && qwenReady),
       });
     } catch {
       // The older cabinet will continue receiving the ordinary claim heartbeat.
@@ -898,6 +961,12 @@ async function work() {
                 job,
                 history,
                 signal: controller.signal,
+                search: () =>
+                  endpoint(
+                    "/web-search",
+                    { id: job.id, lease: job.lease },
+                    30_000,
+                  ),
                 evidence: () =>
                   endpoint(
                     "/evidence",

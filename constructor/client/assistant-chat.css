@@ -277,6 +277,16 @@
 .chat-send {
   margin-inline-start: auto;
 }
+.chat-composer-actions select {
+  width: auto;
+  min-width: 7rem;
+  min-height: 2.45rem;
+}
+.chat-composer-actions .chat-web-active {
+  background: #e2f2eb;
+  border-color: #31826c;
+  color: #155a49;
+}
 .chat-attachments {
   display: flex;
   gap: 0.35rem 0.7rem;
