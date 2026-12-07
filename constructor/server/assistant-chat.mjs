@@ -43,7 +43,7 @@ import {
 import { historyContext, retrieveExcerpts } from "./assistant-retrieval.mjs";
 import { fail, id } from "./util.mjs";
 
-const modelFailure = "Помощник не закончил запрос. Попробуйте ещё раз.";
+const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
 const normalize = (value) => value.toLowerCase().replace(/ё/g, "е").trim();
 const links = (projects) => projects.map(({ id, title }) => ({ id, title }));
 const freshSubject =
@@ -255,7 +255,6 @@ export function registerAssistantChat(
     jobs,
     enabled,
     online,
-    qwenOnline,
     prune,
     checkQueue,
     parseMaterials,
@@ -585,8 +584,6 @@ export function registerAssistantChat(
           (typeof effort === "string" && Object.hasOwn(chatEfforts, effort)),
         "Неизвестный режим рассуждения.",
       );
-      if (webSearch || effort)
-        fail(qwenOnline(), "Qwen4 пока недоступна. Повторите запрос без расширенного режима.", 503);
       const thread = key
         ? await active(await current(user, key))
         : createThread(user);
@@ -1060,7 +1057,7 @@ export function registerAssistantChat(
       }
       const decision = readChatDecision(value);
       if (!decision) {
-        await settle(job, modelFailure);
+        await settle(job, modelFailure, {}, { retry: job.input.message });
         return false;
       }
       const { action, text, instruction, roundId, edits } = decision;
@@ -1396,7 +1393,9 @@ export function registerAssistantChat(
             ? "Запрос остановлен."
             : result?.error || modelFailure,
           {},
-          state === "cancelled" ? { id: id("turn") } : {},
+          state === "cancelled"
+            ? { id: id("turn") }
+            : { retry: job.input?.message || job.chat.original },
         );
       }
     },

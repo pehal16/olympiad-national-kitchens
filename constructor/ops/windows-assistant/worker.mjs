@@ -37,6 +37,7 @@ import {
   chatEfforts,
   isCalculationRequest,
   qwenChatRequest,
+  readConversationText,
   readChatDecision,
 } from "../../shared/assistant-chat.mjs";
 import {
@@ -167,27 +168,59 @@ async function qwenComplete(body, signal, timeout = 135_000) {
   return result.choices?.[0]?.message?.content?.trim();
 }
 
-async function answerWithoutCitation(input, runtime, note) {
-  if (runtime.signal.aborted) return null;
+async function ollamaConversation(body, signal, timeout) {
+  const result = await json(ollama + "/api/chat", {
+    body: {
+      model,
+      messages: body.messages,
+      stream: false,
+      think: false,
+      keep_alive: "5m",
+      options: { temperature: 0.15, num_ctx: 12288, num_predict: body.max_tokens },
+    },
+    signal,
+    timeout,
+  });
+  return result.done === true ? result.message?.content : "";
+}
+
+export async function recoverChatAnswer(
+  input,
+  runtime,
+  { note = "", draft = false } = {},
+  engines = { qwen: qwenComplete, ollama: ollamaConversation },
+) {
   runtime.setStage("generate");
-  const request = qwenChatRequest(input, { unverifiedSearch: true });
-  let text = await qwenComplete(request, runtime.signal, 75_000).catch(() => "");
-  if (!text && !runtime.signal.aborted && request.reasoning_effort !== "off") {
-    text = await qwenComplete(
-      qwenChatRequest({ ...input, effort: "quick" }, { unverifiedSearch: true }),
-      runtime.signal,
-      35_000,
+  const options = { unverifiedSearch: Boolean(note), draft };
+  const first = qwenChatRequest(input, options);
+  const short = qwenChatRequest({ ...input, effort: "quick" }, { ...options, retry: true });
+  const attempts = [
+    { complete: engines.qwen, body: first, timeout: note ? 65_000 : 100_000, backend: "qwen4" },
+    { complete: engines.qwen, body: short, timeout: 31_000, backend: "qwen4_retry" },
+    { complete: engines.ollama, body: short, timeout: 45_000, backend: "ollama_fallback" },
+  ];
+  for (const attempt of attempts) {
+    if (runtime.signal.aborted) return null;
+    const remaining = (runtime.deadline ?? Infinity) - Date.now();
+    if (remaining < 1000) break;
+    const raw = await attempt.complete(
+      attempt.body, runtime.signal, Math.min(remaining, attempt.timeout),
     ).catch(() => "");
+    const answer = readConversationText(raw, input.message);
+    if (answer)
+      return {
+        action: "answer",
+        text: [answer.slice(0, 5000), note].filter(Boolean).join("\n\n"),
+        backend: attempt.backend,
+      };
   }
-  return text
-    ? { action: "answer", text: text.slice(0, 5000) + "\n\n" + note }
-    : { action: "evidence", evidence: null };
+  return runtime.signal.aborted ? null : { action: "unavailable" };
 }
 
 async function answerFromWeb(input, runtime) {
   const { sources = [] } = await runtime.search().catch(() => ({}));
   if (!sources.length)
-    return answerWithoutCitation(input, runtime, "Интернет-поиск не вернул подходящих источников.");
+    return recoverChatAnswer(input, runtime, { note: "Интернет-поиск не вернул подходящих источников." });
   runtime.setStage("generate");
   const evidenceInput = { ...input, attachments: sources };
   const request = verificationRequest(evidenceInput, model);
@@ -217,7 +250,7 @@ async function answerFromWeb(input, runtime) {
   );
   if (readEvidence(evidence, evidenceInput).citations.length)
     return { action: "evidence", evidence };
-  return answerWithoutCitation(input, runtime, "Поиск не подтвердил этот ответ источниками.");
+  return recoverChatAnswer(input, runtime, { note: "Поиск не подтвердил этот ответ источниками." });
 }
 
 async function generate(input) {
@@ -721,7 +754,6 @@ async function generateIntentChat(input, runtime) {
     };
   const { scope, imageScope, ...context } = input;
   const { setStage } = runtime;
-  if (input.webSearch) return answerFromWeb(context, runtime);
   const direct = explicitIntent(context);
   if (!direct || ["chat", "create", "artifact"].includes(direct.action)) {
     const continued = continueWork(context);
@@ -739,6 +771,9 @@ async function generateIntentChat(input, runtime) {
     if (original?.action === "create")
       return { action: "create", instruction: firstRequest, intent: original };
   }
+  const calculation = isCalculationRequest(context.message, Boolean(context.calculationContext));
+  if (input.webSearch && !calculation && (!direct || direct.action === "chat"))
+    return answerFromWeb(context, runtime);
   const needsBrief =
     direct?.action === "create" &&
     !context.clarification &&
@@ -747,19 +782,20 @@ async function generateIntentChat(input, runtime) {
       replies: [],
       lectures: context.attachments,
     });
+  const projectReference =
+    context.currentProjectId ||
+    /(?<!\p{L})(?:мо[яиюе]\p{L}*|эт[ауойим]+\p{L}*|текущ\p{L}*|выбранн\p{L}*)\s+(?:работ|олимпиад|проект|тур|тест)\p{L}*/iu.test(context.message);
+  const asksForExplanation = direct?.action === "chat" && !projectReference &&
+    /^(?:как|что такое|почему|зачем|объясни(?:те)?|расскажи(?:те)?|чем отличаются)(?=$|\s)/iu.test(context.message.trim());
+  const nativeTerms =
+    /\b(?:word|docx|html|pdf)\b|(?<!\p{L})(?:работ[уыае]|тур[а-яё]*|проект[а-яё]*|черновик[а-яё]*|олимпиад[а-яё]*|тест[а-яё]*|экзамен[а-яё]*|задани[а-яё]*|квест[а-яё]*|вставь|добавь|переименуй|выгруз[а-яё]*)(?!\p{L})/iu;
   const plainChat =
-    input.effort && !context.clarification &&
+    !context.clarification &&
     (!direct || direct.action === "chat") &&
     !wantsEvidence(context) &&
-    !isCalculationRequest(context.message, Boolean(context.calculationContext)) &&
-    !/\b(?:word|docx|html|pdf)\b|(?<!\p{L})(?:работ[уыае]|тур[а-яё]*|проект[а-яё]*|черновик[а-яё]*|олимпиад[а-яё]*|тест[а-яё]*|экзамен[а-яё]*|задани[а-яё]*|квест[а-яё]*|вставь|добавь|переименуй|выгруз[а-яё]*)(?!\p{L})/iu.test(context.message);
-  if (plainChat) {
-    setStage("generate");
-    const text = await qwenComplete(qwenChatRequest(context), runtime.signal)
-      .catch(() => "");
-    if (text) return { action: "answer", text };
-    if (runtime.signal.aborted) return null;
-  }
+    !calculation &&
+    (asksForExplanation || !nativeTerms.test(context.message));
+  if (plainChat) return recoverChatAnswer(context, runtime);
   const classified = !direct || needsBrief
     ? await structured(intentRequest(context, model), 20_000).catch(() => null)
     : null;
@@ -779,9 +815,15 @@ async function generateIntentChat(input, runtime) {
     };
   if (decision?.action === "artifact") {
     setStage("generate");
-    const artifact = await createDocument(context, decision.format, setStage);
+    const artifact = await createDocument(context, decision.format, setStage).catch(() => null);
+    if (!artifact) {
+      const reply = await recoverChatAnswer(context, runtime, { draft: true });
+      return reply?.action === "answer"
+        ? { ...reply, text: "Черновик документа\n\n" + reply.text.slice(0, 5000) }
+        : reply;
+    }
     const result = { action: "artifact", intent: decision, artifact };
-    if (!artifact || !decision.includeImage) return result;
+    if (!decision.includeImage) return result;
     const illustrated = await createPictures(
       input,
       { action: "image" },
@@ -820,7 +862,7 @@ async function generateIntentChat(input, runtime) {
       suggestedAction: decision?.action === "create" ? "create" : undefined,
     },
     false,
-  );
+  ).catch(() => null);
   if (wantsEvidence(context) && (!reply || reply.action === "answer")) {
     setStage("validate");
     if (/фгос|https:\/\//iu.test(input.message)) {
@@ -834,12 +876,12 @@ async function generateIntentChat(input, runtime) {
     ).catch(() => null);
     if (readEvidence(evidence, context).citations.length)
       return { action: "evidence", evidence };
-    return answerWithoutCitation(
-      context,
-      runtime,
-      "В доступных материалах не нашлось цитаты, подтверждающей ответ.",
-    );
+    return recoverChatAnswer(context, runtime, {
+      note: "В доступных материалах не нашлось цитаты, подтверждающей ответ.",
+    });
   }
+  if (!reply || (reply.action === "answer" && !readConversationText(reply.text, chat.message)))
+    return recoverChatAnswer(chat, runtime);
   return reply?.action === "create" && decision?.action === "create"
     ? { ...reply, intent: decision }
     : reply;
@@ -929,6 +971,7 @@ async function work() {
       ]);
       await endpoint("/pulse", {
         ready,
+        chatReady: Boolean(history && (ready || qwenReady)),
         supportsImages: Boolean(history && generator),
         qwenReady: Boolean(history && qwenReady),
       });
@@ -941,23 +984,25 @@ async function work() {
   setInterval(pulse, 7500).unref();
   while (true) {
     try {
-      const ready = await modelPresent().catch(() => false);
-      const supportsImages = Boolean(
-        history && (await imageGeneratorReady().catch(() => false)),
-      );
+      const [ready, generator] = await Promise.all([
+        modelPresent().catch(() => false),
+        imageGeneratorReady().catch(() => false),
+      ]);
+      const chatReady = Boolean(history && (ready || await qwenPresent().catch(() => false)));
       const { job } = await endpoint(
         "/claim",
         {
           ready,
+          chatReady,
           supportsTests: true,
           supportsWork: true,
           supportsChat: true,
-          supportsImages,
+          supportsImages: Boolean(history && generator),
         },
         5000,
         384 * 1024,
       );
-      status(ready ? "Помощник подключён." : "Ожидание локальной модели.");
+      status(ready || chatReady ? "Помощник подключён." : "Ожидание локальной модели.");
       if (job) {
         let completion;
         try {
@@ -990,6 +1035,7 @@ async function work() {
                 job,
                 history,
                 signal: controller.signal,
+                deadline: start + 282_000,
                 search: () =>
                   endpoint(
                     "/web-search",
@@ -1022,6 +1068,7 @@ async function work() {
                     completion?.decision?.reason ||
                     completion?.decision?.action ||
                     "failure",
+                  backend: completion?.decision?.backend,
                   elapsedMs: Date.now() - start,
                 }),
               );

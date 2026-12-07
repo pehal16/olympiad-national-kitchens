@@ -155,7 +155,8 @@ export function registerAssistant(
     body,
     wrap((req, res) => {
       const at = Date.now();
-      if (req.body?.ready === true) lastReady = lastChatReady = at;
+      if (req.body?.ready === true) lastReady = at;
+      if ((req.body?.chatReady ?? req.body?.ready) === true) lastChatReady = at;
       lastImageReady = req.body?.supportsImages === true ? at : 0;
       lastQwenReady = req.body?.qwenReady === true ? at : 0;
       send(res, {});
@@ -267,22 +268,23 @@ export function registerAssistant(
       const ready = req.body?.ready === true;
       const supportsTests = req.body?.supportsTests === true;
       const supportsWork = req.body?.supportsWork === true;
-      const supportsChat = supportsWork && req.body?.supportsChat === true;
+      const supportsChat = req.body?.supportsChat === true;
+      const chatReady = supportsChat && (req.body?.chatReady ?? ready) === true;
       lastReady = ready ? Date.now() : 0;
       if (supportsTests) lastTestReady = lastReady;
       if (supportsWork) lastWorkReady = lastReady;
-      if (supportsChat) lastChatReady = lastReady;
+      if (supportsChat) lastChatReady = chatReady ? Date.now() : 0;
       lastImageReady =
         supportsChat && req.body?.supportsImages === true ? lastReady : 0;
-      if (!ready || [...jobs.values()].some((job) => job.state === "running")) {
+      if ((!ready && !chatReady) || [...jobs.values()].some((job) => job.state === "running")) {
         return send(res, { job: null });
       }
       const job = [...jobs.values()].find(
         (item) =>
           item.state === "queued" &&
-          (!item.test || supportsTests) &&
-          (!item.work || supportsWork) &&
-          (!item.chat || supportsChat),
+          (item.chat ? chatReady : ready) &&
+          (!item.test || (ready && supportsTests)) &&
+          (!item.work || (ready && supportsWork)),
       );
       if (!job) return send(res, { job: null });
       job.state = "running";
@@ -603,7 +605,6 @@ export function registerAssistant(
     jobs,
     enabled,
     online: () => online(false, false, true),
-    qwenOnline: () => Date.now() - lastQwenReady < heartbeatMs,
     prune,
     checkQueue,
     parseMaterials,

@@ -1,3 +1,5 @@
+import { readConversationText } from "./assistant-chat.mjs";
+
 const maxClaims = 6;
 const sourceKinds = new Set([
   "lecture",
@@ -211,6 +213,7 @@ export function readEvidence(raw, input) {
     if (
       !source ||
       !statement ||
+      !readConversationText(statement) ||
       statement.length > 600 ||
       quote.length < 12 ||
       quote.length > 380 ||

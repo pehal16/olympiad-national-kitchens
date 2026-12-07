@@ -168,11 +168,15 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   search.set("projectId", "");
   search.set("effort", "maximum");
   search.set("webSearch", "true");
-  await call(chats + "/message", search, owner, 503);
+  assert.equal((await call("/assistant/status")).qwenOnline, false);
+  const searchThread = await call(chats + "/message", search, owner, 202);
   await call(worker + "/pulse", { ...heartbeat, qwenReady: true }, null);
   assert.equal((await call("/assistant/status")).qwenOnline, true);
-  const searchThread = await call(chats + "/message", search, owner, 202);
-  const { job: searchJob } = await call(worker + "/claim", heartbeat, null);
+  const { job: searchJob } = await call(
+    worker + "/claim",
+    { ...heartbeat, ready: false, chatReady: true, supportsImages: false },
+    null,
+  );
   assert.equal(searchJob.input.effort, "maximum");
   assert.equal(searchJob.input.webSearch, true);
   await call(worker + "/web-search", { id: searchJob.id, lease: "wrong" }, null, 409);
@@ -180,6 +184,18 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     id: searchJob.id, lease: searchJob.lease, decision: { action: "evidence" },
   }, null);
   await call(chats + "/" + searchThread.id, {}, owner, 200, "DELETE");
+
+  const offlineQuestion = "Объясни, откуда берутся облака.";
+  const offlineThread = await call(chats + "/message", { instruction: offlineQuestion }, owner, 202);
+  const { job: offlineJob } = await call(worker + "/claim", heartbeat, null);
+  await call(worker + "/complete", {
+    id: offlineJob.id, lease: offlineJob.lease, decision: { action: "unavailable" },
+  }, null);
+  const offlineRoute = chats + "/" + offlineThread.id;
+  const offlineReply = (await call(offlineRoute)).messages.at(-1);
+  assert.equal(offlineReply.retry, offlineQuestion);
+  assert.match(offlineReply.text, /Локальные модели/);
+  await call(offlineRoute, {}, owner, 200, "DELETE");
 
   const initial = await call(chats + "/message", action, owner, 202);
   const route = chats + "/" + initial.id;

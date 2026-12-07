@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { retrieveExcerpts } from "../server/assistant-retrieval.mjs";
+import { recoverChatAnswer } from "../ops/windows-assistant/worker.mjs";
+import { readConversationText } from "../shared/assistant-chat.mjs";
 import {
   applyArtifactRepair,
   artifactDownload,
@@ -39,6 +41,58 @@ const input = {
     },
   ],
 };
+
+test("conversation checks reject empty or status-only replies and accidental script mixing", () => {
+  assert.equal(readConversationText("..."), "");
+  assert.equal(readConversationText("В доступных фрагментах не нашлось подтверждения для ответа. Уточните, какой раздел или источник стоит проверить."), "");
+  assert.equal(readConversationText("Это стало أساسом теории."), "");
+  assert.equal(readConversationText("Он работал together с коллегами."), "");
+  assert.equal(readConversationText("Написание: أساسом.", "Процитируй основу «أساسом»"), "Написание: أساسом.");
+  assert.equal(readConversationText("HTML — язык разметки."), "HTML — язык разметки.");
+  assert.equal(readConversationText("85"), "85");
+});
+
+test("conversation retries invalid Qwen4 output before using the reserve model", async () => {
+  const stages = [];
+  const attempts = [];
+  const signal = new AbortController().signal;
+  const decision = await recoverChatAnswer(
+    { message: "Почему хлеб черствеет?" },
+    { signal, setStage: (stage) => stages.push(stage) },
+    { note: "Поиск не подтвердил ответ источниками." },
+    {
+      qwen: async (body) => {
+        attempts.push(body.reasoning_effort);
+        return attempts.length === 1 ? "" : "Основным фактором был أساسом.";
+      },
+      ollama: async () => {
+        attempts.push("reserve");
+        return "При хранении крахмал постепенно меняет структуру, поэтому мякиш твердеет.";
+      },
+    },
+  );
+  assert.deepEqual(stages, ["generate"]);
+  assert.deepEqual(attempts, ["low", "off", "reserve"]);
+  assert.equal(decision.backend, "ollama_fallback");
+  assert.match(decision.text, /^При хранении крахмал/);
+  assert.match(decision.text, /\n\nПоиск не подтвердил ответ источниками\.$/);
+});
+
+test("conversation distinguishes a real outage from cancellation", async () => {
+  let calls = 0;
+  const models = {
+    qwen: async () => { calls++; throw Error("offline"); },
+    ollama: async () => { calls++; throw Error("offline"); },
+  };
+  const controller = new AbortController();
+  const runtime = { signal: controller.signal, setStage: () => {} };
+  const input = { message: "Объясни, откуда берутся облака." };
+  assert.deepEqual(await recoverChatAnswer(input, runtime, {}, models), { action: "unavailable" });
+  assert.equal(calls, 3);
+  controller.abort();
+  assert.equal(await recoverChatAnswer(input, runtime, {}, models), null);
+  assert.equal(calls, 3);
+});
 
 test("grounding binds citations to actual excerpts and rejects invented or changed numbers", () => {
   assert.equal(wantsEvidence(input), true);

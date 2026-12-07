@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-07
 
+## Reliable teacher chat responses (2026-12-07)
+
+- The Windows worker rejects empty and status-only model output and accidental letters from incompatible scripts within a single word. It preserves requested quotes and code. It retries the local Qwen4 endpoint once with a shorter generation and then uses the existing local Qwen3.5 Ollama model if needed.
+- General explanations can mention exams or file formats without triggering an edit or export. Explicit native tasks and checked calculations keep their dedicated routes even with web search enabled. A failed document export can return editable draft text in the chat.
+- If neither model produces an answer, the cabinet keeps the request in its existing history and offers the existing retry action. Genuine cancellations remain separate. Verified passages keep their citations, and a conversational answer after inconclusive lookup discloses the lack of corroboration.
+
 ## Conversational answers after an inconclusive search (2026-12-07)
 
 - If web results or reference excerpts cannot substantiate an answer, the iRU worker now gives a direct Qwen4 explanation where possible and labels the lack of corroboration. Verified answers keep their literal quotations and links. The fallback treats ambiguous premises as questions to explain, without presenting uncertain current facts as verified.
