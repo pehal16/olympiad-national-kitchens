@@ -732,11 +732,11 @@ export default function GradeSheets({
                     disabled={!grades.trim()}
                     onClick={() => {
                       try {
-                        const values = readGrades(grades, sheet.type);
-                        if (values.length !== sheet.rows.length)
-                          throw Error(
-                            `Вставлено оценок ${values.length}, а студентов ${sheet.rows.length}. Количество должно совпадать.`,
-                          );
+                        const values = readGrades(
+                          grades,
+                          sheet.type,
+                          sheet.rows.length,
+                        );
                         edit({
                           rows: sheet.rows.map((row, i) => ({
                             ...row,
@@ -752,6 +752,10 @@ export default function GradeSheets({
                   >
                     Применить оценки
                   </Button>
+                  <p>
+                    Одна строка на студента. Пустая строка или тире оставят
+                    оценку незаполненной.
+                  </p>
                 </details>
                 <p className="sheet-summary">
                   Допущено {summary.admitted}. Оценок не заполнено{" "}

@@ -67,7 +67,7 @@ export function blankSheet(teacher = "") {
     rows: [],
   };
 }
-export function readGrades(text, type) {
+export function readGrades(text, type, expected) {
   const aliases = {
     зачтено: "pass",
     зачет: "pass",
@@ -82,17 +82,26 @@ export function readGrades(text, type) {
     "не допущена": "excluded",
   };
   const allowed = new Set(gradeOptions(type).map(([key]) => key));
-  return String(text)
-    .replace(/\r/gu, "")
-    .trim()
-    .split(/\n|\t/u)
-    .map((cell, index) => {
-      const value = cell.trim().toLocaleLowerCase("ru");
-      const grade = aliases[value] || value;
-      if (!allowed.has(grade))
-        throw Error(`Неизвестная оценка в строке ${index + 1}.`);
-      return grade;
-    });
+  const cells = String(text)
+    .replace(/^\uFEFF/u, "")
+    .split(/\r\n|[\r\n\t]/u);
+  // Spreadsheet copies can end in a newline. Empty student positions stay intact.
+  if (
+    cells.at(-1) === "" &&
+    (expected === undefined || cells.length === expected + 1)
+  )
+    cells.pop();
+  if (expected !== undefined && cells.length !== expected)
+    throw Error(
+      `Вставлено оценок ${cells.length}, а студентов ${expected}. Количество должно совпадать.`,
+    );
+  return cells.map((cell, index) => {
+    const value = cell.trim().toLocaleLowerCase("ru");
+    const grade = /^[-–—]$/u.test(value) ? "" : aliases[value] || value;
+    if (!allowed.has(grade))
+      throw Error(`Неизвестная оценка в строке ${index + 1}.`);
+    return grade;
+  });
 }
 export function shortName(name) {
   const [surname, ...parts] = name.trim().split(/\s+/u);

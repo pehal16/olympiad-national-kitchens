@@ -67,6 +67,29 @@ test("rosters, grade words and template-specific states preserve exact student o
   }
 });
 
+test("grade column paste keeps blank student positions and validates row count", () => {
+  assert.deepEqual(readGrades("\n5\n4\n", "exam", 4), ["", "5", "4", ""]);
+  assert.deepEqual(readGrades("\r\n5\r\n\r\n4\r\n", "exam", 4), [
+    "",
+    "5",
+    "",
+    "4",
+  ]);
+  assert.deepEqual(readGrades("\uFEFF\t5\t—\t3\t", "exam", 4), [
+    "",
+    "5",
+    "",
+    "3",
+  ]);
+  assert.deepEqual(readGrades("\nзачтено\nне зачтено\n", "credit", 3), [
+    "",
+    "pass",
+    "fail",
+  ]);
+  assert.throws(() => readGrades("5\n4", "exam", 3), /студентов 3/u);
+  assert.throws(() => readGrades("\n6\n3", "exam", 3), /строке 2/u);
+});
+
 test("private saved sheets reject foreign access and stale revisions and download printable PDF", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gkts-grade-sheets-"));
   const instance = createApp({

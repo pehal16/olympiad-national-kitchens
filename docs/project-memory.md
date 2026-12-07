@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-07
 
+## Grade-sheet column alignment (2026-12-07)
+
+- Pasting a column of grades preserves empty positions at the beginning, in the middle and at the end of the student list. A final spreadsheet newline is removed only when it is extra to the expected student count. A dash leaves a grade blank. A count mismatch or invalid value rejects the entire paste before any grades change.
+- Browser acceptance on an isolated database covered group autofill, a four-student table with ticket suffixes and leading zeros, blank grade positions, numeric entry and wording, the original-form PDF preview, PDF/Word downloads and reopening saved rows. The five original college forms remain the printable source.
+
 ## Reliable teacher chat responses (2026-12-07)
 
 - The Windows worker rejects empty and status-only model output and accidental letters from incompatible scripts within a single word. It preserves requested quotes and code. It retries the local Qwen4 endpoint once with a shorter generation and then uses the existing local Qwen3.5 Ollama model if needed.
