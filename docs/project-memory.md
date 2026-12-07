@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-02
+Last updated: 2026-12-07
+
+## Conversational answers after an inconclusive search (2026-12-07)
+
+- If web results or reference excerpts cannot substantiate an answer, the iRU worker now gives a direct Qwen4 explanation where possible and labels the lack of corroboration. Verified answers keep their literal quotations and links. The fallback treats ambiguous premises as questions to explain, without presenting uncertain current facts as verified.
+- The regression covers a short historical question with an ambiguous premise. The old lookup returned a generic no-evidence message because no claim passed citation validation. This is a general conversation fallback in the Windows worker, with the same cabinet API and local history format.
 
 ## Qwen4 conversation and public search (2026-12-07)
 

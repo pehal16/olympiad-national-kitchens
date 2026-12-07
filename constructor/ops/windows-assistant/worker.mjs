@@ -26,6 +26,7 @@ import {
   readWorkBrief,
 } from "../../shared/assistant-intent.mjs";
 import {
+  readEvidence,
   verificationRequest,
   wantsEvidence,
 } from "../../shared/assistant-evidence.mjs";
@@ -159,21 +160,39 @@ async function qwenPresent() {
   return alias === "qwen4-35b-a3b";
 }
 
-async function qwenComplete(body, signal) {
+async function qwenComplete(body, signal, timeout = 135_000) {
   const result = await json(qwen + "/v1/chat/completions", {
-    body, signal, timeout: 135_000,
+    body, signal, timeout,
   });
   return result.choices?.[0]?.message?.content?.trim();
 }
 
+async function answerWithoutCitation(input, runtime, note) {
+  if (runtime.signal.aborted) return null;
+  runtime.setStage("generate");
+  const request = qwenChatRequest(input, { unverifiedSearch: true });
+  let text = await qwenComplete(request, runtime.signal, 75_000).catch(() => "");
+  if (!text && !runtime.signal.aborted && request.reasoning_effort !== "off") {
+    text = await qwenComplete(
+      qwenChatRequest({ ...input, effort: "quick" }, { unverifiedSearch: true }),
+      runtime.signal,
+      35_000,
+    ).catch(() => "");
+  }
+  return text
+    ? { action: "answer", text: text.slice(0, 5000) + "\n\n" + note }
+    : { action: "evidence", evidence: null };
+}
+
 async function answerFromWeb(input, runtime) {
   const { sources = [] } = await runtime.search().catch(() => ({}));
-  if (!sources.length) return { action: "evidence", evidence: null };
+  if (!sources.length)
+    return answerWithoutCitation(input, runtime, "Интернет-поиск не вернул подходящих источников.");
   runtime.setStage("generate");
   const evidenceInput = { ...input, attachments: sources };
   const request = verificationRequest(evidenceInput, model);
   const effort = chatEfforts[input.effort] || chatEfforts.standard;
-  const evidence = await qwenComplete({
+  const candidate = await qwenComplete({
     model: "qwen4-35b-a3b",
     temperature: 0,
     reasoning_effort: effort.effort,
@@ -184,17 +203,21 @@ async function answerFromWeb(input, runtime) {
       json_schema: { name: "evidence_reply", strict: true, schema: request.format },
     },
     messages: [
-      { role: "system", content: request.system + " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке." },
+      {
+        role: "system",
+        content: request.system +
+          " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке. Не принимай спорную предпосылку вопроса за факт. Если источник описывает лишь один пример или позицию, не представляй его как единственный исторический ответ.",
+      },
       { role: "user", content: request.prompt },
     ],
-  }, runtime.signal).then((text) => JSON.parse(text)).catch(() => null);
+  }, runtime.signal, 85_000).then((text) => JSON.parse(text)).catch(() => null);
   runtime.setStage("validate");
-  return {
-    action: "evidence",
-    evidence: evidence || (
-      runtime.signal.aborted ? null : await structured(request, 50_000).catch(() => null)
-    ),
-  };
+  const evidence = candidate || (
+    runtime.signal.aborted ? null : await structured(request, 45_000).catch(() => null)
+  );
+  if (readEvidence(evidence, evidenceInput).citations.length)
+    return { action: "evidence", evidence };
+  return answerWithoutCitation(input, runtime, "Поиск не подтвердил этот ответ источниками.");
 }
 
 async function generate(input) {
@@ -809,7 +832,13 @@ async function generateIntentChat(input, runtime) {
       verificationRequest(context, model, reply?.text || ""),
       50_000,
     ).catch(() => null);
-    return { action: "evidence", evidence };
+    if (readEvidence(evidence, context).citations.length)
+      return { action: "evidence", evidence };
+    return answerWithoutCitation(
+      context,
+      runtime,
+      "В доступных материалах не нашлось цитаты, подтверждающей ответ.",
+    );
   }
   return reply?.action === "create" && decision?.action === "create"
     ? { ...reply, intent: decision }
