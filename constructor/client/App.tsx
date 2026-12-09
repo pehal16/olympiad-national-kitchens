@@ -275,7 +275,12 @@ function AdminApp() {
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
-        {view === "grade-sheets" && <GradeSheets registerFlush={registerFlush} />}
+        {view === "grade-sheets" && (
+          <GradeSheets
+            registerFlush={registerFlush}
+            canManageCollege={user.role === "owner"}
+          />
+        )}
         {view === "chat" && (
           <AssistantChat key={"chat:" + key} initialProject={key} onOpen={(id) => navigate("builder", id)} />
         )}

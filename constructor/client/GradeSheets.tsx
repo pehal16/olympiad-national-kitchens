@@ -111,8 +111,10 @@ function GradeInput({
 
 export default function GradeSheets({
   registerFlush,
+  canManageCollege,
 }: {
   registerFlush: (fn: (() => Promise<void>) | null) => void;
+  canManageCollege: boolean;
 }) {
   const [list, setList] = useState<any[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -985,6 +987,7 @@ export default function GradeSheets({
       )}
       {editRosters && (
         <GradeRosterEditor
+          canManageCollege={canManageCollege}
           group={group}
           groups={availableGroups}
           onSaved={refreshRosters}

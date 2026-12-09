@@ -2,6 +2,7 @@ import { groupKey, rosterInitials } from "../shared/grade-roster.mjs";
 import { fail } from "./util.mjs";
 
 const kind = "grade_roster";
+const college = "college";
 const rosterId = (owner, group) => kind + ":" + owner + ":" + groupKey(group);
 
 function cleanGroup(value) {
@@ -33,24 +34,44 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
   const privateResponse = (res, value) =>
     send(res.set("Cache-Control", "private, no-store"), value);
   const read = ({ group, names, revision }) => ({ group, names, revision });
+  function rosterScope(req, write = false) {
+    const scope = req.query.scope;
+    fail(
+      scope === undefined || scope === "personal" || scope === "college",
+      "Выберите справочник списков групп.",
+    );
+    if (write && scope === "college")
+      fail(
+        req.user.role === "owner",
+        "Общим списком управляет владелец кабинета.",
+        403,
+      );
+    if (scope === "college") return [college];
+    if (scope === "personal" || write) return [req.user.id];
+    return [college, req.user.id];
+  }
   app.get(
     base,
     auth,
-    wrap((req, res) =>
-      privateResponse(
-        res,
-        store
-          .list(kind, req.user.id)
-          .map(({ group, names }) => ({ group, count: names.length })),
-      ),
-    ),
+    wrap((req, res) => {
+      const groups = new Map();
+      for (const owner of rosterScope(req)) {
+        for (const { group, names } of store.list(kind, owner)) {
+          const key = groupKey(group);
+          if (!groups.has(key)) groups.set(key, { group, count: names.length });
+        }
+      }
+      privateResponse(res, [...groups.values()]);
+    }),
   );
   app.get(
     base + "/group",
     auth,
     wrap((req, res) => {
       const group = cleanGroup(req.query.group);
-      const saved = store.get(kind, rosterId(req.user.id, group));
+      const saved = rosterScope(req)
+        .map((owner) => store.get(kind, rosterId(owner, group)))
+        .find(Boolean);
       privateResponse(
         res,
         saved ? read(saved) : { group, names: [], revision: null },
@@ -61,9 +82,10 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
     base + "/group",
     auth,
     wrap((req, res) => {
+      const [owner] = rosterScope(req, true);
       const group = cleanGroup(req.body?.group);
       const names = cleanNames(req.body?.names);
-      const key = rosterId(req.user.id, group);
+      const key = rosterId(owner, group);
       const saved = store.transaction(() => {
         const previous = store.get(kind, key);
         fail(
@@ -71,7 +93,7 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
           "Состав группы изменился в другой вкладке. Откройте актуальный список.",
           409,
         );
-        return store.put(kind, key, req.user.id, {
+        return store.put(kind, key, owner, {
           group: previous?.group ?? group,
           names,
         });
@@ -83,6 +105,7 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
     base + "/import",
     auth,
     wrap((req, res) => {
+      const [owner] = rosterScope(req, true);
       const groups = req.body?.groups;
       fail(
         Array.isArray(groups) && groups.length > 0 && groups.length <= 150,
@@ -91,7 +114,7 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
       const keys = new Set();
       const records = groups.map((entry) => {
         const group = cleanGroup(entry?.group);
-        const key = rosterId(req.user.id, group);
+        const key = rosterId(owner, group);
         fail(!keys.has(key), "В файле есть повторяющиеся обозначения групп.");
         keys.add(key);
         const names = cleanNames(entry?.names);
@@ -106,7 +129,7 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
           if (store.get(kind, key)) {
             existing++;
           } else {
-            store.put(kind, key, req.user.id, { group, names });
+            store.put(kind, key, owner, { group, names });
             added++;
             students += names.length;
           }

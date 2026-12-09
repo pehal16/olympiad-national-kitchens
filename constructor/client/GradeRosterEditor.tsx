@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
-import { Button, IconButton, Input, Modal } from "./ui";
+import { Button, IconButton, Input, Modal, Select } from "./ui";
 import { rosterInitials } from "../shared/grade-roster.mjs";
 
 export type GradeRoster = {
@@ -10,20 +10,30 @@ export type GradeRoster = {
   revision: number | null;
 };
 export type RosterSummary = { group: string; count: number };
-export const rosterPath = (group: string) =>
-  "/grade-sheets/rosters/group?group=" + encodeURIComponent(group.trim());
+type RosterScope = "college" | "personal";
+const rosterApi = "/grade-sheets/rosters";
+export const rosterPath = (group: string, scope?: RosterScope) =>
+  rosterApi +
+  "/group?group=" +
+  encodeURIComponent(group.trim()) +
+  (scope ? "&scope=" + scope : "");
 
 export default function GradeRosterEditor({
   group,
   groups,
+  canManageCollege,
   onClose,
   onSaved,
 }: {
   group: string;
+  canManageCollege: boolean;
   groups: string[];
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const [scope, setScope] = useState<RosterScope>(
+    canManageCollege ? "college" : "personal",
+  );
   const [selected, setSelected] = useState(group);
   const [saved, setSaved] = useState<GradeRoster | null>(null);
   const [names, setNames] = useState<string[]>([]);
@@ -66,12 +76,36 @@ export default function GradeRosterEditor({
       }}
     >
       <fieldset className="sheets-fields" disabled={busy}>
+        {canManageCollege && (
+          <Select
+            label="Справочник"
+            value={scope}
+            disabled={dirty}
+            options={[
+              ["college", "Общие списки колледжа"],
+              ["personal", "Мои списки"],
+            ]}
+            onChange={(next: RosterScope) => {
+              setScope(next);
+              setSaved(null);
+              setNames([]);
+              setAddition("");
+              setStatus("");
+              setError("");
+            }}
+          />
+        )}
+        <p className="sheet-help">
+          {scope === "college"
+            ? "Общие списки подставляются в новые ведомости всех преподавателей."
+            : "Личные списки подставляются в ваши ведомости для групп без общего списка."}
+        </p>
         <form
           className="sheet-add-row"
           onSubmit={(event) => {
             event.preventDefault();
             if (!selected.trim() || dirty) return;
-            void act(async () => load(await api(rosterPath(selected))));
+            void act(async () => load(await api(rosterPath(selected, scope))));
           }}
         >
           <Input
@@ -148,7 +182,7 @@ export default function GradeRosterEditor({
                   act(async () => {
                     load(
                       await api(
-                        "/grade-sheets/rosters/group",
+                        rosterApi + "/group?scope=" + scope,
                         { ...saved, names },
                         "PUT",
                       ),
@@ -200,13 +234,13 @@ export default function GradeRosterEditor({
                   throw Error("Проверьте формат файла JSON.");
                 }
                 const { added, students, existing } = await api(
-                  "/grade-sheets/rosters/import",
+                  rosterApi + "/import?scope=" + scope,
                   payload,
                 );
                 setStatus(
                   `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
                 );
-                if (saved) load(await api(rosterPath(saved.group)));
+                if (saved) load(await api(rosterPath(saved.group, scope)));
                 await onSaved();
               })
             }

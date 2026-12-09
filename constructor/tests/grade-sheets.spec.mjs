@@ -189,6 +189,29 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   assert.deepEqual((await (await call(groupPath, other)).json()).data.names, []);
   const unauthenticated = await fetch(base + groupPath);
   assert.equal(unauthenticated.status, 401);
+  const sharedImport = roster + "/import?scope=college";
+  const sharedGroup = groupPath + "&scope=college";
+  const sharedData = {
+    groups: [{ group: "ТЕСТ-26", names: ["Общая П.Р.", "Общий С.Т."] }],
+  };
+  await call(sharedImport, other, sharedData, "POST", 403);
+  await call(sharedImport, owner, sharedData);
+  const shared = (await (await call(sharedGroup, other)).json()).data;
+  assert.deepEqual(shared.names, ["Общая П.Р.", "Общий С.Т."]);
+  assert.deepEqual((await (await call(groupPath, other)).json()).data, shared);
+  assert.deepEqual((await (await call(groupPath, owner)).json()).data, shared);
+  assert.deepEqual((await (await call(roster, other)).json()).data, [
+    { group: "ТЕСТ-26", count: 2 },
+  ]);
+  await call(roster + "/group?scope=college", other, { ...shared, names: [] }, "PUT", 403);
+  await call(roster + "/group?scope=personal", other, {
+    group: shared.group, names: ["Личный С.Т."], revision: null,
+  }, "PUT");
+  assert.deepEqual((await (await call(groupPath + "&scope=personal", other)).json()).data.names, ["Личный С.Т."]);
+  assert.deepEqual((await (await call(groupPath, other)).json()).data, shared);
+  assert.deepEqual((await (await call(groupPath + "&scope=personal", owner)).json()).data.names,
+    ["Примерова Н.П.", "Проверочная И.В."]);
+  assert.equal((await fetch(base + sharedGroup)).status, 401);
   const made = (
     await (await call("/grade-sheets", owner, {}, "POST", 201)).json()
   ).data;

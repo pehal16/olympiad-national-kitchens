@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-09
 
-## Private group rosters for grade sheets (2026-12-09)
+## College and personal group rosters for grade sheets (2026-12-09)
 
-- «Ведомости» → «Списки групп» manages the roster for the signed-in account. The roster stores only group labels and surnames with initials, using the existing constructor SQLite store. Teachers can add or remove students and save a revised list. JSON import adds new groups in one transaction and skips groups already saved. Group references match normalized spelling and preserve subgroup suffixes.
+- «Ведомости» → «Списки групп» lets the owner maintain a college roster shared with authenticated teachers, including invited accounts. The shared group takes precedence when opening a new sheet. Personal lists remain available for other groups and are editable only by their owners. The roster stores only group labels and surnames with initials, using the existing constructor SQLite store. Teachers can add or remove students and save a revised list. JSON import adds new groups in one transaction and skips groups already saved. Group references match normalized spelling and preserve subgroup suffixes.
 - Selecting a group fills its student rows immediately, with the editable table next to the group and assessment fields. Changing the group before editing or saving the auto-filled rows can replace them with the new roster. A late roster response cannot replace manual edits or fill a different sheet. Previously saved and edited rows are independent of later roster changes. A teacher can also insert a saved roster explicitly when the sheet is empty. Real student lists belong in the authenticated cabinet and must never be committed or included in release logs.
 
 ## Grade-sheet editor and live print preview (2026-12-07)
