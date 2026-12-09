@@ -22,11 +22,6 @@ export type Catalog = {
   sourceUrl: string;
   plans: Plan[];
 };
-export const groupKey = (name: string) =>
-  name
-    .toLocaleUpperCase("ru")
-    .replace(/^\s*(?:ГРУППА|ГР\.)\s*/u, "")
-    .replace(/[\s.№–—−-]/gu, "");
 
 export function assessmentOptions(plan: Plan, type: string) {
   return plan.entries.flatMap((entry) => {

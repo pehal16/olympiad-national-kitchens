@@ -21,6 +21,7 @@ import {
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
 import {
+  groupKey,
   inspectRoster,
   readTickets,
   rosterNameKey,
@@ -30,10 +31,11 @@ import {
   GradeSheetPreview,
   PrintableGradeSheet,
   RosterReview,
-  groupKey,
   assessmentOptions,
 } from "./GradeSheetTools";
 import type { Catalog, Plan } from "./GradeSheetTools";
+import GradeRosterEditor, { rosterPath } from "./GradeRosterEditor";
+import type { GradeRoster, RosterSummary } from "./GradeRosterEditor";
 import "./grade-sheets.css";
 
 type Student = { name: string; grade: string; ticket: string };
@@ -115,6 +117,11 @@ export default function GradeSheets({
   const [list, setList] = useState<any[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [roster, setRoster] = useState("");
+  const [savedRosters, setSavedRosters] = useState<RosterSummary[]>([]);
+  const [editRosters, setEditRosters] = useState(false);
+  const groupOnFocus = useRef("");
+  const rosterRequest = useRef(0);
+  const typingRoster = useRef(false);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogError, setCatalogError] = useState("");
   const [review, setReview] = useState<ReturnType<typeof inspectRoster> | null>(
@@ -137,6 +144,8 @@ export default function GradeSheets({
   current.current = sheet;
   changed.current = dirty;
   const refresh = async () => setList(await api("/grade-sheets"));
+  const refreshRosters = async () =>
+    setSavedRosters(await api("/grade-sheets/rosters"));
   const report = (cause: unknown) => setError((cause as Error).message);
   async function save() {
     if (pending.current) return pending.current;
@@ -170,6 +179,7 @@ export default function GradeSheets({
   }
   useEffect(() => {
     refresh().catch(report);
+    refreshRosters().catch(report);
     api("/grade-sheets/catalog")
       .then(setCatalog)
       .catch(() => setCatalogError("Не удалось загрузить учебные планы."));
@@ -210,6 +220,8 @@ export default function GradeSheets({
     await save();
     setSheet(await api("/grade-sheets/" + id));
     setDirty(false);
+    typingRoster.current = false;
+    rosterRequest.current++;
     setRoster("");
     setReview(null);
     setManual(false);
@@ -224,6 +236,8 @@ export default function GradeSheets({
     await save();
     setSheet(await api("/grade-sheets", {}));
     setDirty(false);
+    typingRoster.current = false;
+    rosterRequest.current++;
     setRoster("");
     setReview(null);
     setManual(false);
@@ -252,10 +266,12 @@ export default function GradeSheets({
   const ticket =
     sheet && ["exam", "complex-exam", "qualification"].includes(sheet.type);
   const group = sheet?.group || "";
-  const availableGroups =
-    catalog?.plans
-      .flatMap((plan) => plan.groups)
-      .sort((a, b) => a.localeCompare(b, "ru", { numeric: true })) || [];
+  const rosterSummary = savedRosters.find((entry) => groupKey(entry.group) === groupKey(group));
+  const availableGroups = [...new Map([
+    ...savedRosters.map((entry) => entry.group),
+    ...(catalog?.plans.flatMap((plan) => plan.groups) ?? []),
+  ].map((name) => [groupKey(name), name])).values()]
+    .sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
   const findPlan = (group: string) =>
     catalog?.plans.find((item) =>
       item.groups.some((name) => groupKey(name) === groupKey(group)),
@@ -303,6 +319,22 @@ export default function GradeSheets({
           : {}),
     });
   }
+  async function fillGroupRoster() {
+    const snapshot = current.current;
+    if (!snapshot?.group.trim() || snapshot.rows.length || typingRoster.current) return;
+    const key = groupKey(snapshot.group);
+    if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(snapshot.group.trim())) return;
+    const request = ++rosterRequest.current;
+    const record: GradeRoster = await api(rosterPath(snapshot.group));
+    const latest = current.current;
+    if (
+      request !== rosterRequest.current || latest?.id !== snapshot.id ||
+      groupKey(latest.group) !== key || latest.rows.length || typingRoster.current ||
+      !record.names.length
+    ) return;
+    edit({ rows: record.names.map((name) => ({ name, grade: "", ticket: "" })) });
+  }
+
   function changeType(type: string) {
     if (!sheet) return;
     const allowed = new Set(gradeOptions(type).map(([key]) => key));
@@ -357,6 +389,8 @@ export default function GradeSheets({
         };
       }),
     });
+    typingRoster.current = false;
+    rosterRequest.current++;
     setRoster("");
     setReview(null);
     setError("");
@@ -440,7 +474,9 @@ export default function GradeSheets({
             <h1>Ведомости аттестации</h1>
             <p>Список группы, оценки и готовый бланк для подписей.</p>
           </div>
-          <ClipboardList size={28} />
+          <Button kind="secondary" onClick={() => setEditRosters(true)}>
+            <ClipboardList size={17} /> Списки групп
+          </Button>
         </header>
         {error && (
           <p role="alert" className="error">
@@ -463,12 +499,16 @@ export default function GradeSheets({
                 value={sheet.group}
                 list="college-grade-groups"
                 maxLength={80}
-                onChange={setGroup}
+                onChange={(value: string) => {
+                  rosterRequest.current++;
+                  setGroup(value);
+                }}
+                onFocus={() => { groupOnFocus.current = groupKey(sheet.group); }}
                 onBlur={() => {
-                  const label = plan?.groups.find(
-                    (name) => groupKey(name) === groupKey(sheet.group),
-                  );
-                  if (label && label !== sheet.group) edit({ group: label });
+                  const key = groupKey(current.current?.group ?? "");
+                  const label = availableGroups.find((name) => groupKey(name) === key);
+                  if (label && label !== current.current?.group) edit({ group: label });
+                  if (key !== groupOnFocus.current) void fillGroupRoster().catch(report);
                 }}
                 placeholder="Введите номер или выберите группу"
                 autoComplete="off"
@@ -608,7 +648,11 @@ export default function GradeSheets({
                 value={roster}
                 rows={5}
                 maxLength={45_000}
-                onChange={setRoster}
+                onChange={(value: string) => {
+                  typingRoster.current = !!value.trim();
+                  rosterRequest.current++;
+                  setRoster(value);
+                }}
                 placeholder={"Иванов Иван Иванович, Петрова Анна Сергеевна"}
               />
               <p>
@@ -623,6 +667,11 @@ export default function GradeSheets({
             </details>
             <div className="sheets-row-tools">
               <strong>Студентов — {sheet.rows.length}</strong>
+              {!!rosterSummary?.count && !sheet.rows.length && !roster.trim() && (
+                <Button kind="secondary" onClick={() => fillGroupRoster().catch(report)}>
+                  Подставить список группы ({rosterSummary.count})
+                </Button>
+              )}
               <Button
                 kind="secondary"
                 disabled={sheet.rows.length >= 200 || newStudent !== null}
@@ -871,6 +920,10 @@ export default function GradeSheets({
             <p className="sheet-help">Для этой формы нужен исходный бланк.</p>
           )}
         </section>
+      )}
+      {editRosters && (
+        <GradeRosterEditor group={group} groups={availableGroups}
+          onSaved={refreshRosters} onClose={() => setEditRosters(false)} />
       )}
       {review && (
         <RosterReview

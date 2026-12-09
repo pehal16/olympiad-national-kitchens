@@ -157,6 +157,38 @@ test("private saved sheets reject foreign access and stale revisions and downloa
     assert.equal(response.status, expected, route);
     return response;
   }
+  const roster = "/grade-sheets/rosters";
+  const groupPath = roster + "/group?group=" + encodeURIComponent("гр. Тест—26");
+  const missing = await call(groupPath, other);
+  assert.match(missing.headers.get("cache-control"), /no-store/u);
+  assert.deepEqual((await missing.json()).data.names, []);
+  const importData = {
+    groups: [{ group: "ТЕСТ-26", names: ["Примеров Артём Ильич", "Примерова Н.П."] }],
+  };
+  const invalidImport = await call(roster + "/import", owner, {
+    groups: [...importData.groups, { group: "Тест—26", names: ["Примеров А.Я."] }],
+  }, "POST", 400);
+  assert.ok((await invalidImport.json()).error);
+  assert.deepEqual((await (await call(roster)).json()).data, []);
+  const imported = await call(roster + "/import", owner, importData);
+  assert.deepEqual((await imported.json()).data, { added: 1, existing: 0, students: 2 });
+  const firstRoster = (await (await call(groupPath)).json()).data;
+  assert.deepEqual(firstRoster.names, ["Примеров А.И.", "Примерова Н.П."]);
+  assert.equal(firstRoster.owner, undefined);
+  const edited = await call(roster + "/group", owner, {
+    ...firstRoster, names: [firstRoster.names[1], "Проверочная И.В."],
+  }, "PUT");
+  assert.deepEqual((await edited.json()).data.names, ["Примерова Н.П.", "Проверочная И.В."]);
+  await call(roster + "/group", owner, firstRoster, "PUT", 409);
+  const repeated = await call(roster + "/import", owner, importData);
+  assert.deepEqual((await repeated.json()).data, { added: 0, existing: 1, students: 0 });
+  assert.deepEqual((await (await call(groupPath)).json()).data.names, [
+    "Примерова Н.П.", "Проверочная И.В.",
+  ]);
+  assert.deepEqual((await (await call(roster, other)).json()).data, []);
+  assert.deepEqual((await (await call(groupPath, other)).json()).data.names, []);
+  const unauthenticated = await fetch(base + groupPath);
+  assert.equal(unauthenticated.status, 401);
   const made = (
     await (await call("/grade-sheets", owner, {}, "POST", 201)).json()
   ).data;

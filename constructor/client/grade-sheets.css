@@ -1,3 +1,21 @@
+.sheet-roster-list {
+  max-height: 17rem;
+  overflow: auto;
+  padding-inline-start: 2rem;
+}
+.sheet-roster-list li {
+  padding: 0.2rem 0;
+}
+.sheet-roster-list li button {
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+}
+.sheet-import-file {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+
 .sheets-layout {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -161,7 +179,25 @@
   font-size: 14px;
 }
 @media (max-width: 850px) {
-  .sheets-layout {
+  .sheet-roster-list {
+  max-height: 17rem;
+  overflow: auto;
+  padding-inline-start: 2rem;
+}
+.sheet-roster-list li {
+  padding: 0.2rem 0;
+}
+.sheet-roster-list li button {
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+}
+.sheet-import-file {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+
+.sheets-layout {
     grid-template-columns: 1fr;
   }
   .sheets-list {

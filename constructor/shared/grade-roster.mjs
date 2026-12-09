@@ -1,3 +1,9 @@
+export const groupKey = (name) =>
+  name
+    .toLocaleUpperCase("ru")
+    .replace(/^\s*(?:ГРУППА|ГР\.)\s*/u, "")
+    .replace(/[\s.№–—−-]/gu, "");
+
 const nameWord = /^[\p{L}][\p{L}\p{M}'’ʼ-]*\.?$/u;
 const initial = /^\p{L}\.$/u;
 const patronymic = /(?:вич|вна|ична|оглы|кызы)$/iu;
@@ -5,6 +11,19 @@ const normalizeName = (value) =>
   value.normalize("NFC").trim().replace(/\s+/gu, " ");
 export const rosterNameKey = (name) =>
   normalizeName(name).toLocaleLowerCase("ru");
+export function rosterInitials(name) {
+  const parts = normalizeName(name).replace(/(?<=\.)(?=\p{L})/gu, " ").split(" ");
+  if (
+    parts.length < 2 || parts.length > 4 ||
+    !parts.every((part) => nameWord.test(part)) ||
+    initial.test(parts[0]) ||
+    (parts.length === 4 && !/^(оглы|кызы)$/iu.test(parts[3]))
+  ) return "";
+  return parts[0] + " " + parts.slice(1, 3)
+    .map((part) => [...part][0].toLocaleUpperCase("ru") + ".")
+    .join("");
+}
+
 const ticketHeading =
   /^(?:(?:№|номер)\s*(?:экзаменационного\s+)?(?:билета|варианта)(?:\s*[,/]\s*(?:билета|варианта))?|(?:экзаменационный\s+)?билет|вариант)\s*[:.]?$/iu;
 export function parseTicket(cell) {

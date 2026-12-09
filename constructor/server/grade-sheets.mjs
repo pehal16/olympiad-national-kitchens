@@ -5,6 +5,7 @@ import {
   gradeOptions,
 } from "../shared/grade-sheet.mjs";
 import { fail, id } from "./util.mjs";
+import { registerGradeRosters } from "./grade-rosters.mjs";
 import { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
 export { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
 
@@ -65,6 +66,7 @@ export function validateSheet(input) {
 }
 export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
   const route = api + "/grade-sheets";
+  registerGradeRosters(app, { route, auth, wrap, send, store });
   const owned = (user, key) => {
     const sheet = store.get("grade_sheet", key);
     fail(sheet && sheet.owner === user.id, "Ведомость не найдена.", 404);

@@ -1,0 +1,226 @@
+import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { api } from "./api";
+import { Button, IconButton, Input, Modal } from "./ui";
+import { rosterInitials } from "../shared/grade-roster.mjs";
+
+export type GradeRoster = {
+  group: string;
+  names: string[];
+  revision: number | null;
+};
+export type RosterSummary = { group: string; count: number };
+export const rosterPath = (group: string) =>
+  "/grade-sheets/rosters/group?group=" + encodeURIComponent(group.trim());
+
+export default function GradeRosterEditor({
+  group,
+  groups,
+  onClose,
+  onSaved,
+}: {
+  group: string;
+  groups: string[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(group);
+  const [saved, setSaved] = useState<GradeRoster | null>(null);
+  const [names, setNames] = useState<string[]>([]);
+  const [addition, setAddition] = useState("");
+  const [file, setFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const dirty = !!saved && names !== saved.names;
+  const differentGroup = !!saved && selected.trim() !== saved.group;
+
+  async function act(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      await action();
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function load(record: GradeRoster) {
+    setSaved(record);
+    setNames(record.names);
+    setSelected(record.group);
+    setAddition("");
+  }
+
+  return (
+    <Modal
+      title="Списки групп"
+      onClose={() => {
+        if (
+          !busy &&
+          (!dirty || window.confirm("Закрыть без сохранения состава группы?"))
+        )
+          onClose();
+      }}
+    >
+      <fieldset className="sheets-fields" disabled={busy}>
+        <form
+          className="sheet-add-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!selected.trim() || dirty) return;
+            void act(async () => load(await api(rosterPath(selected))));
+          }}
+        >
+          <Input
+            label="Группа для редактирования"
+            value={selected}
+            onChange={setSelected}
+            list="grade-roster-groups"
+            maxLength={80}
+            autoComplete="off"
+          />
+          <datalist id="grade-roster-groups">
+            {groups.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <Button type="submit" disabled={!selected.trim() || dirty}>
+            Открыть список
+          </Button>
+        </form>
+        {saved && (
+          <>
+            <h3>
+              {saved.group} · {names.length} чел.
+            </h3>
+            <ol className="sheet-roster-list">
+              {names.map((name, index) => (
+                <li key={index}>
+                  <span>{name}</span>
+                  <IconButton
+                    title={"Удалить " + name}
+                    onClick={() =>
+                      setNames(names.filter((_, i) => i !== index))
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </IconButton>
+                </li>
+              ))}
+            </ol>
+            <form
+              className="sheet-add-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const name = rosterInitials(addition);
+                if (!name) {
+                  setError("Введите фамилию и инициалы, например Иванов И.И.");
+                  return;
+                }
+                if (names.length >= 200) return;
+                setNames([...names, name]);
+                setAddition("");
+                setError("");
+                setStatus("");
+              }}
+            >
+              <Input
+                label="Фамилия и инициалы"
+                value={addition}
+                onChange={setAddition}
+                maxLength={160}
+                placeholder="Иванов И.И."
+              />
+              <Button
+                type="submit"
+                disabled={!addition.trim() || names.length >= 200}
+              >
+                <Plus size={16} /> Добавить в группу
+              </Button>
+            </form>
+            <div className="sheets-actions">
+              <Button
+                disabled={!dirty}
+                onClick={() =>
+                  act(async () => {
+                    load(
+                      await api(
+                        "/grade-sheets/rosters/group",
+                        { ...saved, names },
+                        "PUT",
+                      ),
+                    );
+                    setStatus("Состав группы сохранён");
+                    await onSaved();
+                  })
+                }
+              >
+                Сохранить состав
+              </Button>
+              {dirty && (
+                <Button kind="secondary" onClick={() => load(saved)}>
+                  Отменить правки
+                </Button>
+              )}
+              {differentGroup && dirty && (
+                <small>
+                  Сохраните состав, прежде чем открыть другую группу.
+                </small>
+              )}
+            </div>
+          </>
+        )}
+        <details className="sheet-import">
+          <summary>Загрузить списки групп</summary>
+          <p>
+            Выберите подготовленный файл JSON. В него входят только группы,
+            фамилии и инициалы. Уже сохранённые группы пропускаются.
+          </p>
+          <label className="sheet-import-file">
+            <span>Файл списков</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => setFile(event.target.files?.[0])}
+            />
+          </label>
+          <Button
+            disabled={!file || dirty}
+            onClick={() =>
+              act(async () => {
+                if (!file || file.size > 1_000_000)
+                  throw Error("Выберите файл списков размером до 1 МБ.");
+                let payload: unknown;
+                try {
+                  payload = JSON.parse(await file.text());
+                } catch {
+                  throw Error("Проверьте формат файла JSON.");
+                }
+                const { added, students, existing } = await api(
+                  "/grade-sheets/rosters/import",
+                  payload,
+                );
+                setStatus(
+                  `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
+                );
+                if (saved) load(await api(rosterPath(saved.group)));
+                await onSaved();
+              })
+            }
+          >
+            Загрузить списки
+          </Button>
+        </details>
+        {status && <p role="status">{status}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+    </Modal>
+  );
+}
