@@ -137,7 +137,14 @@
   margin: 18px 0;
 }
 .sheet-grid {
+  max-height: min(28rem, 55vh);
   overflow: auto;
+}
+.sheet-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
 }
 .sheet-grid table {
   width: 100%;

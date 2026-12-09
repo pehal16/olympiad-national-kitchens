@@ -120,7 +120,9 @@ export default function GradeSheets({
   const [savedRosters, setSavedRosters] = useState<RosterSummary[]>([]);
   const [editRosters, setEditRosters] = useState(false);
   const groupOnFocus = useRef("");
-  const rosterRequest = useRef(0);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const pendingRoster = useRef<Promise<void> | null>(null);
+  const automaticRows = useRef<Student[] | null>(null);
   const typingRoster = useRef(false);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogError, setCatalogError] = useState("");
@@ -148,6 +150,7 @@ export default function GradeSheets({
     setSavedRosters(await api("/grade-sheets/rosters"));
   const report = (cause: unknown) => setError((cause as Error).message);
   async function save() {
+    while (pendingRoster.current) await pendingRoster.current;
     if (pending.current) return pending.current;
     if (!current.current || !changed.current) return;
     pending.current = (async () => {
@@ -221,7 +224,8 @@ export default function GradeSheets({
     setSheet(await api("/grade-sheets/" + id));
     setDirty(false);
     typingRoster.current = false;
-    rosterRequest.current++;
+    cancelRosterFill();
+    automaticRows.current = null;
     setRoster("");
     setReview(null);
     setManual(false);
@@ -237,7 +241,8 @@ export default function GradeSheets({
     setSheet(await api("/grade-sheets", {}));
     setDirty(false);
     typingRoster.current = false;
-    rosterRequest.current++;
+    cancelRosterFill();
+    automaticRows.current = null;
     setRoster("");
     setReview(null);
     setManual(false);
@@ -266,12 +271,17 @@ export default function GradeSheets({
   const ticket =
     sheet && ["exam", "complex-exam", "qualification"].includes(sheet.type);
   const group = sheet?.group || "";
-  const rosterSummary = savedRosters.find((entry) => groupKey(entry.group) === groupKey(group));
-  const availableGroups = [...new Map([
-    ...savedRosters.map((entry) => entry.group),
-    ...(catalog?.plans.flatMap((plan) => plan.groups) ?? []),
-  ].map((name) => [groupKey(name), name])).values()]
-    .sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
+  const rosterSummary = savedRosters.find(
+    (entry) => groupKey(entry.group) === groupKey(group),
+  );
+  const availableGroups = [
+    ...new Map(
+      [
+        ...savedRosters.map((entry) => entry.group),
+        ...(catalog?.plans.flatMap((plan) => plan.groups) ?? []),
+      ].map((name) => [groupKey(name), name]),
+    ).values(),
+  ].sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
   const findPlan = (group: string) =>
     catalog?.plans.find((item) =>
       item.groups.some((name) => groupKey(name) === groupKey(group)),
@@ -302,37 +312,78 @@ export default function GradeSheets({
     )
       edit({ specialty: plan.specialty });
   }, [plan, sheet, manual, catalogMode]);
+  function cancelRosterFill() {
+    pendingRoster.current = null;
+    setRosterLoading(false);
+  }
   function setGroup(group: string) {
-    if (!sheet) return;
-    if (groupKey(group) === groupKey(sheet.group)) {
+    const value = current.current;
+    if (!value) return;
+    const key = groupKey(group);
+    if (key === groupKey(value.group)) {
       edit({ group });
       return;
     }
+    cancelRosterFill();
+    const previousPlan = findPlan(value.group);
     const match = findPlan(group);
-    if (match || plan) setManual(false);
+    const replaceAutomaticRows = automaticRows.current === value.rows;
+    if (match || previousPlan) setManual(false);
+    if (replaceAutomaticRows) {
+      automaticRows.current = null;
+      setBatch("");
+      setRowError("");
+    }
     edit({
       group,
+      ...(replaceAutomaticRows ? { rows: [] } : {}),
       ...(match
-        ? { specialty: match.specialty, ...selectionFor(match, sheet.type) }
-        : plan
+        ? { specialty: match.specialty, ...selectionFor(match, value.type) }
+        : previousPlan
           ? { specialty: "", subjects: [""], assessmentKey: "" }
           : {}),
     });
+    if (availableGroups.some((name) => groupKey(name) === key))
+      fillGroupRoster();
   }
-  async function fillGroupRoster() {
+  function fillGroupRoster() {
+    if (pendingRoster.current) return pendingRoster.current;
     const snapshot = current.current;
-    if (!snapshot?.group.trim() || snapshot.rows.length || typingRoster.current) return;
-    const key = groupKey(snapshot.group);
-    if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(snapshot.group.trim())) return;
-    const request = ++rosterRequest.current;
-    const record: GradeRoster = await api(rosterPath(snapshot.group));
-    const latest = current.current;
-    if (
-      request !== rosterRequest.current || latest?.id !== snapshot.id ||
-      groupKey(latest.group) !== key || latest.rows.length || typingRoster.current ||
-      !record.names.length
-    ) return;
-    edit({ rows: record.names.map((name) => ({ name, grade: "", ticket: "" })) });
+    const group = snapshot?.group.trim();
+    if (!snapshot || !group || snapshot.rows.length || typingRoster.current)
+      return;
+    const key = groupKey(group);
+    if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(group)) return;
+
+    setRosterLoading(true);
+    const request: Promise<void> = api(rosterPath(group))
+      .then((record: GradeRoster) => {
+        const latest = current.current;
+        if (
+          pendingRoster.current !== request ||
+          latest?.id !== snapshot.id ||
+          groupKey(latest.group) !== key ||
+          latest.rows !== snapshot.rows ||
+          typingRoster.current ||
+          !record.names.length
+        )
+          return;
+        const rows = record.names.map((name) => ({
+          name,
+          grade: "",
+          ticket: "",
+        }));
+        automaticRows.current = rows;
+        edit({ rows });
+      })
+      .catch((cause) => {
+        if (pendingRoster.current === request) report(cause);
+      })
+      .finally(() => {
+        if (pendingRoster.current === request) cancelRosterFill();
+      });
+    pendingRoster.current = request;
+    return request;
   }
 
   function changeType(type: string) {
@@ -390,7 +441,8 @@ export default function GradeSheets({
       }),
     });
     typingRoster.current = false;
-    rosterRequest.current++;
+    cancelRosterFill();
+    automaticRows.current = null;
     setRoster("");
     setReview(null);
     setError("");
@@ -499,16 +551,18 @@ export default function GradeSheets({
                 value={sheet.group}
                 list="college-grade-groups"
                 maxLength={80}
-                onChange={(value: string) => {
-                  rosterRequest.current++;
-                  setGroup(value);
+                onChange={setGroup}
+                onFocus={() => {
+                  groupOnFocus.current = groupKey(sheet.group);
                 }}
-                onFocus={() => { groupOnFocus.current = groupKey(sheet.group); }}
                 onBlur={() => {
                   const key = groupKey(current.current?.group ?? "");
-                  const label = availableGroups.find((name) => groupKey(name) === key);
-                  if (label && label !== current.current?.group) edit({ group: label });
-                  if (key !== groupOnFocus.current) void fillGroupRoster().catch(report);
+                  const label = availableGroups.find(
+                    (name) => groupKey(name) === key,
+                  );
+                  if (label && label !== current.current?.group)
+                    edit({ group: label });
+                  if (!label && key !== groupOnFocus.current) fillGroupRoster();
                 }}
                 placeholder="Введите номер или выберите группу"
                 autoComplete="off"
@@ -531,147 +585,20 @@ export default function GradeSheets({
                   if (type) changeType(type);
                 }}
               />
-              <div className="sheets-full">
-                {catalogError && <p role="status">{catalogError}</p>}
-                {!sourceAvailable && (
-                  <p className="sheet-help">
-                    Для этой формы нужен отдельный исходный бланк. Черновик
-                    можно сохранить.
-                  </p>
-                )}
-                {plan && (
-                  <p className="sheet-specialty">
-                    <span className="sheet-program-label">
-                      Специальность / профессия
-                    </span>
-                    {plan.specialty} · {catalog?.academicYear}
-                  </p>
-                )}
-                {plan && !plan.entries.length && (
-                  <p className="sheet-help">
-                    Для этой группы учебный план пока недоступен в справочнике.
-                    Подставлена специальность. Дисциплину можно внести вручную.
-                  </p>
-                )}
-                {catalog && group.trim() && !plan && (
-                  <p className="sheet-help">
-                    Группа не найдена в учебных планах {catalog.academicYear}.
-                    Проверьте номер группы или заполните реквизиты вручную.
-                  </p>
-                )}
-                {catalogMode && (
-                  <AssessmentPicker
-                    key={plan.groups[0] + ":" + sheet.type}
-                    plan={plan}
-                    type={sheet.type}
-                    value={sheet.assessmentKey || ""}
-                    onSelect={(assessmentKey, subjects) =>
-                      edit({
-                        assessmentKey,
-                        subjects,
-                        specialty: plan.specialty,
-                      })
-                    }
-                  />
-                )}
-                {!!plan?.entries.length && !catalogMode && (
-                  <Button
-                    kind="secondary"
-                    onClick={() => {
-                      setManual(false);
-                      edit({
-                        specialty: plan.specialty,
-                        subjects: [""],
-                        assessmentKey: "",
-                      });
-                    }}
-                  >
-                    Выбрать дисциплину из плана
-                  </Button>
-                )}
-              </div>
-              <Textarea
-                label="ФИО преподавателя или преподавателей"
-                rows={2}
-                value={sheet.teachers.join("\n")}
-                onChange={(text: string) =>
-                  edit({ teachers: text.split("\n") })
-                }
-              />
-              <Input
-                label="Дата аттестации"
-                type="date"
-                value={sheet.date}
-                onChange={(date: string) => edit({ date })}
-              />
             </div>
-            <details
-              className="sheet-import"
-              open={!catalogMode && !!sheet.group}
-            >
-              <summary>Реквизиты бланка</summary>
-              <div className="sheets-form">
-                {catalogMode ? (
-                  <Button
-                    kind="secondary"
-                    onClick={() => {
-                      setManual(true);
-                      edit({ assessmentKey: "" });
-                    }}
-                  >
-                    Ввести дисциплину вручную
-                  </Button>
-                ) : (
-                  <>
-                    <Input
-                      label="Специальность / профессия"
-                      value={sheet.specialty}
-                      maxLength={240}
-                      onChange={(specialty: string) => edit({ specialty })}
-                    />
-                    <Textarea
-                      label="Дисциплины / МДК, каждая с новой строки"
-                      rows={3}
-                      value={sheet.subjects.join("\n")}
-                      onChange={(text: string) =>
-                        edit({ subjects: text.split("\n") })
-                      }
-                    />
-                  </>
-                )}
-              </div>
-            </details>
-            <details open={!sheet.rows.length} className="sheet-import">
-              <summary>Вставить список группы</summary>
-              <Textarea
-                label="ФИО студентов"
-                value={roster}
-                rows={5}
-                maxLength={45_000}
-                onChange={(value: string) => {
-                  typingRoster.current = !!value.trim();
-                  rosterRequest.current++;
-                  setRoster(value);
-                }}
-                placeholder={"Иванов Иван Иванович, Петрова Анна Сергеевна"}
-              />
-              <p>
-                Подойдёт таблица из Word или Excel, нумерованный список, строка
-                с именами или текст с переносами.{" "}
-                {ticket &&
-                  "Чтобы загрузить билеты вместе с ФИО, назовите колонку «Билет»."}
-              </p>
-              <Button disabled={!roster.trim()} onClick={() => reviewRoster()}>
-                Разобрать список
-              </Button>
-            </details>
             <div className="sheets-row-tools">
               <strong>Студентов — {sheet.rows.length}</strong>
-              {!!rosterSummary?.count && !sheet.rows.length && !roster.trim() && (
-                <Button kind="secondary" onClick={() => fillGroupRoster().catch(report)}>
-                  Подставить список группы ({rosterSummary.count})
-                </Button>
+              {rosterLoading && (
+                <small role="status">Загружаем список группы…</small>
               )}
+              {!rosterLoading &&
+                !!rosterSummary?.count &&
+                !sheet.rows.length &&
+                !roster.trim() && (
+                  <Button kind="secondary" onClick={fillGroupRoster}>
+                    Подставить список группы ({rosterSummary.count})
+                  </Button>
+                )}
               <Button
                 kind="secondary"
                 disabled={sheet.rows.length >= 200 || newStudent !== null}
@@ -873,6 +800,141 @@ export default function GradeSheets({
                 </p>
               </>
             )}
+            <details open={!sheet.rows.length} className="sheet-import">
+              <summary>Вставить список группы</summary>
+              <Textarea
+                label="ФИО студентов"
+                value={roster}
+                rows={5}
+                maxLength={45_000}
+                onChange={(value: string) => {
+                  typingRoster.current = !!value.trim();
+                  cancelRosterFill();
+                  setRoster(value);
+                }}
+                placeholder={"Иванов Иван Иванович, Петрова Анна Сергеевна"}
+              />
+              <p>
+                Подойдёт таблица из Word или Excel, нумерованный список, строка
+                с именами или текст с переносами.{" "}
+                {ticket &&
+                  "Чтобы загрузить билеты вместе с ФИО, назовите колонку «Билет»."}
+              </p>
+              <Button disabled={!roster.trim()} onClick={() => reviewRoster()}>
+                Разобрать список
+              </Button>
+            </details>
+            <div className="sheets-form">
+              <div className="sheets-full">
+                {catalogError && <p role="status">{catalogError}</p>}
+                {!sourceAvailable && (
+                  <p className="sheet-help">
+                    Для этой формы нужен отдельный исходный бланк. Черновик
+                    можно сохранить.
+                  </p>
+                )}
+                {plan && (
+                  <p className="sheet-specialty">
+                    <span className="sheet-program-label">
+                      Специальность / профессия
+                    </span>
+                    {plan.specialty} · {catalog?.academicYear}
+                  </p>
+                )}
+                {plan && !plan.entries.length && (
+                  <p className="sheet-help">
+                    Для этой группы учебный план пока недоступен в справочнике.
+                    Подставлена специальность. Дисциплину можно внести вручную.
+                  </p>
+                )}
+                {catalog && group.trim() && !plan && (
+                  <p className="sheet-help">
+                    Группа не найдена в учебных планах {catalog.academicYear}.
+                    Проверьте номер группы или заполните реквизиты вручную.
+                  </p>
+                )}
+                {catalogMode && (
+                  <AssessmentPicker
+                    key={plan.groups[0] + ":" + sheet.type}
+                    plan={plan}
+                    type={sheet.type}
+                    value={sheet.assessmentKey || ""}
+                    onSelect={(assessmentKey, subjects) =>
+                      edit({
+                        assessmentKey,
+                        subjects,
+                        specialty: plan.specialty,
+                      })
+                    }
+                  />
+                )}
+                {!!plan?.entries.length && !catalogMode && (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(false);
+                      edit({
+                        specialty: plan.specialty,
+                        subjects: [""],
+                        assessmentKey: "",
+                      });
+                    }}
+                  >
+                    Выбрать дисциплину из плана
+                  </Button>
+                )}
+              </div>
+              <Textarea
+                label="ФИО преподавателя или преподавателей"
+                rows={2}
+                value={sheet.teachers.join("\n")}
+                onChange={(text: string) =>
+                  edit({ teachers: text.split("\n") })
+                }
+              />
+              <Input
+                label="Дата аттестации"
+                type="date"
+                value={sheet.date}
+                onChange={(date: string) => edit({ date })}
+              />
+            </div>
+            <details
+              className="sheet-import"
+              open={!catalogMode && !!sheet.group}
+            >
+              <summary>Реквизиты бланка</summary>
+              <div className="sheets-form">
+                {catalogMode ? (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(true);
+                      edit({ assessmentKey: "" });
+                    }}
+                  >
+                    Ввести дисциплину вручную
+                  </Button>
+                ) : (
+                  <>
+                    <Input
+                      label="Специальность / профессия"
+                      value={sheet.specialty}
+                      maxLength={240}
+                      onChange={(specialty: string) => edit({ specialty })}
+                    />
+                    <Textarea
+                      label="Дисциплины / МДК, каждая с новой строки"
+                      rows={3}
+                      value={sheet.subjects.join("\n")}
+                      onChange={(text: string) =>
+                        edit({ subjects: text.split("\n") })
+                      }
+                    />
+                  </>
+                )}
+              </div>
+            </details>
             <div className="sheets-actions">
               <Button
                 disabled={!sourceAvailable}
@@ -922,8 +984,12 @@ export default function GradeSheets({
         </section>
       )}
       {editRosters && (
-        <GradeRosterEditor group={group} groups={availableGroups}
-          onSaved={refreshRosters} onClose={() => setEditRosters(false)} />
+        <GradeRosterEditor
+          group={group}
+          groups={availableGroups}
+          onSaved={refreshRosters}
+          onClose={() => setEditRosters(false)}
+        />
       )}
       {review && (
         <RosterReview
