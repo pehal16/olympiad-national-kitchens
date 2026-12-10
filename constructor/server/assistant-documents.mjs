@@ -1,8 +1,9 @@
 import { load } from "cheerio";
 import { unzipSync } from "fflate";
 import path from "node:path";
+import { maxSourceBytes } from "../shared/assistant-sources-files.mjs";
 
-export const maxLectureBytes = 5 * 1024 * 1024;
+export const maxLectureBytes = maxSourceBytes;
 const maxPages = 100;
 export const maxLectureText = 240_000;
 
@@ -97,7 +98,7 @@ function officeMath($, node) {
     .join("");
 }
 
-function wordText(bytes) {
+export function wordParagraphs(bytes) {
   const parts = unzipSync(bytes, {
     filter(entry) {
       return (
@@ -127,11 +128,10 @@ function wordText(bytes) {
         .get()
         .join(""),
     )
-    .get()
-    .join("\n");
+    .get();
 }
 
-export async function readPdfPages(bytes) {
+export async function readPdfPages(bytes, { scan = false } = {}) {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({
     data: new Uint8Array(bytes),
@@ -153,7 +153,9 @@ export async function readPdfPages(bytes) {
           .map((item) => (item.str ?? "") + (item.hasEOL ? "\n" : " "))
           .join(""),
       );
-      if (text) pages.push({ locator: "с. " + page, text });
+      if (scan && text.length < 30) {
+        pages.push({ locator: "с. " + page, text, ocrPage: page });
+      } else if (text) pages.push({ locator: "с. " + page, text });
     }
     if (!pages.length)
       throw new Error(
@@ -179,7 +181,7 @@ export async function readLectures(files) {
       if (extension === ".pdf") {
         pages = await readPdfPages(file.buffer);
       } else if (extension === ".docx") {
-        pages = [{ locator: "", text: normalize(wordText(file.buffer)) }];
+        pages = [{ locator: "", text: normalize(wordParagraphs(file.buffer).join("\n")) }];
       } else if (extension === ".txt" || extension === ".md") {
         pages = [{ locator: "", text: normalize(plainText(file.buffer)) }];
       } else {

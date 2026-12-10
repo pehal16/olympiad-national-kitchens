@@ -50,6 +50,14 @@ import {
   openAssistantHistory,
 } from "../../shared/assistant-history.mjs";
 import {
+  comparisonPrompt,
+  directReconciliationEdit,
+  readReconciliation,
+  reconciliationSources,
+  reviseReconciliation,
+} from "../../shared/assistant-reconciliation.mjs";
+import { scanSource } from "./assistant-scan.mjs";
+import {
   defaultModel,
   ollamaRequest,
   ollamaTestRequest,
@@ -270,10 +278,11 @@ async function generate(input) {
   }
 }
 
-async function structured(body, timeout = 100_000) {
+async function structured(body, timeout = 100_000, signal) {
   const result = await json(ollama + "/api/generate", {
     body,
     timeout,
+    signal,
   });
   if (result.done !== true || result.done_reason === "length") return null;
   try {
@@ -746,13 +755,84 @@ async function createPictures(input, intent, runtime, single = false) {
   }
 }
 
+async function prepareScans(input, runtime) {
+  const scans = [];
+  for (const { sourceId, scanPages } of input.attachments || []) {
+    if (!sourceId || !scanPages?.length) continue;
+    runtime.setStage("read");
+    const file = runtime.history?.sources.read(input.scope.owner, input.scope.thread, sourceId);
+    let pages = file?.ocr;
+    const timeout = Math.min(65_000, (runtime.deadline ?? Infinity) - Date.now() - 90_000);
+    if (!pages && file && timeout > 1000 && !runtime.signal.aborted) {
+      pages = await scanSource(file, scanPages, { signal: runtime.signal, timeout }).catch(() => null);
+      if (pages?.length === scanPages.length && pages.every(({ text }) => text))
+        runtime.history.sources.cacheOcr(input.scope.owner, input.scope.thread, sourceId, pages);
+    }
+    const recognized = (pages || []).filter(({ text }) => text);
+    scans.push({
+      id: sourceId,
+      incomplete: recognized.length < scanPages.length,
+      excerpts: recognized.flatMap(({ page, text }) => {
+        const locator = page ? "с. " + page + " (распознано)" : "скан (распознано)";
+        const parts = text.match(/[^\n]+(?:\n(?!\n)[^\n]+){0,7}/gu) || [];
+        return parts.map((part) => ({ locator, text: part.slice(0, 900) }));
+      }).slice(0, 6),
+    });
+  }
+  return scans;
+}
+
+async function compareFiles(input, runtime, scans) {
+  const previous = input.reconciliation === "revise" ? input.previousReport : null;
+  const exactEdit = previous && directReconciliationEdit(input.message, previous);
+  if (exactEdit) return { action: "reconciliation", report: exactEdit };
+  const sources = reconciliationSources(input.attachments, scans);
+  const { prompt, schema, system } = comparisonPrompt(input.message, sources, previous);
+  const check = (result) => previous
+    ? reviseReconciliation(result, previous)
+    : readReconciliation(result, sources).rows.length > 0;
+  runtime.setStage("generate");
+  const budget = () => (runtime.deadline ?? Infinity) - Date.now() - 5_000;
+  let report = null;
+  if (budget() > 1000 && !runtime.signal.aborted) {
+    const raw = await qwenComplete({
+      model: "qwen4-35b-a3b",
+      temperature: 0,
+      reasoning_effort: "off",
+      max_tokens: 2900,
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "file_reconciliation", strict: true, schema },
+      },
+      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+    }, runtime.signal, Math.min(78_000, budget())).catch(() => "");
+    try { report = JSON.parse(raw); } catch { /* Try the local reserve model. */ }
+  }
+  if (!check(report) && budget() > 1000 && !runtime.signal.aborted) {
+    report = await structured({
+      model, prompt, system, format: schema, stream: false, think: false,
+      options: { temperature: 0, num_ctx: 12288, num_predict: 2900 },
+    }, Math.min(70_000, budget()), runtime.signal).catch(() => null);
+  }
+  if (runtime.signal.aborted) return null;
+  runtime.setStage("validate");
+  return { action: "reconciliation", report, scans };
+}
+
 async function generateIntentChat(input, runtime) {
   if (input.retryIllustration)
     return {
       action: "image",
       ...(await createPictures(input, { action: "image" }, runtime, true)),
     };
+  const scans = input.reconciliation === "revise" ? [] : await prepareScans(input, runtime);
+  if (runtime.signal.aborted) return null;
+  if (input.reconciliation) return compareFiles(input, runtime, scans);
   const { scope, imageScope, ...context } = input;
+  if (scans.length) context.attachments = context.attachments.map((file) => {
+    const scan = scans.find(({ id }) => id === file.sourceId);
+    return scan ? { ...file, excerpts: [...scan.excerpts, ...file.excerpts] } : file;
+  });
   const { setStage } = runtime;
   const direct = explicitIntent(context);
   if (!direct || ["chat", "create", "artifact"].includes(direct.action)) {
@@ -892,7 +972,7 @@ async function serveHistory(endpoint, history) {
     try {
       const { job } = await endpoint(
         "/history/claim",
-        { identity: history.identity },
+        { identity: history.identity, sourceFiles: true },
         14000,
         historyWireBytes,
       );

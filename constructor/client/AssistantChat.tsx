@@ -33,8 +33,9 @@ type Turn = {
   role: "user" | "assistant";
   text: string;
   attachments?: string[];
+  sources?: Link[];
   projects?: Link[];
-  artifact?: { title: string; format: "html" | "docx" | "md" };
+  artifact?: { title: string; format: "html" | "docx" | "md"; reconciliation?: boolean };
   picture?: Picture;
   pictures?: Picture[];
   retry?: string;
@@ -146,6 +147,7 @@ export default function AssistantChat({
   const [effort, setEffort] = useState<keyof typeof chatEfforts>("standard");
   const [webSearch, setWebSearch] = useState(false);
   const [historyOnline, setHistoryOnline] = useState<boolean | null>(null);
+  const [sourceFilesOnline, setSourceFilesOnline] = useState(false);
   const [imageOnline, setImageOnline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(initialThread));
@@ -217,6 +219,7 @@ export default function AssistantChat({
           setStatus(value.chatOnline === true);
           setQwenOnline(value.qwenOnline === true);
           setHistoryOnline(value.historyOnline === true);
+          setSourceFilesOnline(value.sourceFilesOnline === true);
           setImageOnline(value.imageOnline === true);
         })
         .catch(() => {
@@ -224,6 +227,7 @@ export default function AssistantChat({
           setStatus(false);
           setQwenOnline(false);
           setHistoryOnline(false);
+          setSourceFilesOnline(false);
           setImageOnline(false);
         });
     void heartbeat();
@@ -467,6 +471,7 @@ export default function AssistantChat({
       ? [thread.target, ...projects]
       : projects;
   const progress = thread?.pending?.progress;
+  const latestDocument = thread?.messages.slice().reverse().find((turn) => turn.artifact)?.id;
   const suggestion = (text: string) => {
     setMessage(text);
     composer.current?.focus();
@@ -664,7 +669,15 @@ export default function AssistantChat({
                   <ul className="chat-attachments">
                     {turn.attachments.map((file, index) => (
                       <li key={index}>
-                        <Paperclip size={14} /> {file}
+                        <Paperclip size={14} />
+                        {turn.sources?.[index] ? (
+                          <a
+                            href={API_BASE + route + "/" + thread.id + "/sources/" + turn.sources[index].id}
+                            download={file}
+                          >
+                            {file}
+                          </a>
+                        ) : <span>{file}</span>}
                       </li>
                     ))}
                   </ul>
@@ -689,8 +702,16 @@ export default function AssistantChat({
                       <Download aria-hidden="true" size={16} />
                       {downloading === turn.id
                         ? "Загружаю…"
-                        : "Скачать " + turn.artifact.format.toUpperCase()}
+                        : "Скачать " + (turn.artifact.format === "docx" ? "Word" : turn.artifact.format.toUpperCase())}
                     </Button>
+                    {turn.artifact.reconciliation && turn.id === latestDocument && (
+                      <Button disabled={busy || isWorking} onClick={() => {
+                        if (!message.trim()) setMessage("Поправь отчёт. ");
+                        composer.current?.focus();
+                      }}>
+                        Править в чате
+                      </Button>
+                    )}
                   </div>
                 )}
                 {(turn.pictures || (turn.picture ? [turn.picture] : [])).map(
@@ -914,15 +935,15 @@ export default function AssistantChat({
               hidden
               ref={fileInput}
               multiple
-              accept=".pdf,.docx,.txt,.md"
+              accept={sourceFilesOnline ? ".xlsx,.pdf,.png,.jpg,.jpeg,.docx,.txt,.md" : ".pdf,.docx,.txt,.md"}
               onChange={(event) => attach(event.target.files)}
             />
             <Button
-              title="PDF, DOCX, TXT или MD"
+              title={sourceFilesOnline ? "Excel, Word, PDF, PNG, JPG, TXT или MD" : "PDF, DOCX, TXT или MD"}
               disabled={busy || loading || isWorking}
               onClick={() => fileInput.current?.click()}
             >
-              <Paperclip size={17} /> Документы
+              <Paperclip size={17} /> Прикрепить файлы
             </Button>
             {qwenOnline && (
               <>

@@ -191,6 +191,8 @@ if ($Mode -eq 'Install') {
     $sources = @{
         $PSCommandPath = $installedStarter
         (Join-Path $PSScriptRoot 'worker.mjs') = $workerScript
+        (Join-Path $PSScriptRoot 'assistant-scan.mjs') = (Join-Path $installedScripts 'assistant-scan.mjs')
+        (Join-Path $PSScriptRoot 'Read-AssistantScan.ps1') = (Join-Path $installedScripts 'Read-AssistantScan.ps1')
         (Join-Path $PSScriptRoot '..\..\shared\assistant.mjs') = (Join-Path $app 'shared\assistant.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-work.mjs') = (Join-Path $app 'shared\assistant-work.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-chat.mjs') = (Join-Path $app 'shared\assistant-chat.mjs')
@@ -202,6 +204,9 @@ if ($Mode -eq 'Install') {
         (Join-Path $PSScriptRoot '..\..\shared\assistant-jobs.mjs') = (Join-Path $app 'shared\assistant-jobs.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-math.mjs') = (Join-Path $app 'shared\assistant-math.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-history.mjs') = (Join-Path $app 'shared\assistant-history.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-file-store.mjs') = (Join-Path $app 'shared\assistant-file-store.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-sources-files.mjs') = (Join-Path $app 'shared\assistant-sources-files.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-reconciliation.mjs') = (Join-Path $app 'shared\assistant-reconciliation.mjs')
     }
     foreach ($source in $sources.Keys) {
         $resolved = (Resolve-Path -LiteralPath $source).Path

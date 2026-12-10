@@ -19,6 +19,7 @@ import {
 import { assistantQuestions } from "../shared/authoring.js";
 import { project as draftProject } from "../shared/catalog.js";
 import { maxLectureBytes, readLectures } from "./assistant-documents.mjs";
+import { readChatUploads } from "./assistant-upload.mjs";
 import { researchWorkGroup, searchAssistantWeb } from "./assistant-sources.mjs";
 import { registerAssistantHistory } from "./assistant-history.mjs";
 import {
@@ -404,6 +405,7 @@ export function registerAssistant(
         chatOnline: enabled && online(false, false, true) && history.online(),
         qwenOnline: enabled && history.online() && Date.now() - lastQwenReady < heartbeatMs,
         historyOnline: history.online(),
+        sourceFilesOnline: history.sourceOnline(),
         imageOnline:
           history.online() && Date.now() - lastImageReady < heartbeatMs,
         imageBusy: [...jobs.values()].some(
@@ -550,7 +552,7 @@ export function registerAssistant(
   const workBody = express.json({ limit: "64kb" });
   const worksRoute = api + "/assistant/works";
 
-  async function parseMaterials(req, res) {
+  async function parseMaterials(req, res, retainSources = false) {
     fail(
       !reading.has(req.user.id) && reading.size < 2,
       "Помощник читает документы. Попробуйте через минуту.",
@@ -572,7 +574,7 @@ export function registerAssistant(
           else resolve();
         });
       });
-      return await readLectures(req.files);
+      return await (retainSources ? readChatUploads(req.files) : readLectures(req.files));
     } finally {
       reading.delete(req.user.id);
     }

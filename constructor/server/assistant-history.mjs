@@ -6,6 +6,7 @@ import {
   historyWireBytes,
 } from "../shared/assistant-history.mjs";
 import { fail, safeEqual, token } from "./util.mjs";
+import { sourceChunkBytes } from "../shared/assistant-sources-files.mjs";
 
 const offline = "История недоступна. Проверьте, включён ли компьютер колледжа.";
 const errors = {
@@ -14,6 +15,8 @@ const errors = {
     "Чат изменился. Откройте его заново и повторите действие.",
   ],
   history_full: [409, "Удалите один из старых чатов и повторите попытку."],
+  source_full: [409, "Хранилище вложений заполнено. Освободите место, удалив ненужный чат."],
+  source_invalid: [409, "Вложение не сохранилось целиком. Прикрепите файл ещё раз."],
 };
 const legacyRows =
   "SELECT id, owner, revision, data, updated FROM objects WHERE kind=? ORDER BY id";
@@ -26,6 +29,7 @@ export function registerAssistantHistory(
   let poll;
   let lastSeen = 0;
   let identity = "";
+  let sourceFiles = false;
   let migrated;
   let migrating;
   let retryAt = 0;
@@ -122,6 +126,7 @@ export function registerAssistantHistory(
         409,
       );
       identity = device;
+      sourceFiles = req.body?.sourceFiles === true;
       lastSeen = Date.now();
       const queued = [...requests.values()].find((item) => !item.lease);
       const job = await new Promise((resolve) => {
@@ -192,6 +197,18 @@ export function registerAssistantHistory(
 
   return {
     online,
+    sourceOnline: () => online() && sourceFiles,
+    async stageSource(owner, thread, document, bytes) {
+      const { sourceId: id, title, mime, size, hash } = document;
+      for (let offset = 0, part = 0; offset < bytes.length; offset += sourceChunkBytes, part++) {
+        await call("source_put", {
+          owner, thread, id, title, mime, size, hash, part,
+          encoded: bytes.subarray(offset, offset + sourceChunkBytes).toString("base64"),
+        });
+      }
+    },
+    dropSource: (owner, thread, id) => call("source_drop", { owner, thread, id }),
+    sourcePart: (owner, thread, id, part) => call("source_get", { owner, thread, id, part }),
     rules: (owner) => call("rules_get", { owner }),
     saveRules: (owner, rules) => call("rules_put", { owner, rules }),
     picture: (owner, thread, id) => call("picture_get", { owner, thread, id }),
@@ -199,9 +216,9 @@ export function registerAssistantHistory(
     async get(owner, id) {
       return decode(await call("get", { owner, id }));
     },
-    async put(id, owner, revision, data) {
+    async put(id, owner, revision, data, sources) {
       return decode(
-        await call("put", { id, owner, revision, data: JSON.stringify(data) }),
+        await call("put", { id, owner, revision, data: JSON.stringify(data), sources }),
       );
     },
     remove: (owner, id, revision) => call("remove", { owner, id, revision }),

@@ -606,7 +606,18 @@ function wordTable({ headers, rows }, formula) {
   );
 }
 
-function wordParts({ title, summary, sections }, formula) {
+function wordParts({ title, summary, sections }, formula, references) {
+  const links = references.map(({ title, url }, index) => ({
+    id: "source" + (index + 1),
+    label: "[" + (index + 1) + "] " + title,
+    url,
+  }));
+  const sources = links.length
+    ? wordParagraph("Исходные файлы", "Heading1") + links.map(({ id, label }) =>
+      '<w:p><w:hyperlink r:id="' + id + '"><w:r><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr>' +
+      '<w:t xml:space="preserve">' + escapeMarkup(label) + "</w:t></w:r></w:hyperlink></w:p>",
+    ).join("")
+    : "";
   const body =
     wordParagraph(title, "Title", false, false, formula) +
     (summary ? wordParagraph(summary, "Subtitle", false, false, formula) : "") +
@@ -624,7 +635,7 @@ function wordParts({ title, summary, sections }, formula) {
             .join("") +
           (table ? wordTable(table, formula) : ""),
       )
-      .join("");
+      .join("") + sources;
   return {
     "[Content_Types].xml":
       xml +
@@ -659,13 +670,18 @@ function wordParts({ title, summary, sections }, formula) {
       'styles" Target="styles.xml"/>' +
       '<Relationship Id="rId2" Type="' +
       wordRels +
-      'numbering" Target="numbering.xml"/></Relationships>',
+      'numbering" Target="numbering.xml"/>' +
+      links.map(({ id, url }) => '<Relationship Id="' + id + '" Type="' + wordRels +
+        'hyperlink" Target="' + escapeMarkup(url) + '" TargetMode="External"/>').join("") +
+      "</Relationships>",
     "word/document.xml":
       xml +
       '<w:document xmlns:w="' +
       word +
       '" xmlns:m="' +
       officeMath +
+      '" xmlns:r="' +
+      wordRels.slice(0, -1) +
       '"><w:body>' +
       body +
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>',
@@ -776,7 +792,7 @@ async function formulaRenderer(artifact) {
   };
 }
 
-export async function artifactDownload(artifact, { png } = {}) {
+export async function artifactDownload(artifact, { png, references = [] } = {}) {
   const normalized = readArtifact(artifact);
   if (!normalized) throw new TypeError("Недопустимая структура документа.");
   const formula =
@@ -784,7 +800,7 @@ export async function artifactDownload(artifact, { png } = {}) {
   if (normalized.format === "docx") {
     const { zipSync, strToU8 } = await import("fflate");
     const entries = Object.fromEntries(
-      Object.entries(wordParts(normalized, formula)).map(([name, value]) => [
+      Object.entries(wordParts(normalized, formula, references)).map(([name, value]) => [
         name,
         strToU8(value),
       ]),

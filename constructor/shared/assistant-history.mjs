@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { maxAssistantImageBytes } from "./assistant-image.mjs";
+import { openSourceFiles } from "./assistant-file-store.mjs";
 
 export const historyKind = "assistant_chat";
 export const historyMarker = "assistantHistoryLocalV1";
@@ -113,6 +114,7 @@ export function openAssistantHistory(file) {
         );
     END;
   `);
+  const sources = openSourceFiles(db);
   db.prepare("INSERT OR IGNORE INTO metadata VALUES('identity', ?)").run(
     randomUUID(),
   );
@@ -183,6 +185,8 @@ export function openAssistantHistory(file) {
   function perform({ operation, value }) {
     if (operation === "seal") return seal(value);
     if (!historyId(value?.owner)) throw issue("invalid_history");
+    if (["source_put", "source_get", "source_drop"].includes(operation))
+      return sources.perform(operation, value);
     if (operation === "picture_get") {
       if (!historyId(value.id) || !historyId(value.thread))
         throw issue("invalid_history");
@@ -222,16 +226,26 @@ export function openAssistantHistory(file) {
       if (!previous) insert.run(id, owner, value.revision, data, value.updated);
       return historyFingerprint([current.get(id, owner)]).digest;
     }
-    const updated = new Date().toISOString();
-    if (value.revision === null) {
-      if (countForOwner.get(owner).total >= 60) throw issue("history_full");
-      if (previous) throw issue("revision_conflict");
-      insert.run(id, owner, 0, data, updated);
-    } else if (
-      !update.run(value.revision + 1, data, updated, id, owner, value.revision)
-        .changes
-    ) {
-      throw issue("revision_conflict");
+    const sourceIds = value.sources;
+    if (sourceIds) db.exec("BEGIN IMMEDIATE");
+    try {
+      const updated = new Date().toISOString();
+      if (value.revision === null) {
+        if (countForOwner.get(owner).total >= 60) throw issue("history_full");
+        if (previous) throw issue("revision_conflict");
+        insert.run(id, owner, 0, data, updated);
+      } else if (
+        !update.run(value.revision + 1, data, updated, id, owner, value.revision).changes
+      ) {
+        throw issue("revision_conflict");
+      }
+      if (sourceIds) {
+        sources.commit(owner, id, sourceIds);
+        db.exec("COMMIT");
+      }
+    } catch (error) {
+      if (sourceIds) db.exec("ROLLBACK");
+      throw error;
     }
     return current.get(id, owner);
   }
@@ -239,6 +253,7 @@ export function openAssistantHistory(file) {
   return {
     identity,
     perform,
+    sources,
     readPicture(owner, thread, key) {
       if (![owner, thread, key].every(historyId)) return null;
       const png = picture.get(key, owner, thread)?.png;

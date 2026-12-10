@@ -302,9 +302,13 @@
   max-width: 100%;
   font-size: 0.88rem;
 }
-.chat-attachments li span {
+.chat-attachments li span,
+.chat-attachments li a {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.chat-attachments li a {
+  color: #155a49;
 }
 @media (max-width: 720px) {
   .chat-layout {

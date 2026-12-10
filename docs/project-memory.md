@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-10
 
+## Source files and reconciliation in the teacher chat (2026-12-10)
+
+- Chat accepts XLSX, DOCX, PDF, PNG and JPEG along with existing TXT and Markdown. Each upload keeps its original bytes in the iRU history SQLite under the owning chat. The cabinet parses bounded text and workbook data in memory and relays the original in bounded chunks. A completed upload and the chat turn are committed together. Deleting a chat deletes its source files and OCR cache.
+- Windows OCR on iRU reads Russian-language image scans and image-only PDF pages. It preserves page locations and caches successful recognition locally. The first release handles up to five files of 5 MiB and 16 scanned pages per request. Excel reads visible worksheets and stored formula results. The chat preserves worksheet, row, cell, page and paragraph references where available.
+- A comparison request produces editable Word with a table of supported values, distinct results for matches, differences and a single source, and authenticated links to the original files. The model's values must occur in their quoted source passages. The same chat can revise the title, presented rows and conclusion while retaining the checked values and original links. New requests to check data use the active source files.
+- Acceptance exercised real Windows OCR and model inference on iRU with an XLSX, scanned PDF and DOCX, downloaded the exact original bytes, rejected a different teacher's access, opened both Word versions and reopened the chat. The original source storage and history remain on the college PC.
+
 ## Course semesters, planned workload and register preview (2026-12-10)
 
 - The saved period remains the autumn or spring slot of the academic year. The editor, saved registers, import review, print preview, Excel worksheet and filename use the course's actual semester numbers. For 1-ТД-24 in 2026/27 the two slots are semesters 5 and 6. Switching group or current-year semester preserves the existing register and opens the destination as a separate draft.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import { assistantRounds } from "../shared/authoring.js";
 import { project as draftProject, TYPES } from "../shared/catalog.js";
@@ -20,6 +21,14 @@ import {
   readWorkBrief,
 } from "../shared/assistant-intent.mjs";
 import { readEvidence } from "../shared/assistant-evidence.mjs";
+import {
+  readReconciliation,
+  reconciliationArtifact,
+  reconciliationMode,
+  reconciliationSources,
+  reviseReconciliation,
+} from "../shared/assistant-reconciliation.mjs";
+import { sourceChunkBytes } from "../shared/assistant-sources-files.mjs";
 import { assistantFailure } from "../shared/assistant-jobs.mjs";
 import {
   imageIntent,
@@ -281,9 +290,9 @@ export function registerAssistantChat(
   const privateRoute = (callback) =>
     wrap((req, res) => serial(req.user.id, () => callback(req, res)));
 
-  function save(thread, data) {
+  function save(thread, data, sources) {
     const { id: key, owner, revision, updatedAt, ...content } = thread;
-    return history.put(key, owner, revision, { ...content, ...data });
+    return history.put(key, owner, revision, { ...content, ...data }, sources);
   }
 
   function append(thread, role, text, data = {}, extra = {}) {
@@ -293,7 +302,26 @@ export function registerAssistantChat(
       ...(data.messages || thread.messages),
       { id: key, role, text, ...extra },
     ].slice(-40);
-    return save(thread, { ...data, messages });
+    return save(thread, { ...data, messages }, extra.sources?.map(({ id }) => id));
+  }
+
+  async function appendUser(thread, text, data, attachments, uploads) {
+    if (!uploads.length) return append(thread, "user", text, data, { attachments });
+    const sources = uploads.map(({ document }) => ({
+      id: document.sourceId, title: document.title, mime: document.mime,
+      size: document.size, hash: document.hash,
+    }));
+    try {
+      for (const { document, bytes } of uploads) {
+        await history.stageSource(thread.owner, thread.id, document, bytes);
+      }
+      return await append(thread, "user", text, {
+        ...data, sourceFiles: [...(thread.sourceFiles || []), ...sources],
+      }, { attachments, sources: sources.map(({ id, title }) => ({ id, title })) });
+    } catch (error) {
+      await Promise.allSettled(sources.map(({ id }) => history.dropSource(thread.owner, thread.id, id)));
+      throw error;
+    }
   }
 
   async function current(user, key) {
@@ -318,11 +346,11 @@ export function registerAssistantChat(
       id: thread.id,
       title: thread.title,
       target: thread.target,
-      messages: thread.messages.map(({ artifact, ...message }) =>
+      messages: thread.messages.map(({ artifact, comparison, ...message }) =>
         artifact
           ? {
               ...message,
-              artifact: { title: artifact.title, format: artifact.format },
+              artifact: { title: artifact.title, format: artifact.format, ...(comparison ? { reconciliation: true } : {}) },
             }
           : message,
       ),
@@ -387,6 +415,32 @@ export function registerAssistantChat(
   );
 
   app.get(
+    route + "/:threadId/sources/:sourceId",
+    auth,
+    privateRoute(async (req, res) => {
+      const thread = await current(req.user, req.params.threadId);
+      const source = (thread.sourceFiles || []).find(({ id }) => id === req.params.sourceId);
+      fail(source, "Исходный файл не найден.", 404);
+      const parts = [];
+      for (let offset = 0, part = 0; offset < source.size; offset += sourceChunkBytes, part++) {
+        if (res.destroyed) return;
+        const encoded = await history.sourcePart(req.user.id, thread.id, source.id, part);
+        fail(typeof encoded === "string", "Исходный файл недоступен.", 404);
+        parts.push(Buffer.from(encoded, "base64"));
+      }
+      const bytes = Buffer.concat(parts);
+      fail(bytes.length === source.size && createHash("sha256").update(bytes).digest("hex") === source.hash,
+        "Файл не прошёл проверку целостности.", 503);
+      res.set("Cache-Control", "private, no-store");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.attachment(source.title);
+      res.set("Content-Type", source.mime);
+      res.send(bytes);
+    }),
+  );
+
+  app.get(
     route + "/:threadId/turns/:turnId/document",
     auth,
     privateRoute(async (req, res) => {
@@ -397,8 +451,14 @@ export function registerAssistantChat(
       const illustration = turn.illustrationId
         ? await history.picture(req.user.id, thread.id, turn.illustrationId)
         : null;
+      const origin = process.env.CONSTRUCTOR_PUBLIC_ORIGIN || req.protocol + "://" + req.get("host");
+      const references = (turn.comparison?.files || []).map(({ id, title }) => ({
+        title,
+        url: new URL(route + "/" + thread.id + "/sources/" + id, origin).href,
+      }));
       const file = await artifactDownload(artifact, {
         png: illustration ? Buffer.from(illustration, "base64") : undefined,
+        references,
       });
       res.set("Cache-Control", "private, no-store");
       res.set("X-Content-Type-Options", "nosniff");
@@ -563,7 +623,10 @@ export function registerAssistantChat(
       );
       if (key) await current(user, key);
       checkQueue(user.id);
-      const incoming = await parseMaterials(req, res);
+      const retain = history.sourceOnline();
+      const parsed = await parseMaterials(req, res, retain);
+      const uploads = retain ? parsed : [];
+      const incoming = retain ? uploads.map(({ document }) => document) : parsed;
       if (res.destroyed) return;
       const original = req.body?.instruction;
       fail(
@@ -640,9 +703,11 @@ export function registerAssistantChat(
         ? thread.title
         : text.replace(/\s+/g, " ").slice(0, 84);
       const attachments = incoming.map(({ title }) => title);
-      const previousArtifact = thread.messages.findLast(
+      const previousDocument = thread.messages.findLast(
         (item) => item.artifact,
-      )?.artifact;
+      );
+      const previousArtifact = previousDocument?.artifact;
+      const previousReport = previousDocument?.comparison;
       const artifactFormat = artifactIntent({
         message: text,
         previousArtifact,
@@ -684,6 +749,8 @@ export function registerAssistantChat(
         : incoming.length
           ? incoming
           : thread.materials || [];
+      const reconciliation = reconciliationMode(text, documents.filter(({ sourceId }) => sourceId).length,
+        previousReport, Boolean(incoming.length));
       if (clarification) {
         fail(
           text.length <= 2500,
@@ -704,17 +771,18 @@ export function registerAssistantChat(
       const searchText = followupSearch(thread, text, clarification);
       if (
         clarification?.kind === "work" &&
+        !reconciliation &&
         !artifactFormat &&
         !wantsImage &&
         pending?.work &&
         (targetId || "") === (thread.target?.id || "")
       ) {
-        const updated = await append(
+        const updated = await appendUser(
           thread,
-          "user",
           text,
           { materials: documents, clarification: null },
-          { attachments },
+          attachments,
+          uploads,
         );
         pending.documents = documents;
         pending.input.lectures = lectureList(documents, searchText);
@@ -740,7 +808,8 @@ export function registerAssistantChat(
           kind: "chat",
           intentV2: true,
           ...(effort ? { effort } : {}),
-          ...(webSearch ? { webSearch: true } : {}),
+          ...(webSearch && !reconciliation ? { webSearch: true } : {}),
+          ...(reconciliation ? { reconciliation, previousReport } : {}),
           ...(illustrate ? { retryIllustration: true } : {}),
           scope: { owner: user.id, thread: thread.id },
           artifactEnabled: true,
@@ -795,21 +864,26 @@ export function registerAssistantChat(
                 })),
               }
             : undefined,
-          attachments: documents.map((document) => ({
-            title: document.title,
-            pages: document.pages.length,
-            excerpts: retrieveExcerpts(
-              document,
-              searchText,
-              Math.min(12, Math.floor(16 / documents.length)),
-            ).map(({ excerpt, locator }) => ({ text: excerpt, locator })),
-          })),
+          attachments: documents.map((document) => {
+            const limit = reconciliation ? 6 : Math.min(12, Math.floor(16 / documents.length));
+            const excerpts = reconciliation && document.pages.length <= limit
+              ? document.pages.filter(({ text }) => text).map(({ text, locator }) => ({ text: text.slice(0, 900), locator }))
+              : retrieveExcerpts(document, searchText, limit).map(({ excerpt, locator }) => ({ text: excerpt, locator }));
+            return {
+              title: document.title,
+              pages: document.pages.length,
+              ...(document.sourceId ? {
+                sourceId: document.sourceId,
+                scanPages: document.pages.flatMap(({ ocrPage }) => ocrPage === undefined ? [] : [ocrPage]),
+              } : {}),
+              excerpts,
+            };
+          }),
         },
       });
       try {
-        const updated = await append(
+        const updated = await appendUser(
           thread,
-          "user",
           text,
           {
             title,
@@ -818,7 +892,8 @@ export function registerAssistantChat(
             clarification: null,
             pendingId: job.id,
           },
-          { attachments },
+          attachments,
+          uploads,
         );
         if (pending) await cancel(pending, false);
         resume(job);
@@ -948,6 +1023,19 @@ export function registerAssistantChat(
       const user = ownerOf(job);
       if (!thread || !user) return false;
       const intent = job.input.intentV2 && readIntent(value?.intent, job.input);
+      if (value?.action === "reconciliation" && job.input.reconciliation) {
+        const previous = job.input.previousReport;
+        const report = job.input.reconciliation === "revise" && previous
+          ? reviseReconciliation(value.report, previous)
+          : readReconciliation(value.report, reconciliationSources(job.input.attachments, value.scans));
+        const artifact = report && readArtifact(reconciliationArtifact(report));
+        if (!artifact) {
+          await settle(job, "Предыдущий отчёт доступен в чате. Можно повторить правку.", {}, { retry: job.input.message });
+          return false;
+        }
+        await settle(job, artifact.summary, {}, { artifact, comparison: report });
+        return false;
+      }
       const readablePictures = (entries) =>
         (Array.isArray(entries) ? entries.slice(0, 3) : [])
           .filter(
