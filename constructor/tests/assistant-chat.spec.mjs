@@ -185,9 +185,20 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   }, null);
   await call(chats + "/" + searchThread.id, {}, owner, 200, "DELETE");
 
+  const jsonSearch = await call(chats + "/message", {
+    instruction: "Проверь открытый источник.", webSearch: true,
+  }, owner, 202);
+  const { job: jsonSearchJob } = await call(worker + "/claim", heartbeat, null);
+  assert.equal(jsonSearchJob.input.webSearch, true);
+  await call(worker + "/complete", {
+    id: jsonSearchJob.id, lease: jsonSearchJob.lease, decision: { action: "evidence" },
+  }, null);
+  await call(chats + "/" + jsonSearch.id, {}, owner, 200, "DELETE");
+
   const offlineQuestion = "Объясни, откуда берутся облака.";
-  const offlineThread = await call(chats + "/message", { instruction: offlineQuestion }, owner, 202);
+  const offlineThread = await call(chats + "/message", { instruction: offlineQuestion, webSearch: false }, owner, 202);
   const { job: offlineJob } = await call(worker + "/claim", heartbeat, null);
+  assert.equal(offlineJob.input.webSearch, undefined);
   await call(worker + "/complete", {
     id: offlineJob.id, lease: offlineJob.lease, decision: { action: "unavailable" },
   }, null);

@@ -642,7 +642,8 @@ export function registerAssistantChat(
           : "");
       fail(text, "Напишите сообщение или прикрепите лекцию.");
       const effort = req.body?.effort;
-      const webSearch = req.body?.webSearch === "true";
+      const requestedWebSearch = req.body?.webSearch;
+      const webSearch = requestedWebSearch === true || requestedWebSearch === "true";
       fail(
         effort === undefined ||
           (typeof effort === "string" && Object.hasOwn(chatEfforts, effort)),
