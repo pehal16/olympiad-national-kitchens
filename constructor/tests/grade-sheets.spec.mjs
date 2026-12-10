@@ -346,6 +346,34 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   assert.deepEqual((await (await call(groupPath + "&scope=personal", owner)).json()).data.names,
     ["Примерова Н.П.", "Проверочная И.В."]);
   assert.equal((await fetch(base + sharedGroup)).status, 401);
+  const fullImport = sharedImport + "&format=full";
+  const fullGroup = sharedGroup + "&format=full";
+  const fullData = {
+    groups: [{ group: "Тест—26", names: [
+      "Общий Сергей Тимофеевич",
+      "Общая Полина Романовна",
+      "Новый Студент Иванович",
+    ] }],
+  };
+  await call(fullImport, other, fullData, "POST", 403);
+  await call(fullImport, owner, {
+    groups: [{ group: "Тест—26", names: ["Общая П.Р."] }],
+  }, "POST", 400);
+  assert.deepEqual((await (await call(fullImport, owner, fullData)).json()).data, {
+    added: 0, enriched: 1, existing: 0, students: 2,
+  });
+  assert.deepEqual((await (await call(sharedGroup, other)).json()).data.names, shared.names);
+  assert.deepEqual((await (await call(fullGroup, other)).json()).data.names, [
+    "Общая Полина Романовна", "Общий Сергей Тимофеевич",
+  ]);
+  assert.equal((await fetch(base + fullGroup)).status, 401);
+  const rosterWithFullNames = (await (await call(sharedGroup, owner)).json()).data;
+  await call(roster + "/group?scope=college", owner, {
+    ...rosterWithFullNames, names: ["Общий С.Т.", "Другой В.Н."],
+  }, "PUT");
+  assert.deepEqual((await (await call(fullGroup, other)).json()).data.names, [
+    "Общий Сергей Тимофеевич", "Другой В.Н.",
+  ]);
   const made = (
     await (await call("/grade-sheets", owner, {}, "POST", 201)).json()
   ).data;

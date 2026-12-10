@@ -42,6 +42,26 @@ export function hasFullStudentName(name) {
   );
 }
 
+export function expandRosterNames(names, fullNames) {
+  const candidates = new Map();
+  for (const name of fullNames) {
+    if (!hasFullStudentName(name)) continue;
+    const key = rosterNameKey(rosterInitials(name));
+    candidates.set(key, candidates.has(key) ? null : name);
+  }
+  const counts = new Map();
+  for (const name of names) {
+    const key = rosterNameKey(rosterInitials(name));
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return names.map((name) => {
+    const key = rosterNameKey(rosterInitials(name));
+    return !hasFullStudentName(name) && counts.get(key) === 1
+      ? candidates.get(key) || name
+      : name;
+  });
+}
+
 export function matchSheetRoster(previous, incoming, fullNames) {
   const exact = new Map(previous.map((row) => [rosterNameKey(row.name), row]));
   if (!fullNames)

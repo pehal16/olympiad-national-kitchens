@@ -12,11 +12,12 @@ export type GradeRoster = {
 export type RosterSummary = { group: string; count: number };
 type RosterScope = "college" | "personal";
 const rosterApi = "/grade-sheets/rosters";
-export const rosterPath = (group: string, scope?: RosterScope) =>
+export const rosterPath = (group: string, scope?: RosterScope, fullNames = false) =>
   rosterApi +
   "/group?group=" +
   encodeURIComponent(group.trim()) +
-  (scope ? "&scope=" + scope : "");
+  (scope ? "&scope=" + scope : "") +
+  (fullNames ? "&format=full" : "");
 
 export default function GradeRosterEditor({
   group,
@@ -39,6 +40,7 @@ export default function GradeRosterEditor({
   const [names, setNames] = useState<string[]>([]);
   const [addition, setAddition] = useState("");
   const [file, setFile] = useState<File>();
+  const [fullImport, setFullImport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -87,6 +89,7 @@ export default function GradeRosterEditor({
             ]}
             onChange={(next: RosterScope) => {
               setScope(next);
+              setFullImport(false);
               setSaved(null);
               setNames([]);
               setAddition("");
@@ -209,9 +212,21 @@ export default function GradeRosterEditor({
         )}
         <details className="sheet-import">
           <summary>Загрузить списки групп</summary>
+          {scope === "college" && (
+            <Select
+              label="Какие имена загрузить"
+              value={fullImport ? "full" : "short"}
+              options={[
+                ["short", "Фамилии и инициалы"],
+                ["full", "Полные ФИО для протоколов ПМ"],
+              ]}
+              onChange={(value: string) => setFullImport(value === "full")}
+            />
+          )}
           <p>
-            Выберите подготовленный файл JSON. В него входят только группы,
-            фамилии и инициалы. Уже сохранённые группы пропускаются.
+            {fullImport
+              ? "Выберите файл JSON с обозначениями групп и полными ФИО. Для сохранённых групп полные ФИО добавятся по совпадению фамилии и инициалов."
+              : "Выберите файл JSON с обозначениями групп, фамилиями и инициалами. Уже сохранённые группы пропускаются."}
           </p>
           <label className="sheet-import-file">
             <span>Файл списков</span>
@@ -233,12 +248,14 @@ export default function GradeRosterEditor({
                 } catch {
                   throw Error("Проверьте формат файла JSON.");
                 }
-                const { added, students, existing } = await api(
-                  rosterApi + "/import?scope=" + scope,
+                const { added, students, existing, enriched } = await api(
+                  rosterApi + "/import?scope=" + scope + (fullImport ? "&format=full" : ""),
                   payload,
                 );
                 setStatus(
-                  `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
+                  fullImport
+                    ? `Полные ФИО: ${students}. Новых групп: ${added}. Дополнено групп: ${enriched}. Без изменений: ${existing}.`
+                    : `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
                 );
                 if (saved) load(await api(rosterPath(saved.group, scope)));
                 await onSaved();

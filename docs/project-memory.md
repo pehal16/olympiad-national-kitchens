@@ -2,9 +2,14 @@
 
 Last updated: 2026-12-10
 
+## Automatic full names for professional module protocols (2026-12-10)
+
+- The authenticated college roster can be supplemented with full names by the owner through «Ведомости» → «Списки групп». Import matches existing entries by unambiguous surname and initials, preserving the existing group order and composition. Other assessment forms and the roster editor use the same short names as before. Full names are stored in the production SQLite database and omitted from public assets, source control and release logs.
+- Selecting a group in a PM protocol or switching a selected group to a PM protocol loads the full names. Existing rows keep their position, grades and mastery outcomes. If the source lacks a full name, its initials stay in the draft pending completion.
+
 ## Full names and two dates in the PM protocol (2026-12-10)
 
-- PM sheets have an optional second assessment date. The live preview and Word/PDF print both dates on the protocol. Module exam exports require full student names. Existing initials in the group directory remain suitable as placeholders until the teacher pastes or enters full names in the sheet. Replacing initials by full names carries grades and mastery outcomes only where the match is unambiguous. Long names wrap inside the table.
+- PM sheets have an optional second assessment date. The live preview and Word/PDF print both dates on the protocol. Module exam exports require full student names. Replacing initials by full names carries grades and mastery outcomes only where the match is unambiguous. Long names wrap inside the table.
 
 ## Short teacher invitation links (2026-12-10)
 
@@ -24,7 +29,7 @@ Last updated: 2026-12-10
 
 ## College and personal group rosters for grade sheets (2026-12-09)
 
-- «Ведомости» → «Списки групп» lets the owner maintain a college roster shared with authenticated teachers, including invited accounts. The shared group takes precedence when opening a new sheet. Personal lists remain available for other groups and are editable only by their owners. The roster stores only group labels and surnames with initials, using the existing constructor SQLite store. Teachers can add or remove students and save a revised list. JSON import adds new groups in one transaction and skips groups already saved. Group references match normalized spelling and preserve subgroup suffixes.
+- «Ведомости» → «Списки групп» lets the owner maintain a college roster shared with authenticated teachers, including invited accounts. The shared group takes precedence when opening a new sheet. Personal lists remain available for other groups and are editable only by their owners. The standard roster returns group labels and surnames with initials from the constructor SQLite store. Teachers can add or remove students and save a revised list. The standard JSON import adds new groups in one transaction and skips groups already saved. Group references match normalized spelling and preserve subgroup suffixes.
 - Selecting a group fills its student rows immediately, with the editable table next to the group and assessment fields. Changing the group before editing or saving the auto-filled rows can replace them with the new roster. A late roster response cannot replace manual edits or fill a different sheet. Previously saved and edited rows are independent of later roster changes. A teacher can also insert a saved roster explicitly when the sheet is empty. Real student lists belong in the authenticated cabinet and must never be committed or included in release logs.
 
 ## Grade-sheet editor and live print preview (2026-12-07)

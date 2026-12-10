@@ -23,11 +23,13 @@ import {
   sheetSummary,
 } from "../shared/grade-sheet.mjs";
 import {
+  expandRosterNames,
   groupKey,
   hasFullStudentName,
   inspectRoster,
   matchSheetRoster,
   readTickets,
+  rosterInitials,
   rosterNameKey,
 } from "../shared/grade-roster.mjs";
 import {
@@ -214,10 +216,23 @@ export default function GradeSheets({
     const value = current.current;
     if (!value) return;
     current.current = { ...value, ...patch };
+    const fullNames = !!moduleExamSubject(current.current);
+    const formatChanged = fullNames !== !!moduleExamSubject(value);
+    if (formatChanged) {
+      cancelRosterFill();
+      if (!fullNames && automaticRows.current === current.current.rows) {
+        current.current.rows = current.current.rows.map((row) => ({
+          ...row,
+          name: rosterInitials(row.name) || row.name,
+        }));
+        automaticRows.current = current.current.rows;
+      }
+    }
     changed.current = true;
     setSheet(current.current);
     setDirty(true);
     setNotice("");
+    if (formatChanged) fillGroupRoster();
   }
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -280,6 +295,10 @@ export default function GradeSheets({
   }
   const summary = sheetSummary(sheet || { rows: [] });
   const moduleExam = !!moduleExamSubject(sheet);
+  const sheetId = sheet?.id;
+  useEffect(() => {
+    if (sheetId && moduleExam) fillGroupRoster();
+  }, [sheetId, moduleExam]);
   const ticket =
     !moduleExam &&
     sheet &&
@@ -364,30 +383,41 @@ export default function GradeSheets({
     if (pendingRoster.current) return pendingRoster.current;
     const snapshot = current.current;
     const group = snapshot?.group.trim();
-    if (!snapshot || !group || snapshot.rows.length || typingRoster.current)
+    if (!snapshot || !group || typingRoster.current)
+      return;
+    const fullNames = !!moduleExamSubject(snapshot);
+    if (snapshot.rows.length &&
+        (!fullNames || snapshot.rows.every(({ name }) => hasFullStudentName(name))))
       return;
     const key = groupKey(group);
     if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(group)) return;
 
     setRosterLoading(true);
-    const request: Promise<void> = api(rosterPath(group))
+    const request: Promise<void> = api(rosterPath(group, undefined, fullNames))
       .then((record: GradeRoster) => {
         const latest = current.current;
         if (
           pendingRoster.current !== request ||
           latest?.id !== snapshot.id ||
           groupKey(latest.group) !== key ||
+          !!moduleExamSubject(latest) !== fullNames ||
           latest.rows !== snapshot.rows ||
           typingRoster.current ||
           !record.names.length
         )
           return;
-        const rows = record.names.map((name) => ({
+        const existing = snapshot.rows;
+        const names: string[] = existing.length
+          ? expandRosterNames(existing.map(({ name }) => name), record.names)
+          : record.names;
+        if (existing.length && names.every((name, index) => name === existing[index].name))
+          return;
+        const rows = names.map((name, index) => ({
+          ...(existing[index] ?? { grade: "", ticket: "" }),
           name,
-          grade: "",
-          ticket: "",
         }));
-        automaticRows.current = rows;
+        if (!existing.length || automaticRows.current === existing)
+          automaticRows.current = rows;
         edit({ rows });
       })
       .catch((cause) => {
