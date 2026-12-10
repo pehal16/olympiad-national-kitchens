@@ -193,7 +193,7 @@ export function registerAssistant(
         409,
       );
       const input = job.input;
-      job.webSearchTask ||= searchAssistantWeb(input.message).catch(() => []);
+      job.webSearchTask ||= searchAssistantWeb(input.message, input.webPriorSources).catch(() => []);
       const sources = await job.webSearchTask;
       if (job.input !== input || job.state !== "running")
         return send(res, { sources: [] });

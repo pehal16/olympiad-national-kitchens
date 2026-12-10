@@ -29,6 +29,13 @@ const allowed = new Map([
   ["44.rospotrebnadzor.ru", /^\/sanitarnyj_nadzor\/\d+\/?$/u],
   ["www.fsis.usda.gov", /^\/food-safety\/[\w/-]+$/u],
   ["science.nasa.gov", /^\/[\w/-]+$/u],
+  ["www.nasa.gov", /^\/(?:mission|missions|news-release|image-article)\/[\w/-]+$/u],
+  ["spaceplace.nasa.gov", /^\/[\w-]+\/(?:en|sp)\/?$/u],
+  ["docs.python.org", /^\/3(?:\.\d+)?\/(?:tutorial|library|reference)\/[\w/.-]+\.html$/u],
+  ["developer.mozilla.org", /^\/(?:en-US|ru)\/docs\/Web\/[\w/.-]+$/u],
+  ["www.nobelprize.org", /^\/prizes\/[\w/-]+\/?$/u],
+  ["oceanservice.noaa.gov", /^\/facts\/[\w-]+\.html$/u],
+  ["www.cdc.gov", /^\/(?:antibiotic-use|flu)\/[\w/.-]+\.html$/u],
 ]);
 const programRoot = "https://reestrspo.firpo.ru/reestr-pop-p-spo/";
 const navigator = "https://navigator.spolab.firpo.ru/";
@@ -44,8 +51,53 @@ const knownStandards = new Map([
   ["09.02.07", ["https://spolab.firpo.ru/npdv2/category-doc/get/5306"]],
 ]);
 
-export async function searchAssistantWeb(message) {
-  const links = (message.match(/https:\/\/[^\s<>"\])]+/giu) || [])
+const webAuthorities = [
+  [/\bnasa\b|(?<!\p{L})наса(?!\p{L})/iu, "nasa.gov"],
+  [/\bnobel prize\b|официальн\p{L}*.{0,26}нобелевск/iu, "nobelprize.org"],
+  [/\bnoaa\b/iu, "noaa.gov"],
+  [/\bcdc\b/iu, "cdc.gov"],
+  [/\bmdn\b/iu, "developer.mozilla.org"],
+  [/документаци\p{L}*\s+(?:языка\s+)?python|official python documentation/iu, "docs.python.org"],
+];
+const searchConcepts = [
+  [/запуск|запуст|старт|\blaunch/iu, "launch liftoff launched"],
+  [/приб[ыуа]|выход.{0,18}орбит|когда.{0,28}орбит|\barrival|\binsertion/iu, "arrival arrive reach insertion orbit"],
+  [/прол[её]т|сближени|\bflyby/iu, "flyby closest approach"],
+  [/перв|\bfirst\b/iu, "first"],
+  [/вращен|враща|оборот|\brotation/iu, "rotation sidereal orbit year days"],
+  [/венер|\bvenus\b/iu, "venus"],
+  [/когда|планов|планиру|график|\bwhen\b|\btimeline\b/iu, "timeline schedule"],
+  [/преми|\bprize\b/iu, "prize awarded physics chemistry"],
+  [/добав|возвращ|конец|\bappend\b/iu, "append add end list return None"],
+  [/антибиотик|грипп|\bantibiotic|\binfluenza/iu, "antibiotics flu influenza virus viruses"],
+  [/океан|\bocean\b/iu, "ocean atlantic pacific largest biggest area"],
+  [/европ[аыуеой]|\beuropa\b/iu, "europa"],
+  [/марс|\bmars\b/iu, "mars moons"],
+];
+const authorityOf = (message) => webAuthorities.find(([pattern]) => pattern.test(message))?.[1];
+const onHost = (url, domain) => {
+  const { hostname } = new URL(url);
+  return hostname === domain || hostname.endsWith("." + domain);
+};
+function englishSearchTerms(message) {
+  return searchConcepts.flatMap(([pattern, english]) => pattern.test(message) ? [english] : []);
+}
+
+function documentSources(items, label) {
+  const links = new Map();
+  for (const { title, url, kind, locator, excerpt } of items) {
+    if (!excerpt || !url) continue;
+    if (!links.has(url)) links.set(url, { title, url, kind, excerpts: [] });
+    const source = links.get(url);
+    if (source.excerpts.length < 4 && !source.excerpts.some(({ text }) => text === excerpt))
+      source.excerpts.push({ locator: locator || label, text: excerpt });
+  }
+  return [...links.values()].slice(0, 3);
+}
+
+export async function searchAssistantWeb(message, priorSources = []) {
+  const started = Date.now();
+  const supplied = (message.match(/https:\/\/[^\s<>"\])]+/giu) || [])
     .map((url) => allowedURL(url.replace(/[.,;]+$/u, "")))
     .filter(Boolean)
     .slice(0, 3);
@@ -54,24 +106,69 @@ export async function searchAssistantWeb(message) {
     .replace(/\s+/gu, " ")
     .trim()
     .slice(0, 260);
-  const clipsFor = (items) => items.filter((item) => item.excerpt && item.url)
-    .slice(0, 3)
-    .map(({ title, url, kind, locator, excerpt }) => ({
-      title, url, kind, excerpts: [{ locator, text: excerpt }],
-    }));
-  if (links.length) {
-    const get = requestCache(new Map());
-    const code = message.match(/\b\d{2}\.\d{2}\.\d{2}\b/u)?.[0] || "";
-    const documents = await Promise.all(
-      links.map((url) => publicDocument(url, code, terms(query), get, true)),
-    );
-    const sources = clipsFor(documents.flat());
-    if (sources.length) return sources;
+  const carry = priorSources.filter(({ url }) => allowedURL(url)).slice(0, 3);
+  const subject = carry.map(({ title }) => compact(title).slice(0, 100)).slice(0, 1).join(" ");
+  const lookup = (subject ? subject + " " + query : query).slice(0, 280);
+  const english = englishSearchTerms(lookup);
+  const identifiers = [...lookup.matchAll(/\b[a-z_]\w*(?:\.[a-z_]\w*)+(?=\()/giu)]
+    .map(([value]) => value.toLowerCase());
+  const keys = [...new Set([...terms(lookup), ...english.flatMap(terms), ...identifiers,
+    ...(english.includes("first") ? ["first"] : []),
+  ])];
+  const get = requestCache(new Map());
+  const code = message.match(/\b\d{2}\.\d{2}\.\d{2}\b/u)?.[0] || "";
+  const read = async (urls) => documentSources((await Promise.all(
+    urls.slice(0, 3).map((url) => publicDocument(url, code, keys, get, true, 4)),
+  )).flat(), "Текст открытой страницы");
+  const withRelatedPages = async (sources) => {
+    if (!sources.length || Date.now() - started > 17_000) return sources;
+    const related = await linkedPublicPages(sources, keys, get);
+    if (!related.length) return sources;
+    const further = await read(related);
+    return [...sources.slice(0, 2), ...further, ...sources.slice(2)].slice(0, 4);
+  };
+  if (supplied.length) {
+    const direct = await read(supplied);
+    if (direct.length) return withRelatedPages(direct);
   }
-  if (query.length < 3) return [];
+  if (carry.length && !supplied.length) {
+    const context = await read(carry.map(({ url }) => url));
+    if (context.length) return withRelatedPages(context);
+  }
+  if (lookup.length < 3) return [];
+  const authority = authorityOf(lookup);
+  const latin = lookup.match(/\b[a-z][a-z0-9.-]{2,}\b/giu) || [];
+  const translated = [...new Set([...latin, ...english.join(" ").split(" ")])].filter(Boolean).slice(0, 18).join(" ");
+  const queries = authority
+    ? [
+      searchResultExcerpts("site:" + authority + " " + lookup, "wt-wt"),
+      ...(english.length ? [searchResultExcerpts("site:" + authority + " " + translated, "us-en")] : []),
+      searchResultExcerpts(lookup, "ru-ru"),
+    ]
+    : [searchResultExcerpts(lookup, "ru-ru")];
+  const directory = authority === "noaa.gov" && /океан|\bocean\b/iu.test(lookup)
+    ? linkedPublicPages([{ url: "https://oceanservice.noaa.gov/facts/oceanfacts-places.html", directory: "/facts/" }], keys, get)
+    : Promise.resolve([]);
+  const [results, indexed] = await Promise.all([
+    Promise.all(queries.map((request) => request.catch(() => []))),
+    directory,
+  ]);
+  const candidates = results.flat();
+  const unique = [...new Map(candidates.map((source) => [source.url, source])).values()];
+  const preferred = authority ? unique.filter(({ url }) => onHost(url, authority)) : unique;
+  const priority = preferred.length ? preferred : unique;
+  const cdcGuide = authority === "cdc.gov" && /антибиотик|\bantibiotic/iu.test(lookup)
+    ? ["https://www.cdc.gov/antibiotic-use/about/index.html"] : [];
+  const openUrls = [...new Set([...indexed, ...cdcGuide, ...priority.filter(({ url }) => allowedURL(url)).map(({ url }) => url)])];
+  const opened = await withRelatedPages(await read(openUrls));
+  const directUrls = new Set(opened.map(({ url }) => url));
+  return [...opened, ...priority.filter(({ url }) => !directUrls.has(url))].slice(0, 4);
+}
+
+async function searchResultExcerpts(query, region) {
   const search = new URL("https://html.duckduckgo.com/html/");
   search.searchParams.set("q", query);
-  search.searchParams.set("kl", "ru-ru");
+  search.searchParams.set("kl", region);
   const response = await fetch(search, {
     redirect: "error",
     signal: AbortSignal.timeout(10500),
@@ -120,9 +217,34 @@ export async function searchAssistantWeb(message) {
       kind: "web",
       excerpts: [{ locator: "Выдержка из результатов поиска", text }],
     });
-    if (sources.length === 4) break;
+    if (sources.length === 6) break;
   }
   return sources;
+}
+
+async function linkedPublicPages(sources, keys, get) {
+  const seen = new Set(sources.map(({ url }) => url));
+  const linked = await Promise.all(sources.slice(0, 2).map(async ({ url, directory }) => {
+    const resource = await get(url);
+    if (!resource || /^(?:%PDF-|PK)/u.test(resource.bytes.subarray(0, 5).toString())) return [];
+    const root = directory || resource.url.pathname.replace(/\/$/u, "") + "/";
+    const $ = html(resource.bytes);
+    return $("a[href]").toArray().flatMap((element) => {
+      const link = allowedURL($(element).attr("href"), resource.url);
+      if (!link || link.host !== resource.url.host || !link.pathname.startsWith(root) ||
+          link.pathname === root || seen.has(link.href)) return [];
+      const label = compact($(element).text()) + " " + link.pathname.slice(root.length);
+      const chronology = keys.includes("timeli") && /\b(?:timeline|chronology|schedule)\b/iu.test(label);
+      const score = rank(label, keys) + (chronology ? 5 : 0);
+      return score >= 2 ? [{ url: link.href, score }] : [];
+    });
+  }));
+  const unique = new Map();
+  for (const candidate of linked.flat()) {
+    if (!unique.has(candidate.url) || unique.get(candidate.url) < candidate.score)
+      unique.set(candidate.url, candidate.score);
+  }
+  return [...unique].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([url]) => url);
 }
 const referencePages = [
   {
@@ -240,7 +362,7 @@ function terms(query) {
 }
 function rank(value, keys) {
   const body = value.toLowerCase();
-  return keys.filter((key) => body.includes(key)).length;
+  return keys.reduce((score, key) => body.includes(key) ? score + (key.includes(".") ? 4 : 1) : score, 0);
 }
 function excerpts(document, keys, count = 1) {
   return document.pages
@@ -271,19 +393,20 @@ function safeQuery(value) {
     ? query
     : "";
 }
-function webDocument(resource, kind) {
+function webDocument(resource, kind, expanded = false) {
   const $ = html(resource.bytes);
   const title =
     compact($("title").first().text()).slice(0, 220) || resource.url.hostname;
   $("script, style, nav, header, footer, form, noscript").remove();
-  const article = $("article, [data-type='page'], main").first();
+  const article = expanded && $("main").length ? $("main").first() : $("article, [data-type='page'], main").first();
   const body = article.length ? article : $("body");
   const paragraphs = body
-    .find("p, li, h2, h3")
+    .find(expanded ? "p, li, h1, h2, h3, h4, dt, pre" : "p, li, h2, h3")
+    .filter((_i, item) => !expanded || item.name !== "li" || !$(item).find("p, li, h2, h3, h4").length)
     .map((_i, item) => compact($(item).text()))
     .get();
   const text =
-    paragraphs.filter((p) => p.length > 24).join("\n") || compact(body.text());
+    paragraphs.filter((p) => p.length > (expanded ? 5 : 24)).join("\n") || compact(body.text());
   return {
     title,
     url: resource.url.href,
@@ -390,7 +513,7 @@ async function library(group, get) {
   return candidates.slice(0, 2);
 }
 
-async function publicDocument(raw, code, keys, get, supplied = false) {
+async function publicDocument(raw, code, keys, get, supplied = false, count = 2) {
   const source = await get(raw);
   if (!source) return [];
   const address = source.url;
@@ -419,6 +542,7 @@ async function publicDocument(raw, code, keys, get, supplied = false) {
       document = webDocument(
         source,
         address.hostname === "openstax.org" ? "textbook" : "official",
+        count > 2,
       );
     }
   } catch {
@@ -478,15 +602,15 @@ async function publicDocument(raw, code, keys, get, supplied = false) {
         excerpt: "",
       },
     ];
-  const relevant = excerpts(document, keys, 2).filter((item) =>
+  const relevant = excerpts(document, keys, count).filter((item) =>
     rank(item.excerpt, keys),
   );
-  if (relevant.length || !supplied || document.kind !== "textbook")
+  if (relevant.length || !supplied || (count <= 2 && document.kind !== "textbook"))
     return relevant;
   const chapterTerms = terms(
-    address.pathname.split("/").at(-1).replaceAll("-", " "),
+    (address.pathname.split("/").filter(Boolean).at(-1) || document.title).replaceAll("-", " "),
   );
-  return excerpts(document, chapterTerms, 2).filter((item) =>
+  return excerpts(document, chapterTerms, count).filter((item) =>
     rank(item.excerpt, chapterTerms),
   );
 }

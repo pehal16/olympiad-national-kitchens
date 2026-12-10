@@ -134,3 +134,17 @@ export function historyContext(messages, request = "") {
     return { role, text: conversationExcerpt(text, limit, request) };
   });
 }
+
+export function priorPublicSources(lastReply, message) {
+  if (!lastReply?.webSearched || !Array.isArray(lastReply.citations)) return [];
+  const sameSource = /(?<!\p{L})(?:по|из|на)\s+(?:тому же|того же|том же|этой же|этом же)\s+(?:источник\p{L}*|ссылк\p{L}*|сайт\p{L}*|страниц\p{L}*)(?!\p{L})|\b(?:same source|the previous source|that page)\b/iu.test(message);
+  const pronoun = /^(?:а|и|тогда)\s+(?:когда|где|почему|сколько|в каком)(?!\p{L})[^.!?]{0,80}(?<!\p{L})(?:он|она|они|аппарат|эт[ауой]\s+мисси\p{L}*)(?!\p{L})/iu.test(message.trim());
+  if (!sameSource && !pronoun) return [];
+  const sources = new Map();
+  for (const { url, title } of lastReply.citations) {
+    if (typeof url === "string" && url.startsWith("https://") && typeof title === "string" && !sources.has(url))
+      sources.set(url, { url, title });
+    if (sources.size === 3) break;
+  }
+  return [...sources.values()];
+}

@@ -30,6 +30,7 @@ import {
 import {
   readEvidence,
   attachScanExcerpts,
+  prefersEnglishEvidence,
   verificationRequest,
   wantsEvidence,
 } from "../../shared/assistant-evidence.mjs";
@@ -233,7 +234,10 @@ async function findVerifiedEvidence(input, runtime, { web = false, draft = "" } 
   runtime.setStage("generate");
   const request = verificationRequest(input, model, draft);
   const effort = chatEfforts[input.effort] || chatEfforts.standard;
-  const candidate = await qwenComplete({
+  const system = request.system + (web
+    ? " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке. Не принимай спорную предпосылку вопроса за факт. Если источник описывает лишь один пример или позицию, не представляй его как единственный исторический ответ."
+    : "");
+  const verify = (guidance, timeout) => qwenComplete({
     model: "qwen4-35b-a3b",
     temperature: 0,
     reasoning_effort: effort.effort,
@@ -244,29 +248,39 @@ async function findVerifiedEvidence(input, runtime, { web = false, draft = "" } 
       json_schema: { name: "evidence_reply", strict: true, schema: request.format },
     },
     messages: [
-      {
-        role: "system",
-        content: request.system + (web
-          ? " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке. Не принимай спорную предпосылку вопроса за факт. Если источник описывает лишь один пример или позицию, не представляй его как единственный исторический ответ."
-          : ""),
-      },
+      { role: "system", content: system + guidance },
       { role: "user", content: request.prompt },
     ],
-  }, runtime.signal, web ? 85_000 : 65_000).then((text) => JSON.parse(text)).catch(() => null);
+  }, runtime.signal, timeout).then((text) => JSON.parse(text)).catch(() => null);
+  const candidate = await verify("", web ? 85_000 : 65_000);
   runtime.setStage("validate");
-  if (readEvidence(candidate, input).citations.length) return candidate;
+  const accepted = readEvidence(candidate, input);
+  if (accepted.status === "supported" || (!web && accepted.citations.length)) return candidate;
+  if (runtime.signal.aborted) return null;
+  if (web && (runtime.deadline ?? Infinity) - Date.now() > 45_000) {
+    const retry = await verify(" Перепроверь все части вопроса. Включай только короткие непосредственно подтверждённые факты. Начинай с наиболее точного фрагмента, сохрани название понятия, число и единицу. Если источник формулирует результат утвердительно, не добавляй отрицаний. Для двух примеров кода ответь двумя значениями.", 33_000);
+    const confirmed = readEvidence(retry, input);
+    if (confirmed.citations.length && confirmed.citations.length >= accepted.citations.length &&
+        (confirmed.status === "supported" || confirmed.citations.length > accepted.citations.length)) return retry;
+  }
+  if (accepted.citations.length) return candidate;
   if (runtime.signal.aborted) return null;
   const reserve = await structured(request, 45_000, runtime.signal).catch(() => null);
   return readEvidence(reserve, input).citations.length ? reserve : null;
 }
 
 async function answerFromWeb(input, runtime) {
+  const english = prefersEnglishEvidence(input.message);
   const { sources = [] } = await runtime.search().catch(() => ({}));
   if (!sources.length)
-    return recoverChatAnswer(input, runtime, { note: "Интернет-поиск не вернул подходящих источников." });
+    return recoverChatAnswer(input, runtime, { note: english
+      ? "The search did not return a suitable source."
+      : "Интернет-поиск не вернул подходящих источников." });
   const evidence = await findVerifiedEvidence({ ...input, attachments: sources }, runtime, { web: true });
   if (evidence) return { action: "evidence", evidence };
-  return recoverChatAnswer(input, runtime, { note: "Поиск не подтвердил этот ответ источниками." });
+  return recoverChatAnswer(input, runtime, { note: english
+    ? "The search did not verify this answer."
+    : "Поиск не подтвердил этот ответ источниками." });
 }
 
 async function answerFromMaterials(input, runtime, scans, draft = "") {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { historyContext, retrieveExcerpts } from "../server/assistant-retrieval.mjs";
+import { historyContext, priorPublicSources, retrieveExcerpts } from "../server/assistant-retrieval.mjs";
+import { searchAssistantWeb } from "../server/assistant-sources.mjs";
 import { recoverChatAnswer } from "../ops/windows-assistant/worker.mjs";
 import { isCalculationRequest, qwenChatRequest, readConversationText } from "../shared/assistant-chat.mjs";
 import { explicitIntent, needsCabinetPlan } from "../shared/assistant-intent.mjs";
@@ -14,6 +15,7 @@ import {
 } from "../shared/assistant-artifact.mjs";
 import {
   readEvidence,
+  relatedEvidence,
   attachScanExcerpts,
   verificationRequest,
   wantsEvidence,
@@ -50,6 +52,7 @@ test("conversation checks reject empty or status-only replies and accidental scr
   assert.equal(readConversationText("В доступных фрагментах не нашлось подтверждения для ответа. Уточните, какой раздел или источник стоит проверить."), "");
   assert.equal(readConversationText("Это стало أساسом теории."), "");
   assert.equal(readConversationText("Он работал together с коллегами."), "");
+  assert.equal(readConversationText("Встреча прошла поSome данным вечером."), "");
   assert.equal(readConversationText("Написание: أساسом.", "Процитируй основу «أساسом»"), "Написание: أساسом.");
   assert.equal(readConversationText("HTML — язык разметки."), "HTML — язык разметки.");
   assert.equal(readConversationText("85"), "85");
@@ -259,6 +262,85 @@ test("official evidence keeps only links in trusted source metadata and excludes
     ).status,
     "partial",
   );
+});
+
+test("web follow-ups carry only unique public citation metadata from the previous search", () => {
+  const publicSource = { title: "Mission schedule", url: "https://science.nasa.gov/example/" };
+  const earlier = { citations: [
+    { ...publicSource, quote: "This text is not part of the next search query." },
+    publicSource,
+    { title: "Private lesson", sourceId: "source_private" },
+  ] };
+  assert.deepEqual(priorPublicSources(earlier, "Ответь по тому же источнику."), []);
+  const searched = { ...earlier, webSearched: true };
+  assert.deepEqual(priorPublicSources(searched, "Назови столицу Канады."), []);
+  assert.deepEqual(priorPublicSources(searched, "А когда аппарат прибудет?"), [publicSource]);
+  assert.deepEqual(priorPublicSources(searched, "Answer from the same source."), [publicSource]);
+});
+
+test("web search opens the cited page and prefers its related chronology for timing questions", async (t) => {
+  const root = "https://science.nasa.gov/mission/example/";
+  const timeline = root + "mission-timeline/";
+  const fetched = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    fetched.push(url.href);
+    if (url.href === root) return new Response(`
+      <title>Example Mission</title><main>
+      <p>Example launched on December 4, 2025.</p>
+      <a href="${root}example-payload/">Example mission aircraft and payload</a>
+      <a href="${timeline}">Mission Timeline</a>
+      <a href="https://example.net/mission/example/timeline/">Other timeline</a>
+      </main>`);
+    if (url.href === timeline) return new Response(`
+      <title>Example Timeline</title><main><h3>Spring 2032: First target flyby</h3>
+      <p>The craft will make its first flyby of the target as part of this mission.</p></main>`);
+    return new Response(null, { status: 404 });
+  });
+  const sources = await searchAssistantWeb(`По странице ${root} скажи, когда состоится первый пролёт.`);
+  assert.ok(fetched.includes(timeline));
+  assert.ok(fetched.every((url) => url.startsWith(root)));
+  assert.ok(sources.some(({ url, excerpts }) => url === timeline && /Spring 2032/u.test(excerpts[0]?.text)));
+  assert.ok(sources.some(({ url, excerpts }) => url === root && /December 4, 2025/u.test(excerpts[0]?.text)));
+});
+
+test("translated web claims keep verified numbers and the polarity of the literal quote", () => {
+  const base = {
+    webSearch: true,
+    attachments: [{ title: "Mission timeline", kind: "official", url: "https://science.nasa.gov/example/",
+      excerpts: [
+        { text: "Spring 2032: First target flyby" },
+        { text: "Antibiotics do not work against viruses that cause flu." },
+        { text: "The spacecraft will arrive at Jupiter in 2032." },
+        { text: "On Venus, a day would be 243 Earth days long." },
+        { text: "Saturn is the second-largest planet in our solar system." },
+      ],
+    }],
+  };
+  const claim = (statement, quote, sourceId = "D1.1") => ({ status: "supported", claims: [{ statement, quote, sourceId }] });
+  const russian = { ...base, message: "Когда запланирован первый пролёт?" };
+  assert.equal(readEvidence(claim("Первый пролёт запланирован на весну 2032 года.", "Spring 2032: First target flyby"), russian).status, "supported");
+  assert.equal(readEvidence(claim("Первый пролёт запланирован на весну 2031 года.", "Spring 2032: First target flyby"), russian).status, "unverified");
+  const arrival = "The spacecraft will arrive at Jupiter in 2032.";
+  assert.equal(readEvidence(claim("Аппарат прибудет к Юпитеру в 2032 году.", arrival, "D1.3"), russian).status, "supported");
+  assert.equal(readEvidence(claim("Аппарат прибудет к Юпитеру в 2032 году, без указания месяца.", arrival, "D1.3"), russian).status, "unverified");
+  const rotation = "On Venus, a day would be 243 Earth days long.";
+  assert.equal(readEvidence(claim("Венера совершает оборот за 243 земных суток.", rotation, "D1.4"), { ...base, message: "Сколько длится оборот Венеры?" }).status, "supported");
+  const english = { ...base, message: "When is the first target flyby? Answer in English." };
+  const partial = { ...claim("The first target flyby is in spring 2032.", "Spring 2032: First target flyby"), status: "partial" };
+  assert.match(readEvidence(partial, english).text, /The sources only support part of the answer\./u);
+  const size = "Saturn is the second-largest planet in our solar system.";
+  assert.equal(readEvidence(claim("No, Saturn is the second-largest planet in our solar system.", size, "D1.5"), english).status, "supported");
+  assert.equal(readEvidence(claim("No, Saturn is not the second-largest planet in our solar system.", size, "D1.5"), english).status, "unverified");
+  const flu = { ...base, message: "Антибиотики действуют на вирус гриппа?" };
+  const quote = "Antibiotics do not work against viruses that cause flu.";
+  assert.equal(readEvidence(claim("Антибиотики не действуют на вирус гриппа.", quote, "D1.2"), flu).status, "supported");
+  assert.equal(readEvidence(claim("Антибиотики действуют на вирус гриппа.", quote, "D1.2"), flu).status, "unverified");
+});
+
+test("documented code results require evidence of the returned value", () => {
+  assert.equal(relatedEvidence("Array.isArray({}) returns false.", "Array.isArray({});"), false);
+  assert.equal(relatedEvidence("Array.isArray({}) returns false.", "// all following calls return false Array.isArray({});"), true);
+  assert.equal(relatedEvidence("Array.isArray({}) returns true.", "// all following calls return false Array.isArray({});"), false);
 });
 
 test("visual quality fixtures keep balanced development and held-out rubrics", () => {

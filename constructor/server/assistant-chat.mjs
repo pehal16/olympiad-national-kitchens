@@ -50,7 +50,7 @@ import {
   mathReply,
   mathSource,
 } from "../shared/assistant-math.mjs";
-import { historyContext, retrieveExcerpts } from "./assistant-retrieval.mjs";
+import { historyContext, priorPublicSources, retrieveExcerpts } from "./assistant-retrieval.mjs";
 import { fail, id } from "./util.mjs";
 
 const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
@@ -818,7 +818,7 @@ export function registerAssistantChat(
           kind: "chat",
           intentV2: true,
           ...(effort ? { effort } : {}),
-          ...(webSearch && !reconciliation ? { webSearch: true } : {}),
+          ...(webSearch && !reconciliation ? { webSearch: true, webPriorSources: priorPublicSources(lastResponse, text) } : {}),
           ...(reconciliation ? { reconciliation, previousReport } : {}),
           materialContext,
           ...(lastResponse ? { recentCabinetWork: Boolean(
@@ -1154,7 +1154,10 @@ export function registerAssistantChat(
             ? "Интернет-поиск не вернул источников. Попробуйте указать более короткий запрос."
             : evidence?.text || "По доступным материалам ответ пока не подтверждён.",
           {},
-          evidence?.citations?.length ? { citations: evidence.citations } : {},
+          evidence?.citations?.length ? {
+            citations: evidence.citations,
+            ...(job.input.webSearch && !value.localMaterials ? { webSearched: true } : {}),
+          } : {},
         );
         return false;
       }

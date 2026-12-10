@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## Verified web answers in the teacher chat (2026-12-10)
+
+- With the Internet option enabled, a named authority gets a scoped search, and the cabinet reads the relevant passages on permitted public sources. Multi-part questions can cite distinct passages from the same page. For timing questions the lookup also considers the publisher's linked timeline or schedule. Direct page citations and search excerpts have different source labels.
+- A follow-up referring to the previous verified web answer can reuse its public page and title. Private attachments, other conversations and teacher rules are excluded from that lookup. The cabinet accepts citations only against the original excerpts and checks date values and negation when the answer translates a passage.
+- The December audit used real inference on the iRU, independently checked public facts, and exercised dialogue corrections, calculations, a synthetic source file and Word export. The chat takes an additional bounded verification pass when web evidence is incomplete. Code results need a quoted result or a documented return rule. Short requests to correct a possible factual error give the local model time to check the premise.
+
 ## General-purpose questions in the teacher chat (2026-12-10)
 
 - Ordinary questions and writing requests go directly to the local conversation models even when a project or previous documents are present. Inline code requests stay in chat, translation with digits stays separate from unit conversion, and basic definitions do not require a regulatory lookup. Explicit creation, inspection, calculation, source checks and document export retain their dedicated actions.
