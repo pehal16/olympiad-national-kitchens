@@ -18,31 +18,86 @@ const continuationRows = [
 const capacity = firstRows.length + continuationRows.length;
 const outcomes = Object.fromEntries(MODULE_OUTCOMES.slice(1));
 
-function moduleLines(text, widthOf) {
-  const tokens = text.trim().split(/\s+/u);
-  for (const size of [13, 12, 11, 10, 9]) {
-    const lines = [];
-    let line = "";
-    for (const token of tokens) {
-      const proposed = line ? line + " " + token : token;
-      if (line && widthOf(proposed) * size > 462) {
-        lines.push(line);
-        line = token;
-      } else {
-        line = proposed;
-      }
+export const protocolTextSize = 14;
+
+function wrapText(text, firstWidth, widthOf) {
+  const lines = [];
+  let line = "";
+  const fits = (value) =>
+    widthOf(value) * protocolTextSize <= (lines.length ? 462 : firstWidth);
+  for (const word of text.trim().split(/\s+/u).filter(Boolean)) {
+    const proposed = line ? line + " " + word : word;
+    if (fits(proposed)) {
+      line = proposed;
+      continue;
     }
-    lines.push(line);
-    if (
-      lines.length <= 3 &&
-      lines.every((value) => widthOf(value) * size <= 462)
-    )
-      return { size, lines };
+    if (line) lines.push(line);
+    line = "";
+    for (const character of word) {
+      if (line && !fits(line + character)) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
   }
-  fail(false, "Название профессионального модуля не помещается в протокол.");
+  lines.push(line);
+  return lines;
 }
 
-export function moduleProtocol(sheet, subject, measured, widthOf, months) {
+export function protocolHeading(sheet, subject, widthOf) {
+  const fields = [
+    ["Профессия/специальность:", 251, sheet.specialty],
+    ["Председатель комиссии:", 237, sheet.chair],
+    ["Заместитель председателя:", 251, sheet.deputy],
+    ["Члены комиссии:", 194, sheet.teachers.filter(Boolean).join(", ")],
+  ].map(([label, x, value]) => ({
+    label,
+    x,
+    lines: wrapText(value || "", 549 - x, widthOf),
+  }));
+  const statement =
+    subject +
+    (sheet.group ? " (группа " + sheet.group + ")" : "") +
+    " и постановила:";
+  const module = wrapText(statement, 462, widthOf);
+  return {
+    fields,
+    module,
+    flows: fields.some(({ lines }) => lines.length > 1) || module.length > 3,
+  };
+}
+
+export function protocolStudent(row, index) {
+  return [
+    String(index + 1),
+    row.name,
+    gradeLabel(row.grade),
+    outcomes[row.competency] || "",
+  ];
+}
+
+export function protocolResults(rows, date, months) {
+  const { admitted, counts, absent } = sheetSummary({ rows });
+  const marks = ["5", "4", "3", "2"].map((key) =>
+    counts[key] ? numberWords(counts[key]) : "",
+  );
+  const missing = absent.length
+    ? numberWords(absent.length) + ", " + absent.map(shortName).join(", ")
+    : "";
+  const [year, month, day] = date ? date.split("-") : [];
+  if (date) fail(year.startsWith("20"), "В бланке указан год в формате 20__.");
+  return {
+    admitted: rows.length ? numberWords(admitted) : "",
+    marks,
+    missing,
+    date: date
+      ? [String(Number(day)), months[Number(month) - 1], year.slice(2)]
+      : [],
+  };
+}
+
+export function moduleProtocol(sheet, heading, measured, widthOf, months) {
   const parts = [];
   for (
     let offset = 0;
@@ -72,17 +127,12 @@ export function moduleProtocol(sheet, subject, measured, widthOf, months) {
       14,
       "Члены комиссии",
     );
-    const statement =
-      subject +
-      (sheet.group ? " (группа " + sheet.group + ")" : "") +
-      " и постановила:";
-    const { lines, size } = moduleLines(statement, widthOf);
-    for (const [index, line] of lines.entries())
+    for (const [index, line] of heading.module.entries())
       put(
         0,
         line,
         [85.1, [472.3, 453.8, 435.2][index], 463],
-        size,
+        protocolTextSize,
         "Профессиональный модуль",
       );
 

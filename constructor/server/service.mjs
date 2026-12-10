@@ -88,15 +88,16 @@ export class Service {
     return this.login({ login, password: body.password });
   }
   loginValue(value) {
-    const v = cleanText(value, 64).toLowerCase();
+    const v = typeof value === "string" ? value.trim().toLowerCase() : "";
     fail(
-      /^[a-zа-яё0-9._-]{3,64}$/iu.test(v),
-      "Логин: от 3 до 64 букв, цифр, точек, дефисов или подчёркиваний.",
+      v.length > 0 && v.length <= 64 && !/\p{Cc}/u.test(v),
+      "Введите логин длиной от 1 до 64 символов в одну строку.",
     );
+
     return v;
   }
   async login(body) {
-    const u = this.store.user(this.loginValue(body.login));
+    const u = this.store.user(this.loginValue(body.login), "login");
     fail(
       u?.active && (await passwordCheck(body.password, u.password)),
       "Неверный логин или пароль.",
@@ -291,7 +292,7 @@ export class Service {
         )
         .get(h, Date.now());
       fail(current, "Приглашение уже использовано.", 409);
-      fail(!this.store.user(login), "Этот логин уже занят.", 409);
+      fail(!this.store.user(login, "login"), "Этот логин уже занят.", 409);
       this.store.db
         .prepare("INSERT INTO users VALUES(?,?,?,?,?,?,1)")
         .run(

@@ -16,7 +16,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { load } from "cheerio";
 import { blankDocx, blankPdf, glyphs } from "./grade-blank-data.mjs";
 import { formLayouts } from "./grade-blank-layout.mjs";
-import { moduleProtocol } from "./grade-pm-protocol.mjs";
+import {
+  moduleProtocol,
+  protocolHeading,
+  protocolResults,
+  protocolStudent,
+  protocolTextSize,
+} from "./grade-pm-protocol.mjs";
 import { pmDocx, pmShortPdf, pmLongPdf } from "./grade-pm-data.mjs";
 import {
   gradeLabel,
@@ -223,22 +229,181 @@ function printFields(page, fields, label) {
   }
 }
 
+function pmSource(extended) {
+  if (!pmPdfs.has(extended))
+    pmPdfs.set(
+      extended,
+      PDFDocument.load(
+        Buffer.from(extended ? pmLongPdf : pmShortPdf, "base64"),
+      ),
+    );
+  return pmPdfs.get(extended);
+}
+
+async function flowingModulePdf(sheet, heading, pdf, font, label) {
+  const original = await pmSource(false);
+  const title = await pdf.embedPage(original.getPage(0), {
+    left: 0,
+    bottom: 670,
+    right: 595.32,
+    top: 841.92,
+  });
+  const footer = await pdf.embedPage(original.getPage(1), {
+    left: 0,
+    bottom: 483,
+    right: 595.32,
+    top: 786,
+  });
+  let page;
+  let y;
+  const newPage = () => {
+    page = pdf.addPage([595.32, 841.92]);
+    page.node.setFontDictionary(label, font);
+    y = 785;
+  };
+  const put = (text, x, baseline, width, size = 14, align) => {
+    const field = measured(text, [x, baseline, width], size, "Протокол ПМ", {
+      align,
+    });
+    if (field) printFields(page, [field], label);
+    return field;
+  };
+  const nextTextLine = () => {
+    y -= 18.5;
+    if (y < 70) newPage();
+  };
+  newPage();
+  page.drawPage(title, { x: 0, y: 670 });
+  y = 660.22;
+  for (const { label: caption, x, lines } of heading.fields) {
+    const field = put(caption, 85.1, y, x - 86);
+    page.drawLine({
+      start: { x: 85.1, y: y - 2 },
+      end: { x: 84.1 + field.width, y: y - 2 },
+      thickness: 0.6,
+    });
+    for (const [i, line] of lines.entries()) {
+      if (i) nextTextLine();
+      put(line, i ? 85.1 : x, y, i ? 465 : 550 - x);
+    }
+    nextTextLine();
+    y -= 10;
+  }
+  for (const [i, line] of [
+    "Комиссия рассмотрела итоговые оценки успеваемости по модулю,",
+    "производственные характеристики и отчеты о прохождении",
+    "производственной практики, провела проверку знаний и уровня владения",
+    "компетенциями студентов, осваивающих",
+    ...heading.module,
+  ].entries()) {
+    put(line, i ? 85.1 : 116.5, y, i ? 467 : 435.9);
+    nextTextLine();
+  }
+
+  const edges = [85.1, 118.55, 317.35, 434.5, 552.3];
+  const rule = (x1, y1, x2, y2) =>
+    page.drawLine({
+      start: { x: x1, y: y1 },
+      end: { x: x2, y: y2 },
+      thickness: 0.5,
+    });
+  const headings = [
+    ["п/п"],
+    ["Фамилия, имя, отчество"],
+    ["Итоговая оценка", "экзамена по", "модулю", "(цифрой и", "прописью)"],
+    ["Вид", "деятельности", "Освоен/ не", "освоен"],
+  ];
+  const headerHeight = 81;
+  const height = 19.5;
+  const rowCount = Math.max(1, sheet.rows.length);
+  for (let offset = 0; offset < rowCount;) {
+    if (y - headerHeight - height < 58) newPage();
+    const length = Math.min(
+      rowCount - offset,
+      Math.floor((y - headerHeight - 58) / height),
+    );
+    const top = y;
+    const body = top - headerHeight;
+    const end = body - length * height;
+    for (const edge of edges) rule(edge, top, edge, end);
+    rule(edges[0], top, edges[4], top);
+    for (const [column, lines] of headings.entries())
+      for (const [i, line] of lines.entries())
+        put(
+          line,
+          edges[column] + 3,
+          top - 45 + (lines.length - 1) * 8 - i * 16,
+          edges[column + 1] - edges[column] - 6,
+          14,
+          "center",
+        );
+    for (let i = 0; i <= length; i++)
+      rule(edges[0], body - i * height, edges[4], body - i * height);
+    for (let i = 0; i < length && offset + i < sheet.rows.length; i++) {
+      const row = protocolStudent(sheet.rows[offset + i], offset + i);
+      for (const [column, text] of row.entries())
+        put(
+          text,
+          edges[column] + 4,
+          body - i * height - 14,
+          edges[column + 1] - edges[column] - 8,
+          12,
+          column === 1 ? undefined : "center",
+        );
+    }
+    offset += length;
+    y = end;
+  }
+
+  if (y - footer.height < 58) newPage();
+  const shift = y - 786;
+  page.drawPage(footer, { x: 0, y: 483 + shift });
+  const result = protocolResults(sheet.rows, sheet.date, months);
+  put(result.admitted, 157, 774.08 + shift, 171, 12);
+  for (const [i, [x, y, width]] of [
+    [468, 774.08, 72],
+    [137, 745.5, 177],
+    [457, 745.5, 82],
+    [223, 716.94, 125],
+  ].entries())
+    put(result.marks[i], x, y + shift, width, 12);
+  if (result.missing) {
+    const { absent } = sheetSummary(sheet);
+    put(
+      widthOf(result.missing) * 9 <= 442
+        ? result.missing
+        : numberWords(absent.length),
+      87,
+      672.54 + shift,
+      442,
+      12,
+    );
+  }
+  for (const [i, [x, width]] of [
+    [91, 29],
+    [126, 104],
+    [236, 23],
+  ].entries())
+    put(result.date[i] || "", x, 522.51 + shift, width, 12, "center");
+  return Buffer.from(await pdf.save());
+}
+
 async function modulePdf(sheet, subject) {
-  const parts = moduleProtocol(sheet, subject, measured, widthOf, months);
+  const heading = protocolHeading(sheet, subject, widthOf);
   const pdf = await PDFDocument.create();
   pdf.setTitle("Протокол заседания экзаменационной комиссии");
   sourcePdf ??= PDFDocument.load(Buffer.from(blankPdf, "base64"));
   const font = copyEntryFont(await sourcePdf, pdf);
   const label = PDFName.of("CollegeEntryFont");
-  for (const part of parts) {
-    if (!pmPdfs.has(part.extended))
-      pmPdfs.set(
-        part.extended,
-        PDFDocument.load(
-          Buffer.from(part.extended ? pmLongPdf : pmShortPdf, "base64"),
-        ),
-      );
-    const pages = await pdf.copyPages(await pmPdfs.get(part.extended), [0, 1]);
+  if (heading.flows) return flowingModulePdf(sheet, heading, pdf, font, label);
+  for (const part of moduleProtocol(
+    sheet,
+    heading,
+    measured,
+    widthOf,
+    months,
+  )) {
+    const pages = await pdf.copyPages(await pmSource(part.extended), [0, 1]);
     for (const [index, page] of pages.entries()) {
       pdf.addPage(page);
       page.node.setFontDictionary(label, font);
@@ -309,14 +474,110 @@ function wordField(field, id) {
   const top = 842 - y - size * 0.89;
   return `<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${points(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${points(top)}</wp:posOffset></wp:positionV><wp:extent cx="${w}" cy="${h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="Поле ведомости ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(size * 22)}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:b w:val="0"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 }
+function protocolWordRun(text, size = protocolTextSize) {
+  return (
+    '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>' +
+    '<w:u w:val="none"/><w:sz w:val="' +
+    size * 2 +
+    '"/></w:rPr>' +
+    '<w:t xml:space="preserve">' +
+    escapeHtml(text) +
+    "</w:t></w:r>"
+  );
+}
+
+function flowingModuleDocx(sheet, heading, $, body) {
+  const blocks = body.children();
+  const lineBreak = "<w:r><w:br/></w:r>";
+  for (const [index, { lines }] of heading.fields.entries()) {
+    const paragraph = blocks.eq(4 + index);
+    paragraph.children("w\\:pPr").children("w\\:jc").attr("w:val", "left");
+    paragraph.append(
+      lines
+        .map((line, i) => protocolWordRun((i ? "" : " ") + line))
+        .join(lineBreak),
+    );
+  }
+  const intro = blocks.eq(8);
+  intro.children("w\\:r").slice(1).remove();
+  intro.append(
+    lineBreak +
+      heading.module.map((line) => protocolWordRun(line)).join(lineBreak),
+  );
+  const table = blocks.eq(9);
+  const rows = table.children("w\\:tr");
+  const sample = rows.eq(1).clone();
+  rows.slice(1).remove();
+  for (let index = 0; index < Math.max(1, sheet.rows.length); index++) {
+    const row = sample.clone();
+    if (sheet.rows[index]) {
+      const data = protocolStudent(sheet.rows[index], index);
+      for (const [column, text] of data.entries()) {
+        const field = measured(
+          text,
+          [0, 0, [27, 187, 108, 108][column]],
+          12,
+          "Строка протокола",
+        );
+        if (field)
+          row
+            .children("w\\:tc")
+            .eq(column)
+            .children("w\\:p")
+            .first()
+            .append(protocolWordRun(field.text, field.size));
+      }
+    }
+    table.append(row);
+  }
+  const results = protocolResults(sheet.rows, sheet.date, months);
+  const slot = (value) => value || "________________";
+  const updated = [
+    " Допущено " +
+      slot(results.admitted) +
+      "          из них: отлично " +
+      slot(results.marks[0]),
+    "Хорошо " +
+      slot(results.marks[1]) +
+      "    Удовлетворительно " +
+      slot(results.marks[2]),
+    "Неудовлетворительно " + slot(results.marks[3]),
+    "Не сдавали " +
+      (results.missing ||
+        "____________________________________________________________"),
+  ];
+  if (results.date.length)
+    updated[11] =
+      "« " +
+      results.date[0] +
+      " »   " +
+      results.date[1] +
+      "   20" +
+      results.date[2] +
+      " г.";
+  for (const [i, text] of Object.entries(updated)) {
+    const paragraph = blocks.eq(10 + Number(i));
+    paragraph.children("w\\:r").remove();
+    paragraph.append(protocolWordRun(text));
+  }
+  for (const paragraph of blocks.slice(10, -2).toArray())
+    $(paragraph).children("w\\:pPr").prepend("<w:keepNext/>");
+}
+
 function moduleDocx(sheet, subject) {
-  const parts = moduleProtocol(sheet, subject, measured, widthOf, months);
+  const heading = protocolHeading(sheet, subject, widthOf);
   const $ = load(strFromU8(pmWord["word/document.xml"]), { xml: true });
   const body = $("w\\:body");
+  if (heading.flows) {
+    flowingModuleDocx(sheet, heading, $, body);
+    return Buffer.from(
+      zipSync({ ...pmWord, "word/document.xml": strToU8($.xml()) }),
+    );
+  }
   const section = body.children("w\\:sectPr");
   const originals = body.children().not("w\\:sectPr").toArray();
   let drawingId = 100;
-  const content = parts
+  const content = moduleProtocol(sheet, heading, measured, widthOf, months)
     .map(({ pages, extended }, index) => {
       const blocks = originals.map((node) => $(node).clone());
       const table = blocks.find((node) => node.is("w\\:tbl"));

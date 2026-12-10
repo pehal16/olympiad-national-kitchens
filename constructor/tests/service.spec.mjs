@@ -72,6 +72,62 @@ test("revision conflict never overwrites author draft", async (t) => {
   );
   assert.equal(f.store.get("project", f.project.id).title, "Первый");
 });
+test("invited teachers can use punctuation in a login and a short password", async (t) => {
+  const f = await fixture(t);
+  const { invitation } = f.service.invite(f.user, {});
+  const login = "Я, Учитель №1+!? 🔑";
+  const created = await f.service.acceptInvite({
+    invitation,
+    login,
+    password: "7!",
+  });
+  assert.equal(created.user.login, login.toLowerCase());
+  const signedIn = await f.service.login({
+    login: "  " + login + " ",
+    password: "7!",
+  });
+  assert.equal(signedIn.user.id, created.user.id);
+  await assert.rejects(
+    () => f.service.login({ login, password: "7" }),
+    (e) => e.status === 401,
+  );
+  const duplicate = f.service.invite(f.user, {}).invitation;
+  await assert.rejects(
+    () =>
+      f.service.acceptInvite({
+        invitation: duplicate,
+        login: login.toUpperCase(),
+        password: "x",
+      }),
+    (e) => e.status === 409,
+  );
+  await assert.rejects(
+    () =>
+      f.service.acceptInvite({
+        invitation: duplicate,
+        login: "Я",
+        password: "",
+      }),
+    /пароль/u,
+  );
+  const single = await f.service.acceptInvite({
+    invitation: duplicate,
+    login: "Ж",
+    password: "ё",
+  });
+  assert.equal(single.user.login, "ж");
+  const user = f.service.authenticate(signedIn.token);
+  await f.service.changePassword(user, {
+    currentPassword: "7!",
+    newPassword: "#",
+  });
+  assert.equal(f.service.authenticate(signedIn.token), null);
+  assert.equal(
+    (await f.service.login({ login, password: "#" })).user.id,
+    created.user.id,
+  );
+});
+
 test("foreign teacher cannot enumerate or read someone else project", async (t) => {
   const f = await fixture(t);
   const { invitation } = f.service.invite(f.user, {}),

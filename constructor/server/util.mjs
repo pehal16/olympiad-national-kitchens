@@ -47,18 +47,20 @@ export function safeEqual(a, b) {
 export async function passwordHash(password) {
   fail(
     typeof password === "string" &&
-      password.length >= 10 &&
+      password.length > 0 &&
       password.length <= 128,
-    "Пароль должен содержать от 10 до 128 символов.",
+    "Введите пароль длиной от 1 до 128 символов.",
   );
   const salt = token();
   const result = await scrypt(password, salt, 32);
   return `${salt}:${result.toString("hex")}`;
 }
 export async function passwordCheck(password, stored) {
+  if (typeof password !== "string" || !password.length || password.length > 128)
+    return false;
   const [salt, expected] = String(stored || "").split(":");
   if (!salt || !expected) return false;
-  const result = await scrypt(String(password), salt, 32);
+  const result = await scrypt(password, salt, 32);
   return safeEqual(result.toString("hex"), expected);
 }
 export function writePrivate(file, content) {

@@ -100,6 +100,68 @@ test("professional module exams use the commission protocol for preview, PDF and
   assert.throws(() => validateSheet({ ...draft, rows: [{ ...draft.rows[0], competency: "unchecked" }] }), /освоения/u);
 });
 
+test("long commission and module text wraps at fourteen points in both exports", async () => {
+  const moduleTitle =
+    "ПМ.03 " +
+    "Подготовка, организация и контроль работы учебной мастерской. ".repeat(5) +
+    "Итоговый раздел";
+  const members = Array.from(
+    { length: 5 },
+    (_, i) =>
+      "Преподаватель А.Б., руководитель учебной мастерской и специалист по подготовке производства " +
+      (i + 1),
+  );
+  const draft = validateSheet({
+    ...blankSheet(),
+    group: "УЧЕБНАЯ-26",
+    subjects: [moduleTitle],
+    teachers: members,
+    rows: [
+      {
+        name: "Контрольная И.О.",
+        grade: "5",
+        ticket: "",
+        competency: "mastered",
+      },
+    ],
+  });
+  const doc = load(
+    strFromU8(unzipSync(sheetDocx(draft))["word/document.xml"]),
+    { xml: true },
+  );
+  const findRuns = (pattern) =>
+    doc("w\\:r")
+      .toArray()
+      .filter((node) => pattern.test(doc(node).children("w\\:t").text()));
+  const wordRuns = findRuns(/Преподаватель|Итоговый/u);
+  assert.ok(wordRuns.length >= members.length);
+  assert.ok(
+    wordRuns.every((node) => doc(node).find("w\\:sz").attr("w:val") === "28"),
+  );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdf = getDocument({
+    data: new Uint8Array(await sheetPdf(draft)),
+    verbosity: 0,
+  });
+  try {
+    const file = await pdf.promise;
+    const items = [];
+    for (let i = 1; i <= file.numPages; i++)
+      items.push(...(await (await file.getPage(i)).getTextContent()).items);
+    const lines = items.filter((item) =>
+      /Преподаватель|Итоговый/u.test(item.str ?? ""),
+    );
+    assert.ok(lines.length >= members.length);
+    assert.ok(lines.every((item) => Math.round(item.height) === 14));
+    assert.ok(items.some((item) => item.str?.includes("Контрольная И.О.")));
+    assert.ok(
+      items.some((item) => item.str?.includes("Председатель комиссии")),
+    );
+  } finally {
+    await pdf.destroy();
+  }
+});
+
 test("grade column paste keeps blank student positions and validates row count", () => {
   assert.deepEqual(readGrades("\n5\n4\n", "exam", 4), ["", "5", "4", ""]);
   assert.deepEqual(readGrades("\r\n5\r\n\r\n4\r\n", "exam", 4), [

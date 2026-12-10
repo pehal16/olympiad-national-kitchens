@@ -282,7 +282,11 @@ function AdminApp() {
           />
         )}
         {view === "chat" && (
-          <AssistantChat key={"chat:" + key} initialProject={key} onOpen={(id) => navigate("builder", id)} />
+          <AssistantChat
+            key={"chat:" + key}
+            initialProject={key}
+            onOpen={(id) => navigate("builder", id)}
+          />
         )}
         {view === "materials" && (
           <section className="panel guided-form">
@@ -571,8 +575,9 @@ function AdminApp() {
             Преподаватель сможет читать материал и создавать собственную копию.
             Общий доступ не открывает результаты участников.
           </p>
-          <Input
-            label="Логины преподавателей через запятую"
+          <Textarea
+            label="Логины преподавателей, каждый с новой строки"
+            rows={3}
             value={shareLogins}
             onChange={setShareLogins}
           />
@@ -581,7 +586,7 @@ function AdminApp() {
             onClick={async () => {
               await api(`/share/${sharing.kind}/${sharing.id}`, {
                 logins: shareLogins
-                  .split(",")
+                  .split(/\r?\n/u)
                   .map((s) => s.trim())
                   .filter(Boolean),
               });
@@ -684,13 +689,13 @@ function Login({ setup, onLogin }: any) {
           value={values.login}
           onChange={(x: string) => setValues({ ...values, login: x })}
           autoComplete="username"
+          maxLength={64}
           required
         />
         <Input
           label="Пароль"
           type={showPassword ? "text" : "password"}
-          hint="Не менее 10 символов"
-          minLength={10}
+          maxLength={128}
           value={values.password}
           onChange={(x: string) => setValues({ ...values, password: x })}
           autoComplete={
@@ -1085,15 +1090,16 @@ function SettingsPage({ user }: { user: User }) {
             autoComplete="current-password"
           />
           <Input
-            label="Новый пароль (от 10 символов)"
+            label="Новый пароль"
             type="password"
+            maxLength={128}
             value={newPassword}
             onChange={setNewPassword}
             autoComplete="new-password"
           />
         </div>
         <Button
-          disabled={!oldPassword || newPassword.length < 10}
+          disabled={!oldPassword || !newPassword}
           onClick={async () => {
             const session = await api("/password", {
               currentPassword: oldPassword,
