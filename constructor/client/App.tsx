@@ -39,12 +39,14 @@ import {
 import { QuestionEditor, QuestionInspector } from "./QuestionEditor";
 import { Task } from "./Tasks";
 import { RunManagement, SpreadsheetImport } from "./Conduct";
+import "./grade-sheet-tabs.css";
 const Builder = lazy(() =>
   import("./Builder").then((m) => ({ default: m.Builder })),
 );
 const CreationDemo = lazy(() => import("./CreationDemo"));
 const AssistantChat = lazy(() => import("./AssistantChat"));
 const GradeSheets = lazy(() => import("./GradeSheets"));
+const SemesterSheets = lazy(() => import("./SemesterSheets"));
 const Designer = lazy(() =>
   import("./Designer").then((m) => ({ default: m.Designer })),
 );
@@ -198,7 +200,13 @@ function AdminApp() {
         onLogin={(r: any) => {
           setUser(r.user);
           setCsrf(r.csrf);
-          history.replaceState(null, "", "/constructor/");
+          history.replaceState(
+            null,
+            "",
+            view === "semester-sheets"
+              ? "/constructor/?view=semester-sheets"
+              : "/constructor/",
+          );
         }}
       />
     );
@@ -235,6 +243,7 @@ function AdminApp() {
               key={screen}
               className={
                 view === screen ||
+                (screen === "grade-sheets" && view === "semester-sheets") ||
                 (screen === "projects" &&
                   ["builder", "run", "results"].includes(view)) ||
                 (screen === "templates" && view === "designer")
@@ -275,11 +284,22 @@ function AdminApp() {
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
-        {view === "grade-sheets" && (
-          <GradeSheets
-            registerFlush={registerFlush}
-            canManageCollege={user.role === "owner"}
-          />
+        {["grade-sheets", "semester-sheets"].includes(view) && (
+          <>
+            <nav className="grade-sheet-tabs" aria-label="Разделы ведомостей">
+              <button type="button" aria-current={view === "grade-sheets" ? "page" : undefined}
+                onClick={() => view !== "grade-sheets" && navigate("grade-sheets")}>
+                Аттестационные
+              </button>
+              <button type="button" aria-current={view === "semester-sheets" ? "page" : undefined}
+                onClick={() => view !== "semester-sheets" && navigate("semester-sheets")}>
+                Семестровые
+              </button>
+            </nav>
+            {view === "grade-sheets" ? (
+              <GradeSheets registerFlush={registerFlush} canManageCollege={user.role === "owner"} />
+            ) : <SemesterSheets registerFlush={registerFlush} />}
+          </>
         )}
         {view === "chat" && (
           <AssistantChat

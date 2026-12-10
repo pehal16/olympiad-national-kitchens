@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { AnswerQueue } from "./answer-queue.mjs";
 import { registerAssistant } from "./assistant.mjs";
 import { registerGradeSheets } from "./grade-sheets.mjs";
+import { registerSemesterSheets } from "./semester-sheets.mjs";
 import express from "express";
 import multer from "multer";
 import fs from "node:fs";
@@ -142,6 +143,7 @@ export function createApp(options = {}) {
   });
   app.use(express.json({ limit: "8mb" }));
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
+  registerSemesterSheets(app, { api: API, auth, wrap, send, store });
   const rate = new Map();
   app.use(API, (req, res, next) => {
     if (/\/(login|setup|accept-invitation|begin)$/.test(req.path)) {

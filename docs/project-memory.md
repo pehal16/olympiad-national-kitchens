@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## Semester grade sheets (2026-12-10)
+
+- «Ведомости» now has «Аттестационные» and «Семестровые» tabs. The semester editor keeps private, revision-checked SQLite drafts by group, year and term. It can start with the existing short roster, add the current term's catalog assessments, and accept a pasted matrix or individual results and attendance hours. The catalog covers scheduled assessments; a teacher can add subjects with a semester mark and no separate assessment.
+- The .xlsx reader recognizes both student-by-subject semester registers and the older group/subject distribution summary. It inspects each visible worksheet, flags contradictory dates, absent headings and inconsistent aggregate totals, and leaves uncertain grade cells blank. It does not evaluate formulas or forward any workbook content. The original book and its calculated results are left intact; a recognized student worksheet becomes an editable draft after selection.
+- Formulas are shared between the browser preview and the recalculating Excel export. The group reports rates over the roster after the grade grid is complete. Per-subject pass rates use recorded applicable outcomes, and the per-subject share of 4 and 5 uses numeric marks. Attendance rates require conducted hours and both absence categories for each student. The six historical example workbooks were used privately to verify both layouts. The college's [journal policy](https://gorlkts.gosuslugi.ru/netcat_files/22/260/2024_POLOZhENIE_O_VEDENII_ZhURNALA_UChETA_UChEBNYH_ZANYaTIY.pdf) describes semester marks and excused/unexcused hours; the dashboard ratios are explicit calculation choices based on the examples. The [assessment rules](https://gorlkts.gosuslugi.ru/netcat_files/22/260/2025_POLOZhENIE_OB_ORGANIZATsII_TEKUSchEGO_KONTROLYa_I_PA_OBUChAYuSchIHSYa.pdf) remain the source for assessment outcomes.
+
 ## Automatic full names for professional module protocols (2026-12-10)
 
 - The authenticated college roster can be supplemented with full names by the owner through «Ведомости» → «Списки групп». Import matches existing entries by unambiguous surname and initials, preserving the existing group order and composition. Other assessment forms and the roster editor use the same short names as before. Full names are stored in the production SQLite database and omitted from public assets, source control and release logs.

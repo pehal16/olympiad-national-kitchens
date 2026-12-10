@@ -1,0 +1,24 @@
+.grade-sheet-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.grade-sheet-tabs button {
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #435b56;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grade-sheet-tabs button:hover,
+.grade-sheet-tabs button[aria-current="page"] {
+  background: #e2efe9;
+  border-color: #c6dbd2;
+  color: #074c39;
+}

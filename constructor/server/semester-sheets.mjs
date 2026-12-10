@@ -1,0 +1,234 @@
+import multer from "multer";
+import {
+  academicDate,
+  MAX_SEMESTER_STUDENTS,
+  MAX_SEMESTER_SUBJECTS,
+  MAX_SEMESTER_SUBJECT_TITLE,
+  semesterMark,
+  semesterYear,
+} from "../shared/semester-sheet.mjs";
+import {
+  inspectSemesterWorkbook,
+  semesterFileLimit,
+} from "./semester-import.mjs";
+import { exportSemesterWorkbook } from "./semester-export.mjs";
+import { fail, id } from "./util.mjs";
+
+const kind = "semester_sheet";
+const text = (value, limit, required = false) => {
+  fail(
+    typeof value === "string" &&
+      value.length <= limit &&
+      (!required || value.trim()),
+    "Проверьте заполнение и длину полей ведомости.",
+  );
+  return value.trim();
+};
+const hours = (value) => {
+  fail(
+    value === null || (Number.isInteger(value) && value >= 0 && value <= 10000),
+    "Введите целое число часов от 0 до 10 000.",
+  );
+  return value;
+};
+
+export function validateSemesterSheet(input) {
+  fail(
+    input && [1, 2].includes(input.term),
+    "Выберите первый или второй семестр.",
+  );
+  fail(
+    Array.isArray(input.subjects) &&
+      input.subjects.length <= MAX_SEMESTER_SUBJECTS,
+    "Добавьте до 60 граф дисциплин.",
+  );
+  const subjects = input.subjects.map((title) =>
+    text(title, MAX_SEMESTER_SUBJECT_TITLE, true),
+  );
+  fail(
+    Array.isArray(input.students) &&
+      input.students.length <= MAX_SEMESTER_STUDENTS,
+    "Добавьте до 200 учащихся.",
+  );
+  const students = input.students.map((student) => {
+    fail(
+      student &&
+        Array.isArray(student.marks) &&
+        student.marks.length === subjects.length,
+      "Количество оценок в строке должно совпадать с количеством дисциплин.",
+    );
+    const marks = student.marks.map((value) => {
+      fail(
+        typeof value === "string" && value.length <= 24,
+        "Проверьте значение оценки.",
+      );
+      const mark = semesterMark(value);
+      fail(
+        mark !== null,
+        "Используйте оценку 2–5 или выберите предусмотренный статус.",
+      );
+      return mark;
+    });
+    const name = text(student.name, 160, true);
+    fail(/\p{L}/u.test(name), "Укажите Ф.И.О. студента.");
+    return {
+      name,
+      marks,
+      excused: hours(student.excused),
+      unexcused: hours(student.unexcused),
+    };
+  });
+  const year = semesterYear(input.year);
+  const start = academicDate(input.start);
+  const end = academicDate(input.end);
+  fail(!input.year || year, "Введите учебный год, например 2026/27.");
+  fail(
+    (!input.start || start) &&
+      (!input.end || end) &&
+      (!start || !end || start <= end),
+    "Проверьте даты начала и окончания семестра.",
+  );
+  if (year) {
+    const years = [year.slice(0, 4), "20" + year.slice(-2)];
+    fail(
+      [start, end].every((date) => !date || years.includes(date.slice(0, 4))),
+      "Даты семестра должны входить в указанный учебный год.",
+    );
+  }
+  const course = text(input.course, 1);
+  fail(!course || /^[1-6]$/u.test(course), "Курс должен быть от 1 до 6.");
+  return {
+    group: text(input.group, 80),
+    year,
+    term: input.term,
+    course,
+    specialty: text(input.specialty, 200),
+    curator: text(input.curator, 160),
+    start,
+    end,
+    hours: hours(input.hours),
+    subjects,
+    students,
+  };
+}
+
+export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
+  const route = api + "/semester-sheets";
+  const privateResponse = (res, value) =>
+    send(res.set("Cache-Control", "private, no-store"), value);
+  const pick = (req) => {
+    const record = store.get(kind, req.params.key);
+    fail(
+      record && record.owner === req.user.id,
+      "Семестровая ведомость не найдена.",
+      404,
+    );
+    return record;
+  };
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: semesterFileLimit, files: 1, fields: 0 },
+  }).single("file");
+  app.get(
+    route,
+    auth,
+    wrap((req, res) =>
+      privateResponse(
+        res,
+        store
+          .list(kind, req.user.id)
+          .map(({ id, group, term, year, students }) => ({
+            id,
+            group,
+            term,
+            year,
+            count: students.length,
+          })),
+      ),
+    ),
+  );
+  app.post(
+    route + "/inspect",
+    auth,
+    (req, res, next) =>
+      upload(req, res, (error) => {
+        if (error) {
+          return res
+            .status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400)
+            .set("Cache-Control", "no-store")
+            .json({
+              ok: false,
+              error: "Выберите один файл .xlsx размером до 5 МБ.",
+            });
+        }
+        next();
+      }),
+    wrap(async (req, res) => {
+      fail(
+        req.file && /\.xlsx$/iu.test(req.file.originalname),
+        "Выберите книгу Excel .xlsx.",
+      );
+      privateResponse(
+        res,
+        await inspectSemesterWorkbook(req.file.buffer, req.file.originalname),
+      );
+    }),
+  );
+  app.post(
+    route,
+    auth,
+    wrap((req, res) => {
+      const saved = store.put(
+        kind,
+        id("semester"),
+        req.user.id,
+        validateSemesterSheet(req.body),
+      );
+      privateResponse(res.status(201), saved);
+    }),
+  );
+  app.get(
+    route + "/:key",
+    auth,
+    wrap((req, res) => privateResponse(res, pick(req))),
+  );
+  app.put(
+    route + "/:key",
+    auth,
+    wrap((req, res) => {
+      const values = validateSemesterSheet(req.body);
+      const saved = store.transaction(() => {
+        const current = pick(req);
+        fail(
+          req.body.revision === current.revision,
+          "Ведомость изменена в другой вкладке. Откройте свежую редакцию.",
+          409,
+        );
+        return store.put(kind, current.id, current.owner, values);
+      });
+      privateResponse(res, saved);
+    }),
+  );
+  app.get(
+    route + "/:key/xlsx",
+    auth,
+    wrap(async (req, res) => {
+      const sheet = pick(req);
+      fail(
+        sheet.group &&
+          sheet.year &&
+          sheet.subjects.length &&
+          sheet.students.length,
+        "Для выгрузки укажите группу, учебный год, дисциплины и список студентов.",
+      );
+      const file = await exportSemesterWorkbook(sheet);
+      res
+        .set("Cache-Control", "private, no-store")
+        .attachment("semestrovaya-vedomost.xlsx")
+        .type(
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .send(file);
+    }),
+  );
+}

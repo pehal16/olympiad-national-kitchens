@@ -1,0 +1,204 @@
+export const SEMESTER_MARKS = [
+  "",
+  "5",
+  "4",
+  "3",
+  "2",
+  "зачт.",
+  "н/зач.",
+  "н/а",
+  "н/я",
+  "н/д",
+  "осв.",
+];
+export const MAX_SEMESTER_STUDENTS = 200;
+export const MAX_SEMESTER_SUBJECTS = 60;
+export const MAX_SEMESTER_SUBJECT_TITLE = 400;
+
+const aliases = new Map([
+  ["отлично", "5"],
+  ["хорошо", "4"],
+  ["удовлетворительно", "3"],
+  ["неудовлетворительно", "2"],
+  ["зачет", "зачт."],
+  ["зачтено", "зачт."],
+  ["зач", "зачт."],
+  ["зачт", "зачт."],
+  ["не зачтено", "н/зач."],
+  ["н/з", "н/зач."],
+  ["н/зач", "н/зач."],
+  ["не аттестован", "н/а"],
+  ["не аттестована", "н/а"],
+  ["неявка", "н/я"],
+  ["не явился", "н/я"],
+  ["не явилась", "н/я"],
+  ["не допущен", "н/д"],
+  ["не допущена", "н/д"],
+  ["осв", "осв."],
+  ["освобожден", "осв."],
+  ["освобождена", "осв."],
+]);
+export function semesterMark(value) {
+  const text = String(value ?? "")
+    .toLocaleLowerCase("ru")
+    .trim()
+    .replace(/ё/gu, "е")
+    .replace(/\s*\/\s*/gu, "/")
+    .replace(/\s+/gu, " ");
+  if (/^[-–—]+$/u.test(text)) return "";
+  if (SEMESTER_MARKS.includes(text)) return text;
+  return aliases.get(text.replace(/\.$/u, "")) ?? null;
+}
+
+export function semesterYear(value) {
+  const match = String(value ?? "")
+    .trim()
+    .match(/^(20\d{2})\s*[/–—-]\s*(20\d{2}|\d{2})$/u);
+  if (!match) return "";
+  const next = Number(match[1]) + 1;
+  return next === Number(match[2]) || next % 100 === Number(match[2])
+    ? match[1] + "/" + String(next).slice(-2)
+    : "";
+}
+
+export function academicDate(value) {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/u.test(value))
+    return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+    ? ""
+    : value;
+}
+
+export function blankSemester(year = "") {
+  return {
+    group: "",
+    year,
+    term: 1,
+    course: "",
+    specialty: "",
+    curator: "",
+    start: "",
+    end: "",
+    hours: null,
+    subjects: [],
+    students: [],
+  };
+}
+export function semesterStudent(name, columns) {
+  return {
+    name,
+    marks: Array(columns).fill(""),
+    excused: null,
+    unexcused: null,
+  };
+}
+
+export function resultCounts(marks) {
+  const counts = Object.fromEntries(SEMESTER_MARKS.map((mark) => [mark, 0]));
+  for (const mark of marks) counts[mark]++;
+  const numeric = counts["2"] + counts["3"] + counts["4"] + counts["5"];
+  const scored = marks.length - counts[""] - counts["осв."];
+  const passing = counts["3"] + counts["4"] + counts["5"] + counts["зачт."];
+  const quality = counts["4"] + counts["5"];
+  return {
+    counts,
+    numeric,
+    scored,
+    passing,
+    quality,
+    average: numeric
+      ? (2 * counts["2"] +
+          3 * counts["3"] +
+          4 * counts["4"] +
+          5 * counts["5"]) /
+        numeric
+      : null,
+    passRate: scored ? passing / scored : null,
+    qualityRate: numeric ? quality / numeric : null,
+  };
+}
+
+export function semesterSummary(sheet) {
+  let passedStudents = 0,
+    qualityStudents = 0,
+    failingStudents = 0,
+    reviewStudents = 0;
+  let attendanceRows = 0,
+    excused = 0,
+    unexcused = 0;
+  const students = sheet.students.map((student) => {
+    const result = resultCounts(student.marks);
+    const { counts, passing, quality } = result;
+    const failed = counts["2"] + counts["н/зач."] > 0;
+    const review = counts["н/а"] + counts["н/я"] + counts["н/д"] > 0;
+    const complete = !counts[""] && passing > 0 && !failed && !review;
+    const strong = complete && quality > 0 && !counts["3"];
+    if (complete) passedStudents++;
+    if (strong) qualityStudents++;
+    if (failed) failingStudents++;
+    if (review || counts[""]) reviewStudents++;
+    const attendance = student.excused !== null && student.unexcused !== null;
+    if (attendance) attendanceRows++;
+    excused += student.excused ?? 0;
+    unexcused += student.unexcused ?? 0;
+    return {
+      ...result,
+      complete,
+      strong,
+      failed,
+      review,
+      missed: attendance ? student.excused + student.unexcused : null,
+    };
+  });
+  const grades = resultCounts(
+    sheet.students.flatMap((student) => student.marks),
+  );
+  const total = sheet.students.length;
+  const records = total > 0 && sheet.subjects.length > 0 && !grades.counts[""];
+  const hoursConsistent =
+    sheet.hours > 0 && students.every((row) => row.missed <= sheet.hours);
+  return {
+    students,
+    grades,
+    total,
+    passedStudents,
+    qualityStudents,
+    failingStudents,
+    reviewStudents,
+    groupPassRate: records ? passedStudents / total : null,
+    groupQualityRate: records ? qualityStudents / total : null,
+    subjects: sheet.subjects.map((_, index) =>
+      resultCounts(sheet.students.map((student) => student.marks[index])),
+    ),
+    attendanceRows,
+    excused,
+    unexcused,
+    attendanceRate:
+      total > 0 && attendanceRows === total && hoursConsistent
+        ? 1 - (excused + unexcused) / (sheet.hours * total)
+        : null,
+  };
+}
+
+export function readSemesterPaste(text, maxRows, maxColumns) {
+  if (text.length > 100_000) throw Error("Выберите меньший диапазон.");
+  const rows = text.replace(/\r\n?/gu, "\n").split("\n");
+  if (rows.at(-1) === "") rows.pop();
+  const values = rows.map((row) => row.split(/[\t;]/u));
+  if (values.length > maxRows || values.some((row) => row.length > maxColumns))
+    throw Error(
+      "Диапазон больше свободного места справа или ниже. Добавьте строки или дисциплины.",
+    );
+  return values.map((row, i) =>
+    row.map((entry, j) => {
+      const mark = semesterMark(entry);
+      if (mark === null)
+        throw Error(
+          `Проверьте значение в строке ${i + 1}, столбце ${j + 1} вставляемого блока.`,
+        );
+      return mark;
+    }),
+  );
+}
