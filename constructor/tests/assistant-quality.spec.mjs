@@ -343,6 +343,21 @@ test("documented code results require evidence of the returned value", () => {
   assert.equal(relatedEvidence("Array.isArray({}) returns true.", "// all following calls return false Array.isArray({});"), false);
 });
 
+test("a direct official quote can answer a binary question when the paraphrase fails verification", () => {
+  const url = "https://science.nasa.gov/saturn/facts/";
+  const quote = "Saturn is the sixth planet from the Sun, and the second-largest planet in our solar system.";
+  const raw = { status: "supported", claims: [
+    { sourceId: "D1.1", statement: "Saturn is not the largest planet; it is the second-largest planet.", quote },
+  ] };
+  const request = {
+    webSearch: true,
+    message: `Is Saturn the biggest planet in the Solar System? Check ${url} and cite it.`,
+    attachments: [{ title: "Saturn Facts", url, kind: "official", excerpts: [{ text: quote }] }],
+  };
+  assert.equal(readEvidence(raw, request).text, quote + " [1]");
+  assert.equal(readEvidence(raw, { ...request, message: "Is Mercury the smallest target?" }).status, "unverified");
+});
+
 test("visual quality fixtures keep balanced development and held-out rubrics", () => {
   for (const cases of [diagramQualityCases, illustrationQualityCases]) {
     assert.equal(

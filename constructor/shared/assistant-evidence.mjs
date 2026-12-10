@@ -281,6 +281,18 @@ export function relatedEvidence(statement, quote) {
     : claims.length > 0;
 }
 
+function directAnswerQuote(input, source, quote) {
+  if (!input.webSearch || source.kind !== "official" || !source.url ||
+      !input.message.includes(source.url) || !prefersEnglishEvidence(input.message)) return "";
+  const [question, ...parts] = input.message.split("?");
+  if (parts.length !== 1 || !/^(?:is|are|was|were|do|does|did)\b/iu.test(question.trim()) ||
+      !/^[\p{Lu}].*\.$/u.test(quote) || /[<>]/u.test(quote) || !prefersEnglishEvidence(quote)) return "";
+  const subjectWords = [...weightedWords(question.replace(/https?:\/\/\S+/giu, ""))]
+    .filter((word) => !/^(?:the|was|were|are|does|did|and|that|this|with|for)$/u.test(word));
+  const sourceWords = weightedWords(quote);
+  return subjectWords.filter((word) => sourceWords.has(word)).length >= 3 ? quote : "";
+}
+
 export function readEvidence(raw, input) {
   const unavailable = {
     text: unverifiedText,
@@ -302,20 +314,20 @@ export function readEvidence(raw, input) {
   let unofficial = false;
   for (const claim of raw.claims) {
     const source = sources.get(claim?.sourceId);
-    const statement = normalize(claim?.statement);
+    const proposed = normalize(claim?.statement);
     const quote = normalize(claim?.quote);
     if (
       !source ||
-      !statement ||
-      !readConversationText(statement) ||
-      statement.length > 600 ||
+      !proposed ||
+      !readConversationText(proposed) ||
+      proposed.length > 600 ||
       quote.length < 12 ||
       quote.length > 380 ||
-      !source.text.includes(quote) ||
-      !relatedEvidence(statement, quote) ||
-      seen.has(statement)
+      !source.text.includes(quote)
     )
       continue;
+    const statement = relatedEvidence(proposed, quote) ? proposed : directAnswerQuote(input, source, quote);
+    if (!statement || seen.has(statement)) continue;
     seen.add(statement);
     unofficial ||= !normativeKinds.has(source.kind) || !source.url;
     const index = citations.findIndex(
