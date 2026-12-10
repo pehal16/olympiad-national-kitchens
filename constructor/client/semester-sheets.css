@@ -92,6 +92,17 @@
 .semester-form .field {
   margin: 0;
 }
+.semester-group-picker {
+  min-width: 0;
+}
+.semester-custom-group {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+.semester-custom-group button {
+  justify-self: start;
+}
 .semester-identity {
   display: flex;
   flex-wrap: wrap;
@@ -210,6 +221,45 @@
 .semester-table input[type="number"] {
   width: 4.5rem;
 }
+.semester-mark-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem;
+  width: 5.85rem;
+  margin: auto;
+  border: 1px solid #cbd9d0;
+  border-radius: 0.35rem;
+  background: #fff;
+}
+.semester-table .semester-mark-control input {
+  min-width: 0;
+  border: 0;
+  text-align: center;
+  background: transparent;
+}
+.semester-mark-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid #e3ebe7;
+  color: #35554a;
+  border-radius: 0 0.35rem 0.35rem 0;
+}
+.semester-mark-choice:hover {
+  background: #edf5f1;
+}
+.semester-mark-choice:focus-within {
+  outline: 2px solid #16766c;
+  outline-offset: -2px;
+}
+.semester-mark-choice select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 .semester-person,
 .semester-column {
   display: flex;
@@ -290,6 +340,89 @@
   padding-top: 0.85rem;
   border-top: 1px solid #dfe9e4;
 }
+.semester-print-scroll {
+  container-type: inline-size;
+  overflow: auto;
+  max-height: min(58vh, 37rem);
+  border: 1px solid #d7e4dd;
+  border-radius: 0.4rem;
+  background: #edf2ef;
+}
+.semester-paper {
+  width: max-content;
+  min-width: max(100%, 36rem);
+  padding: 1rem;
+  background: #fff;
+  color: #192722;
+  font:
+    0.88rem/1.35 Arial,
+    sans-serif;
+}
+.semester-paper header {
+  margin-bottom: 0.8rem;
+  text-align: center;
+}
+.semester-paper header h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1.15rem;
+}
+.semester-paper-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  max-width: 52rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.semester-paper-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.semester-paper-table th,
+.semester-paper-table td {
+  min-width: 1.65rem;
+  border: 1px solid #b5c5bd;
+  padding: 0.25rem 0.35rem;
+}
+.semester-paper-table thead th {
+  color: #15382c;
+  background: #e5f1ed;
+}
+.semester-paper-table .semester-paper-name {
+  min-width: 10rem;
+}
+.semester-paper-vertical span {
+  display: block;
+  margin: auto;
+  max-inline-size: 11rem;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.semester-paper-table tbody th,
+.semester-paper-table tfoot th {
+  text-align: left;
+  font-weight: normal;
+}
+.semester-paper-table tr:nth-child(even),
+.semester-paper-table tfoot {
+  background: #f2f6f4;
+}
+.semester-paper-totals {
+  display: grid;
+  grid-template-columns: 12rem max-content;
+  gap: 0.2rem 0.75rem;
+  margin: 0.85rem 0;
+}
+.semester-paper-totals dd {
+  margin: 0;
+  font-weight: 600;
+}
+.semester-paper-signatures p {
+  margin: 0.4rem 0;
+}
 @media (max-width: 760px) {
   .semester-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -307,5 +440,11 @@
   }
   .semester-column {
     width: 8rem;
+  }
+  .semester-paper header,
+  .semester-paper-details {
+    position: sticky;
+    left: 1rem;
+    max-width: calc(100cqw - 2rem);
   }
 }

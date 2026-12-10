@@ -1,5 +1,11 @@
 import ExcelJS from "exceljs";
-import { semesterSummary } from "../shared/semester-sheet.mjs";
+import {
+  SEMESTER_ABSENCE_HEADERS,
+  SEMESTER_GRADE_TOTALS as markKinds,
+  semesterLabel,
+  semesterPersonHours,
+  semesterSummary,
+} from "../shared/semester-sheet.mjs";
 
 const fill = (argb) => ({
   type: "pattern",
@@ -9,7 +15,6 @@ const fill = (argb) => ({
 const headerFill = fill("FFE5F1ED");
 const summaryFill = fill("FFF2F6F4");
 const line = { style: "thin", color: { argb: "FFB5C5BD" } };
-const markKinds = ["5", "4", "3", "2"];
 const formula = (cell, expression, result) => {
   cell.value = { formula: expression, result: result ?? "" };
 };
@@ -92,6 +97,7 @@ export async function exportSemesterWorkbook(sheet) {
       unexcused: null,
     })),
   });
+  const personHours = semesterPersonHours(sheet);
   const first = 8;
   const last = first + sheet.students.length - 1;
   const fixed = 2 + sheet.subjects.length;
@@ -104,7 +110,9 @@ export async function exportSemesterWorkbook(sheet) {
   const totalCols = fixed + 10;
   const printCols = fixed + 8;
   const captions = sheet.subjects.map(printCaption);
-  const widths = captions.map((lines) => Math.max(4.5, 2.45 * lines.length + 0.8));
+  const widths = captions.map((lines) =>
+    Math.max(4.5, 2.45 * lines.length + 0.8),
+  );
 
   report.views = [{ state: "frozen", xSplit: 2, ySplit: 7 }];
   report.pageSetup = {
@@ -142,7 +150,7 @@ export async function exportSemesterWorkbook(sheet) {
   report.getRow(2).height = 20;
   labeledCell(report, 3, 1, 2, `Группа: ${sheet.group}`);
   labeledCell(report, 3, 3, 5, `Учебный год: ${sheet.year}`, true);
-  labeledCell(report, 3, 6, 8, `${sheet.term}-й семестр`, true);
+  labeledCell(report, 3, 6, 8, semesterLabel(sheet), true);
   labeledCell(
     report,
     3,
@@ -179,16 +187,28 @@ export async function exportSemesterWorkbook(sheet) {
     5,
     sheet.curator ? `Куратор: ${sheet.curator}` : "",
   );
-  labeledCell(
+  const workload = [];
+  if (personHours !== null) {
+    workload.push(`Плановых часов на студента: ${sheet.plannedHours}`);
+    workload.push(`Человеко-часы группы: ${personHours}`);
+  }
+  if (sheet.hours !== null) workload.push(`Проведено часов: ${sheet.hours}`);
+  const workloadCell = labeledCell(
     report,
     5,
     6,
     printCols,
-    sheet.hours !== null ? `Проведено часов: ${sheet.hours}` : "",
+    workload.join(" · "),
   );
+  if (personHours !== null) {
+    const planned = `"Плановых часов на студента: "&'Показатели'!H2&" · Человеко-часы группы: "&'Показатели'!H3`;
+    const actual =
+      sheet.hours === null ? "" : `&" · Проведено часов: "&'Показатели'!B8`;
+    formula(workloadCell, planned + actual, workloadCell.text);
+  }
   report.getRow(3).height = 20;
   report.getRow(4).height = 28;
-  report.getRow(5).height = 24;
+  report.getRow(5).height = personHours === null ? 24 : 38;
   for (const [from, to, label] of [
     [1, 2, "Список группы"],
     [3, fixed, "Дисциплины, МДК и практики"],
@@ -204,9 +224,7 @@ export async function exportSemesterWorkbook(sheet) {
     ...captions.map((lines) => lines.join("\n")),
     ...markKinds.map((mark) => "Кол-во «" + mark + "»"),
     "Средний балл",
-    "По уважительной причине, ч",
-    "Без уважительной причины, ч",
-    "Всего пропусков, ч",
+    ...SEMESTER_ABSENCE_HEADERS,
     "Все предметы сданы",
     "Все предметы на 4–5 или зачтены",
   ];
@@ -217,7 +235,11 @@ export async function exportSemesterWorkbook(sheet) {
   styleHeader(report.getRow(7));
   for (let c = 3; c <= printCols; c++) {
     const cell = report.getCell(7, c);
-    cell.alignment = { ...cell.alignment, wrapText: c <= fixed, textRotation: 90 };
+    cell.alignment = {
+      ...cell.alignment,
+      wrapText: c <= fixed,
+      textRotation: 90,
+    };
   }
   report.getRow(7).height = 190;
   report.getColumn(fixed + 9).hidden = true;
@@ -376,6 +398,12 @@ export async function exportSemesterWorkbook(sheet) {
     color: { argb: "FF15382C" },
   };
   summary.mergeCells("A1:G1");
+  if (personHours !== null) {
+    labeledCell(summary, 2, 4, 7, "Плановых часов на студента");
+    labeledCell(summary, 3, 4, 7, "Плановые человеко-часы группы");
+    summary.getCell("H2").value = sheet.plannedHours;
+    formula(summary.getCell("H3"), "B2*H2", personHours);
+  }
   rows.forEach(([label, expression, result, format], i) => {
     const r = i + 2;
     summary.getCell(r, 1).value = label;

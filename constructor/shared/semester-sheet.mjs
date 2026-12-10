@@ -14,6 +14,12 @@ export const SEMESTER_MARKS = [
 export const MAX_SEMESTER_STUDENTS = 200;
 export const MAX_SEMESTER_SUBJECTS = 60;
 export const MAX_SEMESTER_SUBJECT_TITLE = 400;
+export const SEMESTER_GRADE_TOTALS = ["5", "4", "3", "2"];
+export const SEMESTER_ABSENCE_HEADERS = [
+  "По уважительной причине, ч",
+  "Без уважительной причины, ч",
+  "Всего пропусков, ч",
+];
 
 const moscowCalendar = new Intl.DateTimeFormat("en", {
   timeZone: "Europe/Moscow",
@@ -79,6 +85,30 @@ export function semesterYear(value) {
     : "";
 }
 
+export function semesterCourse(group, year) {
+  const intake = String(group ?? "").match(/[-–—−](\d{2})\p{L}?$/u);
+  const academicYear = semesterYear(year);
+  if (!intake || !academicYear) return "";
+  const course =
+    Number(academicYear.slice(0, 4)) - 2000 - Number(intake[1]) + 1;
+  return course >= 1 && course <= 6 ? String(course) : "";
+}
+
+export function semesterNumber({ group, year, course, term }) {
+  const activeCourse = Number(course || semesterCourse(group, year)) || 1;
+  return (activeCourse - 1) * 2 + term;
+}
+
+export function semesterLabel(sheet) {
+  return `${semesterNumber(sheet)}-й семестр`;
+}
+
+export function semesterPersonHours(sheet) {
+  return typeof sheet.plannedHours === "number"
+    ? sheet.plannedHours * sheet.students.length
+    : null;
+}
+
 export function academicDate(value) {
   if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/u.test(value))
     return "";
@@ -100,6 +130,7 @@ export function blankSemester(year = "") {
     start: "",
     end: "",
     hours: null,
+    plannedHours: null,
     subjects: [],
     students: [],
   };

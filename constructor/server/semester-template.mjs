@@ -3,6 +3,7 @@ import { groupKey } from "../shared/grade-roster.mjs";
 import {
   blankSemester,
   currentSemesterPeriod,
+  semesterCourse,
   semesterStudent,
 } from "../shared/semester-sheet.mjs";
 import {
@@ -15,6 +16,21 @@ const alias = new Map(
     plan.groups.map((group) => [groupKey(group), plan]),
   ),
 );
+
+const findPlan = (group, year) =>
+  year === curriculum.academicYear ? alias.get(groupKey(group)) : undefined;
+
+export function withSemesterPlan(sheet) {
+  const plan = findPlan(sheet.group, sheet.year);
+  return {
+    ...sheet,
+    course: plan
+      ? String(plan.course)
+      : sheet.course || semesterCourse(sheet.group, sheet.year),
+    plannedHours:
+      plan?.plannedHours?.[sheet.term - 1] ?? sheet.plannedHours ?? null,
+  };
+}
 
 export function semesterTemplateOptions(store, userId, date) {
   const period = currentSemesterPeriod(date);
@@ -31,7 +47,7 @@ export function semesterTemplateOptions(store, userId, date) {
 export function semesterTemplate(store, userId, requestedGroup, term, date) {
   const { year } = currentSemesterPeriod(date);
   const key = groupKey(requestedGroup);
-  const plan = year === curriculum.academicYear ? alias.get(key) : undefined;
+  const plan = findPlan(requestedGroup, year);
   const direct = preferredGradeRoster(store, userId, requestedGroup);
   const sharedBeautyRoster = /^1?ТИК26$/u.test(key)
     ? preferredGradeRoster(
@@ -58,7 +74,7 @@ export function semesterTemplate(store, userId, requestedGroup, term, date) {
     plan?.groups.find((label) => groupKey(label) === key) ??
     requestedGroup;
   return {
-    draft: {
+    draft: withSemesterPlan({
       ...blankSemester(year),
       group,
       term,
@@ -66,7 +82,7 @@ export function semesterTemplate(store, userId, requestedGroup, term, date) {
       specialty: plan?.specialty ?? "",
       subjects: columns.map((column) => column.title),
       students: names.map((name) => semesterStudent(name, columns.length)),
-    },
+    }),
     forms: columns.map((column) => column.kind),
     source: plan
       ? {

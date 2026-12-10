@@ -15,6 +15,7 @@ import { exportSemesterWorkbook } from "./semester-export.mjs";
 import {
   semesterTemplate,
   semesterTemplateOptions,
+  withSemesterPlan,
 } from "./semester-template.mjs";
 import { fail, id } from "./util.mjs";
 
@@ -111,6 +112,7 @@ export function validateSemesterSheet(input) {
     start,
     end,
     hours: hours(input.hours),
+    plannedHours: hours(input.plannedHours ?? null),
     subjects,
     students,
   };
@@ -127,7 +129,7 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
       "Семестровая ведомость не найдена.",
       404,
     );
-    return record;
+    return withSemesterPlan(record);
   };
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -141,11 +143,13 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
         res,
         store
           .list(kind, req.user.id)
-          .map(({ id, group, term, year, students }) => ({
+          .map(withSemesterPlan)
+          .map(({ id, group, term, year, course, students }) => ({
             id,
             group,
             term,
             year,
+            course,
             count: students.length,
           })),
       ),
@@ -206,7 +210,7 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
         kind,
         id("semester"),
         req.user.id,
-        validateSemesterSheet(req.body),
+        withSemesterPlan(validateSemesterSheet(req.body)),
       );
       privateResponse(res.status(201), saved);
     }),
@@ -220,7 +224,7 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
     route + "/:key",
     auth,
     wrap((req, res) => {
-      const values = validateSemesterSheet(req.body);
+      const values = withSemesterPlan(validateSemesterSheet(req.body));
       const saved = store.transaction(() => {
         const current = pick(req);
         fail(

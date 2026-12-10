@@ -44,6 +44,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        480,
+        660
       ]
     },
     {
@@ -148,6 +152,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        510,
+        690
       ]
     },
     {
@@ -192,6 +200,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        480,
+        660
       ]
     },
     {
@@ -300,6 +312,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        510,
+        690
       ]
     },
     {
@@ -344,6 +360,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        480,
+        660
       ]
     },
     {
@@ -440,6 +460,10 @@
             "kind": "differentiated"
           }
         ]
+      ],
+      "plannedHours": [
+        510,
+        690
       ]
     },
     {
@@ -533,6 +557,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        502,
+        828
       ]
     },
     {
@@ -578,6 +606,10 @@
             "kind": "differentiated"
           }
         ]
+      ],
+      "plannedHours": [
+        486,
+        500
       ]
     },
     {
@@ -683,6 +715,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        620,
+        828
       ]
     },
     {
@@ -800,6 +836,10 @@
             "kind": "credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -913,6 +953,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1049,6 +1093,10 @@
             "kind": "qualification"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1183,6 +1231,10 @@
             "kind": "qualification"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1307,6 +1359,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1419,6 +1475,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        828
       ]
     },
     {
@@ -1475,6 +1535,10 @@
             "kind": "semester"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1591,6 +1655,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1707,6 +1775,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -1855,6 +1927,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        900
       ]
     },
     {
@@ -1961,6 +2037,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2054,6 +2134,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        900
       ]
     },
     {
@@ -2167,6 +2251,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2296,6 +2384,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2401,6 +2493,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2514,6 +2610,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2635,6 +2735,10 @@
             "kind": "differentiated"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        900
       ]
     },
     {
@@ -2756,6 +2860,10 @@
             "kind": "differentiated"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -2913,6 +3021,10 @@
             "kind": "complex-credit"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3031,6 +3143,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3128,6 +3244,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3265,6 +3385,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3378,6 +3502,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3479,6 +3607,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3608,6 +3740,10 @@
             "kind": "differentiated"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3766,6 +3902,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -3895,6 +4035,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     },
     {
@@ -4044,6 +4188,10 @@
             "kind": "exam"
           }
         ]
+      ],
+      "plannedHours": [
+        612,
+        864
       ]
     }
   ]

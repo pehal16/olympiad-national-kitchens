@@ -84,7 +84,7 @@ function metadata(sheet, headerRow, issues, fileYear) {
   for (let i = 1; i < headerRow; i++)
     sheet.getRow(i).eachCell((cell) => {
       const text = cellText(cell);
-      if (text) top.push(text);
+      if (text) top.push(...text.split(" · "));
     });
   const text = top.join(" ");
   const headerYear = semesterYear(
@@ -117,15 +117,17 @@ function metadata(sheet, headerRow, issues, fileYear) {
     );
     dates = [];
   }
-  const termText = top.find((item) =>
-    /^(?:[12]|I{1,2})[–-]?[йя]?\s*(?:семестр|см)(?:\b|\s|$)/iu.test(item),
-  );
+  const termTagPattern =
+    /(?:^|\s)(1[0-2]|[1-9]|I{1,2})\s*[-–]?\s*[йя]?\s*(?:семестр|см)(?=\s|$|[).,])/iu;
+  const headingTerm = top
+    .map((part) => part.match(termTagPattern)?.[1])
+    .find(Boolean);
   const tabTerm =
-    sheet.name.match(
-      /(?:^|\s)([12]|I{1,2})(?:\s*[-–]?[йя]?\s*(?:семестр|см))(?:\s|$)/iu,
-    )?.[1] || sheet.name.match(/\(([12])\)$/u)?.[1];
-  const termTag = tabTerm || termText?.match(/^[12]|^I{1,2}/iu)?.[0];
-  const term = /^(?:2|II)$/iu.test(termTag ?? "") ? 2 : 1;
+    sheet.name.match(termTagPattern)?.[1] ||
+    sheet.name.match(/\(([12])\)$/u)?.[1];
+  const termTag = tabTerm || headingTerm;
+  const termNumber = Number(termTag) || (/^II$/iu.test(termTag ?? "") ? 2 : 1);
+  const term = termNumber % 2 === 0 ? 2 : 1;
   if (!termTag)
     issues.push(
       "Семестр не указан однозначно. Проверьте номер семестра перед сохранением.",
@@ -163,10 +165,13 @@ function metadata(sheet, headerRow, issues, fileYear) {
     ...blankSemester(year),
     group,
     term,
-    course: text.match(/курс\s*[:№]?\s*([1-6])(?:\s|$)/iu)?.[1] || "",
+    course:
+      text.match(/курс\s*[:№]?\s*([1-6])(?:\s|$)/iu)?.[1] ||
+      (termNumber > 2 ? String(Math.ceil(termNumber / 2)) : ""),
     specialty: tagged("Специальность").slice(0, 200),
     curator: tagged("Куратор").slice(0, 160),
     hours: numeric(tagged("Проведено часов")),
+    plannedHours: numeric(tagged("Плановых часов на студента")),
     start: namedPeriod
       ? dates.length
         ? labeledDate("Начало")

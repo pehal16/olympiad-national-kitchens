@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## Course semesters, planned workload and register preview (2026-12-10)
+
+- The saved period remains the autumn or spring slot of the academic year. The editor, saved registers, import review, print preview, Excel worksheet and filename use the course's actual semester numbers. For 1-ТД-24 in 2026/27 the two slots are semesters 5 and 6. Switching group or current-year semester preserves the existing register and opens the destination as a separate draft.
+- The curriculum snapshot records each semester's total programme load from the source plan. The 1-ТД-24 plan lists 612 and 864 academic hours per student. Planned group person-hours multiply the current roster size by that total. The verified source value also appears on previously saved registers. Planned hours stay separate from the teacher's actual hours used for attendance statistics. For the five scanned plans, programme totals were cross-checked against the semester headings and their contact and self-study columns.
+- Every grade cell offers direct numeric input and a native menu for grades or statuses. Numeric keys retain the next-student shortcut and block paste remains supported. The read-only register preview uses the current draft and the same printable fields and totals as Excel. Its attendance cells are left blank.
+
 ## Semester autofill and print layout (2026-12-10)
 
 - «Ведомости → Семестровые» starts with group and term selectors. New drafts take their academic year from the Moscow calendar. The 2026/27 curriculum snapshot covers 37 current group plans and derives the subject columns from the matching teaching load, plus documented assessments in the same term. It includes taught disciplines without a final exam that term. Verified assessment columns and readable teaching-load rows are used for the scanned plans and are identified in the editor. Program titles and scopes use the current group-level plans plus the OPOP references. Year changes never reuse a stale curriculum.
