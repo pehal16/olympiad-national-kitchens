@@ -87,6 +87,48 @@ test("invited teachers can use punctuation in a login and a short password", asy
     password: "7!",
   });
   assert.equal(signedIn.user.id, created.user.id);
+  assert.equal(f.service.userByLogin(login).id, created.user.id);
+  const reserved = f.service.invite(f.user, {}).invitation;
+  await assert.rejects(
+    () =>
+      f.service.acceptInvite({
+        invitation: reserved,
+        login: f.user.id,
+        password: "#",
+      }),
+    (error) => error.status === 409,
+  );
+  const server = f.app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  try {
+    const owner = await f.service.login({
+      login: "owner",
+      password: "Test-password-123",
+    });
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/api/constructor/v1/share/project/${f.project.id}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: "constructor_session=" + owner.token,
+          "X-CSRF-Token": owner.csrf,
+        },
+        body: JSON.stringify({ logins: [login] }),
+      },
+    );
+    assert.equal(response.status, 200);
+    assert.equal(
+      f.service.get(
+        f.service.authenticate(signedIn.token),
+        "project",
+        f.project.id,
+      ).title,
+      f.project.title,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
   await assert.rejects(
     () => f.service.login({ login, password: "7" }),
     (e) => e.status === 401,
