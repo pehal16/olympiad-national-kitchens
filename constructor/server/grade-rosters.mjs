@@ -10,6 +10,19 @@ const kind = "grade_roster";
 const college = "college";
 const rosterId = (owner, group) => kind + ":" + owner + ":" + groupKey(group);
 
+export function preferredGradeRoster(store, userId, group) {
+  return (
+    store.get(kind, rosterId(college, group)) ??
+    store.get(kind, rosterId(userId, group))
+  );
+}
+
+export function availableRosterGroups(store, userId) {
+  return [...store.list(kind, college), ...store.list(kind, userId)].map(
+    (record) => record.group,
+  );
+}
+
 function cleanGroup(value) {
   fail(
     typeof value === "string" &&
@@ -27,12 +40,15 @@ function cleanNames(value, full = false) {
     "До 200 студентов в группе.",
   );
   return value.map((entry) => {
-    const name = typeof entry === "string" && entry.length <= 160
-      ? entry.normalize("NFC").trim().replace(/\s+/gu, " ")
-      : "";
+    const name =
+      typeof entry === "string" && entry.length <= 160
+        ? entry.normalize("NFC").trim().replace(/\s+/gu, " ")
+        : "";
     fail(
       full ? hasFullStudentName(name) : rosterInitials(name),
-      full ? "В файле нужны полные ФИО студентов." : "Введите фамилию и инициалы каждого студента.",
+      full
+        ? "В файле нужны полные ФИО студентов."
+        : "Введите фамилию и инициалы каждого студента.",
     );
     return full ? name : rosterInitials(name);
   });
@@ -87,7 +103,9 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
         .find(Boolean);
       privateResponse(
         res,
-        saved ? read(saved, req.query.format === "full") : { group, names: [], revision: null },
+        saved
+          ? read(saved, req.query.format === "full")
+          : { group, names: [], revision: null },
       );
     }),
   );
@@ -110,7 +128,9 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
           group: previous?.group ?? group,
           names,
           ...(previous?.fullNames && {
-            fullNames: expandRosterNames(names, previous.fullNames).filter(hasFullStudentName),
+            fullNames: expandRosterNames(names, previous.fullNames).filter(
+              hasFullStudentName,
+            ),
           }),
         });
       });
@@ -124,7 +144,11 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
       const [owner] = rosterScope(req, true);
       const full = req.query.format === "full";
       if (full)
-        fail(owner === college, "Полные ФИО загружаются в общий список колледжа.", 403);
+        fail(
+          owner === college,
+          "Полные ФИО загружаются в общий список колледжа.",
+          403,
+        );
       const groups = req.body?.groups;
       fail(
         Array.isArray(groups) && groups.length > 0 && groups.length <= 150,
@@ -150,9 +174,15 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
           if (full) {
             const shortNames = previous?.names ?? names.map(rosterInitials);
             const expanded = expandRosterNames(shortNames, names);
-            const fullNames = expandRosterNames(expanded, previous?.fullNames ?? [])
-              .filter(hasFullStudentName);
-            if (!previous || JSON.stringify(fullNames) !== JSON.stringify(previous.fullNames ?? [])) {
+            const fullNames = expandRosterNames(
+              expanded,
+              previous?.fullNames ?? [],
+            ).filter(hasFullStudentName);
+            if (
+              !previous ||
+              JSON.stringify(fullNames) !==
+                JSON.stringify(previous.fullNames ?? [])
+            ) {
               store.put(kind, key, owner, {
                 group: previous?.group ?? group,
                 names: shortNames,

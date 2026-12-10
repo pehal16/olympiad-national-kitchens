@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## Semester autofill and print layout (2026-12-10)
+
+- «Ведомости → Семестровые» starts with group and term selectors. New drafts take their academic year from the Moscow calendar. The 2026/27 curriculum snapshot covers 37 current group plans and derives the subject columns from the matching teaching load, plus documented assessments in the same term. It includes taught disciplines without a final exam that term. Verified assessment columns and readable teaching-load rows are used for the scanned plans and are identified in the editor. Program titles and scopes use the current group-level plans plus the OPOP references. Year changes never reuse a stale curriculum.
+- The protected template route includes the existing surname-and-initials roster. Selecting another term preserves entered results in the original draft and can reopen the saved sheet for the selected group and term. Archived/imported drafts keep their recorded year. The curator remains an editable field. Numeric keys enter marks and advance down the current column.
+- The Excel register follows the college's example layout, with centered title, semester and group details, rotated discipline headers, totals and signature lines. The table fits across one landscape A4 page and repeats the header on subsequent pages. Internal formula columns are outside the print area. The two attendance columns and their totals are blank in new exports, including exports of drafts with recorded absences. Excel can recalculate attendance later if the columns are filled.
+
 ## Semester grade sheets (2026-12-10)
 
 - «Ведомости» now has «Аттестационные» and «Семестровые» tabs. The semester editor keeps private, revision-checked SQLite drafts by group, year and term. It can start with the existing short roster, add the current term's catalog assessments, and accept a pasted matrix or individual results and attendance hours. The catalog covers scheduled assessments; a teacher can add subjects with a semester mark and no separate assessment.

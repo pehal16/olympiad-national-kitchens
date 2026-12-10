@@ -8,11 +8,35 @@ const fill = (argb) => ({
 });
 const headerFill = fill("FFE5F1ED");
 const summaryFill = fill("FFF2F6F4");
+const line = { style: "thin", color: { argb: "FFB5C5BD" } };
 const markKinds = ["5", "4", "3", "2"];
 const formula = (cell, expression, result) => {
   cell.value = { formula: expression, result: result ?? "" };
 };
 const formatDate = (date) => (date ? date.split("-").reverse().join(".") : "");
+
+function printCaption(title) {
+  const lines = [""];
+  for (const word of title.split(/\s+/u)) {
+    const last = lines.at(-1);
+    if (last && last.length + word.length + 1 > 32) lines.push(word);
+    else lines[lines.length - 1] = last ? last + " " + word : word;
+  }
+  return lines;
+}
+
+function labeledCell(report, row, from, to, value, centered = false) {
+  if (from < to) report.mergeCells(row, from, row, to);
+  const cell = report.getCell(row, from);
+  cell.value = value;
+  cell.font = { name: "Arial", size: 10, bold: true };
+  cell.alignment = {
+    vertical: "middle",
+    horizontal: centered ? "center" : "left",
+    wrapText: true,
+  };
+  return cell;
+}
 
 function styleHeader(row) {
   row.height = 42;
@@ -29,7 +53,7 @@ function styleHeader(row) {
       wrapText: true,
     };
     cell.fill = headerFill;
-    cell.border = { bottom: { style: "thin", color: { argb: "FFB5CDC2" } } };
+    cell.border = { top: line, left: line, right: line, bottom: line };
   });
 }
 function styleBody(sheet, begin, end, rows, columns) {
@@ -45,6 +69,11 @@ function styleBody(sheet, begin, end, rows, columns) {
         wrapText: c < 3,
       };
       if (r % 2 === 0) cell.fill = summaryFill;
+      cell.border = {
+        bottom: line,
+        right: line,
+        ...(c === 1 && { left: line }),
+      };
     }
   }
 }
@@ -55,7 +84,14 @@ export async function exportSemesterWorkbook(sheet) {
   book.calcProperties.fullCalcOnLoad = true;
   const report = book.addWorksheet("Ведомость");
   const summary = book.addWorksheet("Показатели");
-  const counts = semesterSummary(sheet);
+  const counts = semesterSummary({
+    ...sheet,
+    students: sheet.students.map((student) => ({
+      ...student,
+      excused: null,
+      unexcused: null,
+    })),
+  });
   const first = 8;
   const last = first + sheet.students.length - 1;
   const fixed = 2 + sheet.subjects.length;
@@ -66,16 +102,20 @@ export async function exportSemesterWorkbook(sheet) {
   );
   const letter = (index) => report.getColumn(fixed + index).letter;
   const totalCols = fixed + 10;
+  const printCols = fixed + 8;
+  const captions = sheet.subjects.map(printCaption);
+  const widths = captions.map((lines) => Math.max(4.5, 2.45 * lines.length + 0.8));
 
   report.views = [{ state: "frozen", xSplit: 2, ySplit: 7 }];
   report.pageSetup = {
     orientation: "landscape",
-    paperSize: fixed > 17 ? 8 : 9,
+    paperSize: 9,
     fitToPage: true,
-    fitToWidth: fixed > 26 ? 2 : 1,
+    fitToWidth: 1,
     fitToHeight: 0,
     printTitlesRow: "1:7",
     printTitlesColumn: "A:B",
+    horizontalCentered: true,
     margins: {
       top: 0.35,
       bottom: 0.35,
@@ -85,79 +125,104 @@ export async function exportSemesterWorkbook(sheet) {
       footer: 0.15,
     },
   };
-  const title = "СВОДНАЯ ВЕДОМОСТЬ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ";
-  report.mergeCells(1, 1, 1, Math.min(7, totalCols));
-  report.getCell("A1").value = title;
-  report.getCell("A1").font = {
+  labeledCell(report, 1, 1, printCols, "ВЕДОМОСТЬ", true).font = {
     name: "Arial",
-    size: 14,
+    size: 16,
     bold: true,
-    color: { argb: "FF15382C" },
   };
-  report.getCell("A1").alignment = { vertical: "middle", wrapText: true };
-  report.getRow(1).height = 30;
-  const details = [
-    [`Группа: ${sheet.group}`, `Учебный год: ${sheet.year}`],
-    [`${sheet.term}-й семестр`, sheet.course ? `Курс: ${sheet.course}` : ""],
-    [
-      sheet.specialty ? `Специальность: ${sheet.specialty}` : "",
-      sheet.start ? `Начало: ${formatDate(sheet.start)}` : "",
-    ],
-    [
-      sheet.curator ? `Куратор: ${sheet.curator}` : "",
-      sheet.hours !== null ? `Проведено часов: ${sheet.hours}` : "",
-    ],
-    [sheet.end ? `Конец: ${formatDate(sheet.end)}` : "", ""],
-  ];
-  details.forEach(([left, right], i) => {
-    const row = i + 2;
-    report.mergeCells(row, 1, row, 2);
-    report.mergeCells(row, 3, row, Math.min(7, totalCols));
-    for (const [col, text] of [
-      [1, left],
-      [3, right],
-    ]) {
-      const cell = report.getCell(row, col);
-      cell.value = text;
-      cell.font = { name: "Arial", size: 10 };
-      cell.alignment = { vertical: "middle", wrapText: true };
-    }
-    report.getRow(row).height = i >= 2 ? 32 : 20;
-  });
+  labeledCell(
+    report,
+    2,
+    1,
+    printCols,
+    "о посещаемости и успеваемости",
+    true,
+  ).font = { name: "Arial", size: 12, bold: true };
+  report.getRow(1).height = 25;
+  report.getRow(2).height = 20;
+  labeledCell(report, 3, 1, 2, `Группа: ${sheet.group}`);
+  labeledCell(report, 3, 3, 5, `Учебный год: ${sheet.year}`, true);
+  labeledCell(report, 3, 6, 8, `${sheet.term}-й семестр`, true);
+  labeledCell(
+    report,
+    3,
+    9,
+    printCols,
+    sheet.course ? `Курс: ${sheet.course}` : "",
+    true,
+  );
+  labeledCell(
+    report,
+    4,
+    1,
+    6,
+    sheet.specialty ? `Специальность: ${sheet.specialty}` : "",
+  );
+  labeledCell(
+    report,
+    4,
+    7,
+    8,
+    sheet.start ? `Начало: ${formatDate(sheet.start)}` : "",
+  );
+  labeledCell(
+    report,
+    4,
+    9,
+    printCols,
+    sheet.end ? `Конец: ${formatDate(sheet.end)}` : "",
+  );
+  labeledCell(
+    report,
+    5,
+    1,
+    5,
+    sheet.curator ? `Куратор: ${sheet.curator}` : "",
+  );
+  labeledCell(
+    report,
+    5,
+    6,
+    printCols,
+    sheet.hours !== null ? `Проведено часов: ${sheet.hours}` : "",
+  );
+  report.getRow(3).height = 20;
+  report.getRow(4).height = 28;
+  report.getRow(5).height = 24;
+  for (const [from, to, label] of [
+    [1, 2, "Список группы"],
+    [3, fixed, "Дисциплины, МДК и практики"],
+    [fixed + 1, fixed + 5, "Итоги по студенту"],
+    [fixed + 6, printCols, "Пропущено занятий, ч"],
+  ])
+    labeledCell(report, 6, from, to, label, true);
+  styleHeader(report.getRow(6));
+  report.getRow(6).height = 22;
   report.getRow(7).values = [
-    "№",
+    "№ п/п",
     "Ф.И.О. студента",
-    ...sheet.subjects,
+    ...captions.map((lines) => lines.join("\n")),
     ...markKinds.map((mark) => "Кол-во «" + mark + "»"),
     "Средний балл",
-    "Уваж., ч",
-    "Неув., ч",
+    "По уважительной причине, ч",
+    "Без уважительной причины, ч",
     "Всего пропусков, ч",
     "Все предметы сданы",
     "Все предметы на 4–5 или зачтены",
   ];
-  report.getColumn(1).width = 6;
-  report.getColumn(2).width = 31;
-  const subjectWidths = sheet.subjects.map((title) =>
-    Math.max(15, Math.min(34, Math.ceil(title.length / 6))),
-  );
+  report.getColumn(1).width = 5;
+  report.getColumn(2).width = 25;
   for (let c = 3; c <= totalCols; c++)
-    report.getColumn(c).width = subjectWidths[c - 3] ?? 12;
+    report.getColumn(c).width = widths[c - 3] ?? (c <= fixed + 5 ? 5 : 6);
   styleHeader(report.getRow(7));
-  report.getRow(7).height = Math.max(
-    50,
-    Math.min(
-      260,
-      14 *
-        Math.max(
-          ...sheet.subjects.map((title, i) =>
-            Math.ceil(title.length / (subjectWidths[i] - 3)),
-          ),
-        ),
-    ),
-  );
+  for (let c = 3; c <= printCols; c++) {
+    const cell = report.getCell(7, c);
+    cell.alignment = { ...cell.alignment, wrapText: c <= fixed, textRotation: 90 };
+  }
+  report.getRow(7).height = 190;
+  report.getColumn(fixed + 9).hidden = true;
+  report.getColumn(fixed + 10).hidden = true;
 
-  const attendanceNotes = [];
   sheet.students.forEach((student, i) => {
     const r = first + i,
       stats = counts.students[i];
@@ -182,8 +247,6 @@ export async function exportSemesterWorkbook(sheet) {
       stats.average,
     );
     cell(5).numFmt = "0.00";
-    cell(6).value = student.excused;
-    cell(7).value = student.unexcused;
     const hoursRange = `${letter(6)}${r}:${letter(7)}${r}`;
     formula(
       cell(8),
@@ -201,22 +264,64 @@ export async function exportSemesterWorkbook(sheet) {
       `IF(AND(${letter(9)}${r}=1,${countCols["3"]}${r}=0,${countCols["4"]}${r}+${countCols["5"]}${r}>0),1,0)`,
       Number(stats.strong),
     );
-    if (sheet.hours > 0 && stats.missed > sheet.hours) attendanceNotes.push(r);
   });
   styleBody(
     report,
     first,
     last,
     sheet.students.map((student) =>
-      Math.max(22, 14 * Math.ceil(student.name.length / 28)),
+      Math.max(17, 12 * Math.ceil(student.name.length / 25)),
     ),
     totalCols,
   );
-  report.autoFilter = { from: "A7", to: `${letter(10)}${last}` };
-  report.getCell(last + 2, 2).value = "Куратор ________________________";
-  report.getCell(last + 3, 2).value =
-    "Заведующий отделением ________________________";
-  report.pageSetup.printArea = `A1:${letter(10)}${last + 3}`;
+  report.autoFilter = { from: "A7", to: `${letter(8)}${last}` };
+  const footer = last + 2;
+  for (const [i, mark] of [...markKinds, "н/а"].entries()) {
+    const row = footer + i;
+    labeledCell(report, row, 1, 2, `Количество «${mark}»`);
+    sheet.subjects.forEach((_, index) => {
+      const col = report.getColumn(index + 3).letter;
+      formula(
+        report.getCell(row, index + 3),
+        `COUNTIF(${col}${first}:${col}${last},${mark === "н/а" ? '"н/а"' : mark})`,
+        counts.subjects[index].counts[mark],
+      );
+    });
+  }
+  styleBody(report, footer, footer + 4, [15, 15, 15, 15, 15], printCols);
+  for (const offset of [6, 7, 8]) {
+    report.mergeCells(footer + offset, 5, footer + offset, 7);
+    report.getCell(footer + offset, 5).alignment = { horizontal: "center" };
+  }
+  labeledCell(report, footer + 6, 1, 4, "Студентов по списку");
+  formula(report.getCell(footer + 6, 5), "'Показатели'!B2", counts.total);
+  labeledCell(report, footer + 7, 1, 4, "Успеваемость группы, %");
+  formula(
+    report.getCell(footer + 7, 5),
+    `IF('Показатели'!B4="","",'Показатели'!B4)`,
+    counts.groupPassRate,
+  );
+  labeledCell(report, footer + 8, 1, 4, "Качество знаний, %");
+  formula(
+    report.getCell(footer + 8, 5),
+    `IF('Показатели'!B5="","",'Показатели'!B5)`,
+    counts.groupQualityRate,
+  );
+  report.getCell(footer + 7, 5).numFmt = report.getCell(footer + 8, 5).numFmt =
+    "0.0%";
+  labeledCell(report, footer + 10, 1, 6, "Куратор ________________________");
+  labeledCell(
+    report,
+    footer + 11,
+    1,
+    6,
+    "Заведующий отделением ________________________",
+  );
+  for (const row of [footer - 1, footer + 5, footer + 9])
+    report.getRow(row).height = 8;
+  for (const row of [footer + 10, footer + 11]) report.getRow(row).height = 20;
+  report.pageSetup.printArea = `A1:${letter(8)}${footer + 11}`;
+  report.headerFooter = { oddFooter: "&CСтраница &P из &N" };
 
   const reference = "'Ведомость'!";
   const groupRange = `${reference}${gradesFirst}${first}:${gradesLast}${last}`;
@@ -255,16 +360,12 @@ export async function exportSemesterWorkbook(sheet) {
     [
       "Пропущено по уважительной причине",
       `IF(COUNT(${absenceRange(6)})=0,"",SUM(${absenceRange(6)}))`,
-      sheet.students.some((row) => row.excused !== null)
-        ? counts.excused
-        : null,
+      null,
     ],
     [
       "Пропущено по неуважительной причине",
       `IF(COUNT(${absenceRange(7)})=0,"",SUM(${absenceRange(7)}))`,
-      sheet.students.some((row) => row.unexcused !== null)
-        ? counts.unexcused
-        : null,
+      null,
     ],
   ];
   summary.getCell("A1").value = "ПОКАЗАТЕЛИ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ";
@@ -285,9 +386,8 @@ export async function exportSemesterWorkbook(sheet) {
   });
   summary.getCell("A11").value =
     "Групповые проценты появляются после заполнения всех оценок. Качество группы учитывает студентов без «3» и с хотя бы одной оценкой «4» или «5».";
-  summary.getCell("A12").value = attendanceNotes.length
-    ? "Проверьте часы: в ведомости есть пропуски сверх проведённых часов."
-    : "Посещаемость рассчитывается при заполнении обеих граф пропусков у всех студентов. Два нуля означают отсутствие пропусков.";
+  summary.getCell("A12").value =
+    "Графы пропусков оставлены для заполнения. Посещаемость рассчитывается при заполнении проведённых часов и обеих граф пропусков у каждого студента.";
   for (const r of [11, 12]) {
     summary.mergeCells(r, 1, r, 9);
     summary.getRow(r).height = 30;

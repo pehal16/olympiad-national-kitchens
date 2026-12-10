@@ -34,7 +34,11 @@ const excusedHeading = /^(?:по уважительной причине|ува�
 const unexcusedHeading =
   /^(?:без уважительной причины|по неуважительной|неуваж\.|неув\.)/iu;
 const nameCell = (text) =>
-  !!rosterInitials(text) && (/\./u.test(text) || hasFullStudentName(text));
+  !/^(?:всего|кол-во|количество|итоги|средний балл|успеваемость|качество знаний)(?=$|\s|[:.])/iu.test(
+    text,
+  ) &&
+  !!rosterInitials(text) &&
+  (/\./u.test(text) || hasFullStudentName(text));
 const numeric = (value) => {
   if (value === null || value === undefined || !/^\d{1,5}$/u.test(clean(value)))
     return null;

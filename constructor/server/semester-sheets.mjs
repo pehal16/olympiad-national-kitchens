@@ -12,6 +12,10 @@ import {
   semesterFileLimit,
 } from "./semester-import.mjs";
 import { exportSemesterWorkbook } from "./semester-export.mjs";
+import {
+  semesterTemplate,
+  semesterTemplateOptions,
+} from "./semester-template.mjs";
 import { fail, id } from "./util.mjs";
 
 const kind = "semester_sheet";
@@ -146,6 +150,26 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
           })),
       ),
     ),
+  );
+  app.get(
+    route + "/options",
+    auth,
+    wrap((req, res) =>
+      privateResponse(res, semesterTemplateOptions(store, req.user.id)),
+    ),
+  );
+  app.get(
+    route + "/template",
+    auth,
+    wrap((req, res) => {
+      const group = text(req.query.group, 80, true);
+      const term = Number(req.query.term);
+      fail(
+        /^[\p{L}\p{M}\d №./–—−-]+$/u.test(group) && [1, 2].includes(term),
+        "Выберите обозначение группы и семестр.",
+      );
+      privateResponse(res, semesterTemplate(store, req.user.id, group, term));
+    }),
   );
   app.post(
     route + "/inspect",

@@ -15,6 +15,24 @@ export const MAX_SEMESTER_STUDENTS = 200;
 export const MAX_SEMESTER_SUBJECTS = 60;
 export const MAX_SEMESTER_SUBJECT_TITLE = 400;
 
+const moscowCalendar = new Intl.DateTimeFormat("en", {
+  timeZone: "Europe/Moscow",
+  year: "numeric",
+  month: "numeric",
+});
+
+export function currentSemesterPeriod(date = new Date()) {
+  const parts = Object.fromEntries(
+    moscowCalendar.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  const month = Number(parts.month);
+  const start = Number(parts.year) - Number(month < 9);
+  return {
+    year: start + "/" + String(start + 1).slice(-2),
+    term: month >= 2 && month <= 8 ? 2 : 1,
+  };
+}
+
 const aliases = new Map([
   ["отлично", "5"],
   ["хорошо", "4"],

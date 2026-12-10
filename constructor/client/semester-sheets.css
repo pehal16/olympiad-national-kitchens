@@ -92,6 +92,38 @@
 .semester-form .field {
   margin: 0;
 }
+.semester-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.7rem;
+  margin: 0.65rem 0 0;
+  color: #35554a;
+  font-size: 0.9rem;
+}
+.semester-identity:empty {
+  display: none;
+}
+.semester-identity span:not(:first-child)::before {
+  content: "·";
+  margin-right: 0.55rem;
+}
+.semester-extra {
+  margin: 0.65rem 0;
+}
+.semester-extra summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.semester-extra .semester-form {
+  margin-top: 0.65rem;
+}
+.semester-form-note {
+  display: block;
+  margin-top: 0.25rem;
+  color: #456156;
+  font-weight: 500;
+}
 .semester-entry {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));

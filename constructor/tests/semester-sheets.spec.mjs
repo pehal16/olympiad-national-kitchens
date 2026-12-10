@@ -10,9 +10,15 @@ import { exportSemesterWorkbook } from "../server/semester-export.mjs";
 import { inspectSemesterWorkbook } from "../server/semester-import.mjs";
 import {
   blankSemester,
+  currentSemesterPeriod,
   readSemesterPaste,
   semesterSummary,
 } from "../shared/semester-sheet.mjs";
+import curriculum from "../shared/semester-curriculum.json" with { type: "json" };
+import {
+  semesterTemplate,
+  semesterTemplateOptions,
+} from "../server/semester-template.mjs";
 
 const example = {
   ...blankSemester("2026/27"),
@@ -72,7 +78,7 @@ test("semester metrics track explicit grades, missing results, and known attenda
   assert.throws(() => readSemesterPaste("4\t5", 1, 1), /диапазон/iu);
 });
 
-test("Excel export reopens with live formulas, cached metrics, and an exact student round trip", async () => {
+test("Excel export uses a printable register and leaves both attendance columns empty", async () => {
   const buffer = await exportSemesterWorkbook(example);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer);
@@ -81,15 +87,128 @@ test("Excel export reopens with live formulas, cached metrics, and an exact stud
   assert.equal(sheet.getCell("F8").formula, "COUNTIF(C8:E8,5)");
   assert.equal(sheet.getCell("F8").result, 1);
   assert.equal(sheet.getCell("J8").result, 4.5);
-  assert.equal(sheet.getCell("M8").result, 0);
+  assert.equal(sheet.getCell("A1").value, "ВЕДОМОСТЬ");
+  assert.equal(sheet.getCell("A2").value, "о посещаемости и успеваемости");
+  assert.equal(sheet.getCell("C7").alignment.textRotation, 90);
+  assert.equal(sheet.getCell("K8").value, null);
+  assert.equal(sheet.getCell("L9").value, null);
+  assert.equal(sheet.getCell("M8").result, undefined);
+  assert.equal(sheet.pageSetup.paperSize, 9);
+  assert.equal(sheet.pageSetup.orientation, "landscape");
+  assert.equal(sheet.pageSetup.fitToWidth, 1);
+  assert.equal(sheet.pageSetup.printTitlesRow, "1:7");
+  assert.ok(sheet.getColumn("N").hidden);
+  assert.equal(sheet.getCell("A12").value, "Количество «5»");
   const totals = book.getWorksheet("Показатели");
   assert.equal(totals.getCell("B4").result, 2 / 3);
   assert.match(totals.getCell("B4").formula, /COUNTBLANK/u);
-  assert.equal(totals.getCell("B7").result, 1 - 6 / 90);
+  assert.equal(totals.getCell("B7").result, undefined);
+  assert.equal(totals.getCell("B9").result, undefined);
+  assert.equal(totals.getCell("B10").result, undefined);
   assert.equal(totals.getCell("B13").result, 18 / 5);
   assert.equal(totals.getCell("O15").result, 2 / 3);
   const result = await inspectSemesterWorkbook(buffer);
-  assert.deepEqual(result.tabs[0].draft, example);
+  assert.deepEqual(result.tabs[0].draft, {
+    ...example,
+    students: example.students.map((row) => ({
+      ...row,
+      excused: null,
+      unexcused: null,
+    })),
+  });
+});
+
+test("the Moscow academic calendar and approved course loads fill both terms separately", () => {
+  assert.deepEqual(currentSemesterPeriod(new Date("2026-08-31T20:59:59Z")), {
+    year: "2025/26",
+    term: 2,
+  });
+  assert.deepEqual(currentSemesterPeriod(new Date("2026-08-31T21:00:00Z")), {
+    year: "2026/27",
+    term: 1,
+  });
+  const date = new Date("2027-01-31T21:00:00Z");
+  assert.deepEqual(currentSemesterPeriod(date), { year: "2026/27", term: 2 });
+  const records = new Map([
+    [
+      "grade_roster:college:1ПК24А",
+      { group: "1-ПК-24а", names: ["Проверочная А.И."] },
+    ],
+    [
+      "grade_roster:college:1ПК24Б",
+      { group: "1-ПК-24б", names: ["Синтетический В.Д."] },
+    ],
+    [
+      "grade_roster:teacher:1ПК24А",
+      { group: "1-ПК-24а", names: ["Личный Н.П."] },
+    ],
+    [
+      "grade_roster:college:1ТИК26",
+      { group: "1-ТИК-26", names: ["Учебная М.Г."] },
+    ],
+  ]);
+  const store = {
+    get: (_, key) => records.get(key),
+    list: () => [...records.values()],
+  };
+  const options = semesterTemplateOptions(store, "teacher", date);
+  assert.ok(options.groups.includes("1-ТИК-26"));
+  assert.ok(!options.groups.includes("ТИК-26"));
+  const first = semesterTemplate(store, "teacher", "1-ПК-24а", 1, date);
+  const second = semesterTemplate(store, "teacher", "1-ПК-24а", 2, date);
+  assert.equal(first.draft.year, "2026/27");
+  assert.equal(first.draft.course, "3");
+  assert.equal(first.draft.students[0].name, "Проверочная А.И.");
+  assert.equal(
+    first.draft.students[0].marks.length,
+    first.draft.subjects.length,
+  );
+  assert.ok(first.draft.students[0].marks.every((value) => value === ""));
+  assert.match(first.draft.subjects[0], /^ОП\.03 /u);
+  assert.equal(first.forms[0], "semester");
+  assert.ok(
+    first.draft.subjects.some((title) => title.startsWith("Экзамен по ПМ.03")),
+  );
+  assert.ok(
+    second.draft.subjects.some((title) => title.startsWith("Экзамен по ПМ.04")),
+  );
+  assert.ok(
+    !second.draft.subjects.some((title) =>
+      title.startsWith("Экзамен по ПМ.03"),
+    ),
+  );
+  assert.equal(
+    semesterTemplate(store, "teacher", "1-ПК-24", 1, date).draft.students
+      .length,
+    2,
+  );
+  assert.equal(
+    semesterTemplate(store, "teacher", "ТИК-26", 1, date).draft.students[0]
+      .name,
+    "Учебная М.Г.",
+  );
+  const later = semesterTemplate(
+    store,
+    "teacher",
+    "1-ПК-24а",
+    1,
+    new Date("2027-09-10T12:00:00Z"),
+  );
+  assert.equal(later.draft.year, "2027/28");
+  assert.equal(later.source, null);
+  assert.deepEqual(later.draft.subjects, []);
+  assert.equal(curriculum.plans.length, 37);
+  assert.ok(
+    curriculum.plans.every(
+      (plan) =>
+        /^[a-f0-9]{64}$/u.test(plan.sha256) &&
+        plan.semesters.length === 2 &&
+        plan.semesters.every(
+          (rows) =>
+            rows.length > 0 && rows.every((item) => item.title.length <= 400),
+        ),
+    ),
+  );
 });
 
 test("legacy workbooks retain cells by position and flag contradictory dates and cached totals", async () => {
