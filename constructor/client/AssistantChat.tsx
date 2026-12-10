@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Copy,
   Download,
   FileText,
   Globe,
+  Image as ImageIcon,
   MessageCircle,
   Paperclip,
   Plus,
@@ -27,6 +29,19 @@ import "./assistant-chat.css";
 
 type Link = { id: string; title: string };
 type Picture = { id: string; width?: number; height?: number };
+type WebPicture = {
+  title: string;
+  creator?: string;
+  source: string;
+  page: string;
+  preview: string;
+  width?: number;
+  height?: number;
+  license: string;
+  licenseUrl?: string;
+  terms: string;
+  attribution: string;
+};
 type Feedback = { note: string; choice: "note" | "example" | "rule" };
 type Turn = {
   id: string;
@@ -38,6 +53,8 @@ type Turn = {
   artifact?: { title: string; format: "html" | "docx" | "md"; reconciliation?: boolean };
   picture?: Picture;
   pictures?: Picture[];
+  webImages?: WebPicture[];
+  imageSearchLinks?: { title: string; url: string }[];
   retry?: string;
   citations?: {
     title: string;
@@ -74,6 +91,49 @@ type Thread = Link & {
 const route = "/assistant/chats";
 const working = (thread: Thread | null) =>
   thread?.pending?.state === "queued" || thread?.pending?.state === "running";
+
+function FoundImage({ picture }: { picture: WebPicture }) {
+  const [unavailable, setUnavailable] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copyAttribution() {
+    try {
+      await navigator.clipboard.writeText(picture.attribution);
+      setCopyStatus("Подпись скопирована.");
+    } catch {
+      setCopyStatus("Скопируйте подпись из текста ниже.");
+    }
+  }
+
+  return (
+    <li className="chat-web-image">
+      <a className="chat-web-preview" href={picture.page} target="_blank" rel="noopener noreferrer"
+        aria-label={"Открыть оригинал «" + picture.title + "»"}>
+        {unavailable
+          ? <span>Превью недоступно · открыть источник</span>
+          : <img src={picture.preview} alt={picture.title} loading="lazy"
+              referrerPolicy="no-referrer" onError={() => setUnavailable(true)} />}
+      </a>
+      <div className="chat-web-credit">
+        <h3>{picture.title}</h3>
+        <p>{picture.creator || "Автор не указан"}</p>
+        <p>
+          <a href={picture.page} target="_blank" rel="noopener noreferrer">{picture.source}</a>
+          {picture.width && picture.height ? " · " + picture.width + " × " + picture.height : ""}
+        </p>
+        <p>
+          {picture.licenseUrl
+            ? <a href={picture.licenseUrl} target="_blank" rel="noopener noreferrer">{picture.license}</a>
+            : picture.license}
+          <span className="chat-web-terms">{picture.terms}</span>
+        </p>
+        <Button onClick={() => void copyAttribution()}><Copy size={15} /> Скопировать подпись</Button>
+        {copyStatus && <p role="status">{copyStatus}</p>}
+        {copyStatus.startsWith("Скопируйте") && <pre>{picture.attribution}</pre>}
+      </div>
+    </li>
+  );
+}
 
 function Draft({
   proposal,
@@ -159,6 +219,7 @@ export default function AssistantChat({
   const [deleting, setDeleting] = useState(false);
   const active = useRef(initialThread);
   const transcript = useRef<HTMLDivElement>(null);
+  const imageSearchTurn = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
 
@@ -296,7 +357,11 @@ export default function AssistantChat({
   const lastMessage = thread?.messages.at(-1)?.id;
   useEffect(() => {
     const box = transcript.current;
-    if (box) box.scrollTop = box.scrollHeight;
+    if (!box) return;
+    const result = imageSearchTurn.current;
+    box.scrollTop = result
+      ? box.scrollTop + result.getBoundingClientRect().top - box.getBoundingClientRect().top
+      : box.scrollHeight;
   }, [threadId, lastMessage, thread?.proposal?.id]);
 
   function receive(value: Thread) {
@@ -646,6 +711,9 @@ export default function AssistantChat({
                 >
                   Сделать HTML
                 </Button>
+                <Button onClick={() => suggestion("Найди фотографии ")}>
+                  <ImageIcon size={16} /> Найти изображения
+                </Button>
                 {imageOnline && (
                   <Button
                     onClick={() => suggestion("Нарисуй учебную иллюстрацию ")}
@@ -658,13 +726,23 @@ export default function AssistantChat({
           ) : (
             thread.messages.map((turn) => (
               <article
-                className={"chat-turn chat-turn-" + turn.role}
+                className={"chat-turn chat-turn-" + turn.role + (turn.webImages?.length ? " chat-turn-gallery" : "")}
                 key={turn.id}
+                ref={turn.id === lastMessage && turn.imageSearchLinks?.length ? imageSearchTurn : null}
               >
                 <h2>{turn.role === "user" ? "Вы" : "Помощник"}</h2>
                 <p>
                   <MathText text={turn.text} />
                 </p>
+                {turn.imageSearchLinks?.length ? (
+                  <nav className="chat-image-search-links" aria-label="Открыть поиск изображений">
+                    {turn.imageSearchLinks.map(({ title, url }) => (
+                      <a className="button" key={title} href={url} target="_blank" rel="noopener noreferrer">
+                        {title} <ArrowUpRight size={14} />
+                      </a>
+                    ))}
+                  </nav>
+                ) : null}
                 {turn.attachments?.length ? (
                   <ul className="chat-attachments">
                     {turn.attachments.map((file, index) => (
@@ -746,6 +824,11 @@ export default function AssistantChat({
                     );
                   },
                 )}
+                {turn.webImages?.length ? (
+                  <ul className="chat-web-gallery" aria-label="Найденные изображения">
+                    {turn.webImages.map((picture) => <FoundImage picture={picture} key={picture.page} />)}
+                  </ul>
+                ) : null}
                 {turn.citations?.length ? (
                   <details className="chat-evidence">
                     <summary>Источники · {turn.citations.length}</summary>

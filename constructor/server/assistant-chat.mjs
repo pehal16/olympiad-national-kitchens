@@ -51,6 +51,7 @@ import {
   mathSource,
 } from "../shared/assistant-math.mjs";
 import { historyContext, priorPublicSources, retrieveExcerpts } from "./assistant-retrieval.mjs";
+import { imageSearchLinks, webImageRequest } from "./assistant-web-images.mjs";
 import { fail, id } from "./util.mjs";
 
 const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
@@ -735,7 +736,8 @@ export function registerAssistantChat(
         previousPicture,
         history: thread.messages,
       });
-      const wantsImage = !artifactFormat && imageIntent({ message: text });
+      const imageSearch = !artifactFormat && !illustrate ? webImageRequest(text) : null;
+      const wantsImage = !imageSearch && !artifactFormat && imageIntent({ message: text });
       const unanswered = thread.clarification;
       const choosesFormat =
         unanswered &&
@@ -746,7 +748,7 @@ export function registerAssistantChat(
           text,
         );
       const independent =
-        Boolean(illustrate) ||
+        Boolean(illustrate || imageSearch) ||
         (!choosesFormat && requestIntent && requestIntent.action !== "chat") ||
         freshSubject.test(text) ||
         changedTarget;
@@ -819,7 +821,8 @@ export function registerAssistantChat(
           kind: "chat",
           intentV2: true,
           ...(effort ? { effort } : {}),
-          ...(webSearch && !reconciliation ? { webSearch: true, webPriorSources: priorPublicSources(lastResponse, text) } : {}),
+          ...(imageSearch ? { imageSearch } : {}),
+          ...(webSearch && !reconciliation && !imageSearch ? { webSearch: true, webPriorSources: priorPublicSources(lastResponse, text) } : {}),
           ...(reconciliation ? { reconciliation, previousReport } : {}),
           materialContext,
           ...(lastResponse ? { recentCabinetWork: Boolean(
@@ -1038,6 +1041,23 @@ export function registerAssistantChat(
       const thread = await jobThread(job);
       const user = ownerOf(job);
       if (!thread || !user) return false;
+      if (job.input.imageSearch) {
+        const { query } = job.input.imageSearch;
+        const { images = [], unavailable = [], checked = 0 } = job.input.webImages || {};
+        const text = images.length
+          ? 'Изображения по запросу «' + query + '».'
+          : !query
+            ? 'Укажите тему поиска. Например, «Найди фотографии слоёного теста».'
+            : checked
+              ? 'По запросу «' + query + '» подходящих изображений не нашлось. Уточните тему или размер.'
+              : 'Сейчас не удалось получить результаты поиска изображений.';
+        await settle(job, [text, unavailable.length ? "Площадки без ответа · " + unavailable.join(", ") + "." : ""].filter(Boolean).join("\n\n"),
+          {}, {
+            ...(query ? { imageSearchLinks: imageSearchLinks(query) } : {}),
+            ...(images.length ? { webImages: images } : query && !checked ? { retry: job.input.message } : {}),
+          });
+        return false;
+      }
       const intent = job.input.intentV2 && readIntent(value?.intent, job.input);
       if (value?.action === "reconciliation" && job.input.reconciliation) {
         const previous = job.input.previousReport;

@@ -21,6 +21,7 @@ import { project as draftProject } from "../shared/catalog.js";
 import { maxLectureBytes, readLectures } from "./assistant-documents.mjs";
 import { readChatUploads } from "./assistant-upload.mjs";
 import { researchWorkGroup, searchAssistantWeb } from "./assistant-sources.mjs";
+import { searchAssistantImages } from "./assistant-web-images.mjs";
 import { registerAssistantHistory } from "./assistant-history.mjs";
 import {
   createAssistantProjects,
@@ -199,6 +200,26 @@ export function registerAssistant(
         return send(res, { sources: [] });
       input.webSources = sources;
       send(res, { sources });
+    }),
+  );
+  app.post(
+    api + "/assistant/worker/web-images",
+    workerAuth,
+    body,
+    wrap(async (req, res) => {
+      const job = jobs.get(req.body?.id);
+      fail(
+        job?.chat && !job.work && job.input?.imageSearch &&
+          job.state === "running" && safeEqual(req.body?.lease || "", job.lease),
+        "Поиск изображений для этого запроса недоступен.",
+        409,
+      );
+      const input = job.input;
+      job.webImageTask ||= searchAssistantImages(input.imageSearch, req.body?.translation)
+        .catch(() => ({ images: [], unavailable: [], checked: 0 }));
+      const result = await job.webImageTask;
+      if (job.input === input && job.state === "running") input.webImages = result;
+      send(res, {});
     }),
   );
   app.post(

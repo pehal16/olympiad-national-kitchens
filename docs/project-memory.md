@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## Public image search in the teacher chat (2026-12-10)
+
+- An explicit request to find images begins a separate lookup in Wikimedia Commons, WordPress Photo Directory, NASA Image and Video Library, and the Cleveland Museum of Art collection. The local model can translate the search topic. The catalogues receive that topic and its short translation. Uploaded files, older turns and teacher preferences are outside the search request.
+- The chat ranks topical images using supplied dimensions and known usage terms, removes duplicate page and preview URLs, and limits the returned cards. Source metadata supplies the displayed author, page, license and copyable credit. NASA results use the agency's published media guidelines and item-specific rights notices. The chat history on iRU stores the cards and source links. Thumbnails load from their publishers.
+- Results also offer query links to Yandex Images and Google Images. These open the search engines in the browser. The college has no image search API access for those engines, so the four catalogues supply the in-chat results.
+
 ## Verified web answers in the teacher chat (2026-12-10)
 
 - With the Internet option enabled, a named authority gets a scoped search, and the cabinet reads the relevant passages on permitted public sources. Multi-part questions can cite distinct passages from the same page. For timing questions the lookup also considers the publisher's linked timeline or schedule. Direct page citations and search excerpts have different source labels.
