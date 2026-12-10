@@ -1,4 +1,4 @@
-import { readConversationText } from "./assistant-chat.mjs";
+import { conversationWordKey, readConversationText, referencesChatMaterial } from "./assistant-chat.mjs";
 
 const maxClaims = 6;
 const sourceKinds = new Set([
@@ -40,6 +40,13 @@ const common = new Set([
   "того",
   "этом",
   "можно",
+  "скане",
+  "документе",
+  "фрагменте",
+  "указано",
+  "указаны",
+  "приведено",
+  "содержится",
 ]);
 
 const asksForNorm = (input) =>
@@ -96,20 +103,49 @@ function keyedExcerpts(input) {
         Number(normativeKinds.has(a.kind) && !!a.url),
     );
   }
-  return sources.slice(0, 16);
+  const firstQuestion = normalize(input.message).split(/[?\n]/u, 1)[0];
+  const category = !/\s(?:и|или|а также)\s/iu.test(firstQuestion) && firstQuestion
+    .match(/(?<!\p{L})(?:сколько|какое\s+количество)\s+(?:всего\s+)?([а-яё]{4,})(?!\p{L})/iu)?.[1];
+  const counted = category && conversationWordKey(category);
+  const focus = counted?.length >= 3 && new RegExp("(?<!\\p{L})" + counted + "\\p{L}*(?!\\p{L})", "iu");
+  const relevant = focus ? sources.filter(({ text }) => numbers(text).length && focus.test(text)) : [];
+  return (relevant.length ? relevant : sources).slice(0, 16);
 }
 
 export function wantsEvidence(input) {
   const message = normalize(input?.message);
   const mentionsSource =
-    /(?<!\p{L})(?:фгос|гост|процитируй\p{L}*|цитат\p{L}*|сошлись|сослаться|на\s+основании|со\s+ссылк\p{L}*|(?:укажи|приведи|назови|найди)\s+источник\p{L}*|(?:по|из|согласно)\s+источник\p{L}*)(?!\p{L})/iu.test(
+    /(?<!\p{L})(?:процитируй\p{L}*|цитат\p{L}*|сошлись|сослаться|на\s+основании|со\s+ссылк\p{L}*|(?:укажи|приведи|назови|найди)\s+источник\p{L}*|(?:по|из|согласно)\s+источник\p{L}*)(?!\p{L})/iu.test(
       message,
     );
   if (mentionsSource) return true;
-  if (!keyedExcerpts(input).length) return false;
-  return /(?<!\p{L})(?:(?:в|по|из|согласно|на основе)\s+(?:(?:этом?|этой|этим|этого|данн\p{L}*|загруженн\p{L}*|приложенн\p{L}*)\s+)?(?:материал|документ|лекци|файл|текст|выдержк|презентаци|учебник|методичк)\p{L}*|(?:на|со)\s+страниц\p{L}*)(?!\p{L})/iu.test(
-    message,
-  );
+  const formalRequirement = /\d{2}\.\d{2}\.\d{2}|(?<!\p{L})(?:согласно|требован\p{L}*|действу\p{L}*|утвержд\p{L}*|соответств\p{L}*|какие\s+правила|гост\s+(?:р\s+)?\d+)(?!\p{L})/iu.test(message);
+  if (asksForNorm(input) && formalRequirement) return true;
+  const rewrite = /^(?:(?:пожалуйста|можешь|можно)[,\s]+)*(?:перевед|перепиш|сократ|перефразиру|адаптиру)\p{L}*(?!\p{L})/iu.test(message);
+  return !rewrite && referencesChatMaterial(message) && Boolean(keyedExcerpts(input).length);
+}
+
+export function attachScanExcerpts(attachments = [], scans = [], message = "") {
+  if (!Array.isArray(scans) || !scans.length) return attachments;
+  const read = new Set();
+  const combined = attachments.map((file) => {
+    const scan = file.sourceId && scans.find(({ id }) => id === file.sourceId);
+    if (!Array.isArray(scan?.excerpts)) return file;
+    const text = scan.excerpts.slice(0, 6).flatMap(({ locator, text }) => {
+      if (typeof text !== "string" || typeof locator !== "string") return [];
+      const location = locator.slice(0, 160);
+      const block = text.slice(0, 900).trim();
+      const lines = block.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+      const excerpts = lines.filter((line) => line.length >= 12).map((line) => ({ locator: location, text: line }));
+      if (block && excerpts.length !== lines.length) excerpts.push({ locator: location, text: block });
+      return excerpts;
+    });
+    if (text.length) read.add(file.sourceId);
+    return { ...file, excerpts: [...text, ...(file.excerpts || [])] };
+  });
+  const scanOnly = /(?<!\p{L})(?:в|по|из)\s+(?:(?:эт\p{L}*|приложенн\p{L}*|вложенн\p{L}*)\s+)?скан\p{L}*(?!\p{L})/iu.test(message) &&
+    !/сравн|сопостав|\sи\s+(?:в\s+|из\s+)?(?:ворд|word|excel|таблиц|файл|документ)/iu.test(message);
+  return scanOnly && read.size ? combined.filter(({ sourceId }) => read.has(sourceId)) : combined;
 }
 
 export function verificationRequest(input, model, answer = "") {
@@ -121,6 +157,7 @@ export function verificationRequest(input, model, answer = "") {
     options: { temperature: 0, num_ctx: 32768, num_predict: 1300 },
     system: [
       "Проверь ответ на вопрос преподавателя по доступным фрагментам. Перепиши поддержанные утверждения простым языком. Если черновика нет, ответь напрямую из фрагментов.",
+      "Отвечай именно о показателе или сущности, названных в вопросе. Если спрашивают одно число, приведи его и соответствующую строку. Не перечисляй соседние показатели. Если показателей несколько, различай их наименования и периоды.",
       "Каждое утверждение в claims должно прямо следовать из его цитаты. Указывай sourceId и одну дословную цитату без многоточий. Сохраняй числа, единицы, ограничения и отрицания.",
       "Если часть вопроса не покрыта, выбери partial. Если подтверждения нет, выбери unverified и пустой список. Для действующих норм указывай только содержание доступного источника без догадок о его актуальности.",
       "Используй для ФГОС и ГОСТ фрагменты official, standard или standard_excerpt при их наличии. Изложение из файла преподавателя приписывай этому файлу. Обзор, описание программы и название документа сами по себе не подтверждают требование.",
@@ -168,7 +205,7 @@ function weightedWords(value) {
         .match(/\p{L}{3,}/gu) || []
     )
       .filter((word) => !common.has(word))
-      .map((word) => (word.length > 5 ? word.slice(0, -2) : word)),
+      .map(conversationWordKey),
   );
 }
 

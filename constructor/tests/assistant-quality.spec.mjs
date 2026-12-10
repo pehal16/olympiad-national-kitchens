@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { retrieveExcerpts } from "../server/assistant-retrieval.mjs";
+import { historyContext, retrieveExcerpts } from "../server/assistant-retrieval.mjs";
 import { recoverChatAnswer } from "../ops/windows-assistant/worker.mjs";
-import { readConversationText } from "../shared/assistant-chat.mjs";
+import { isCalculationRequest, qwenChatRequest, readConversationText } from "../shared/assistant-chat.mjs";
+import { explicitIntent, needsCabinetPlan } from "../shared/assistant-intent.mjs";
+import { reconciliationMode } from "../shared/assistant-reconciliation.mjs";
 import {
   applyArtifactRepair,
   artifactDownload,
@@ -12,6 +14,7 @@ import {
 } from "../shared/assistant-artifact.mjs";
 import {
   readEvidence,
+  attachScanExcerpts,
   verificationRequest,
   wantsEvidence,
 } from "../shared/assistant-evidence.mjs";
@@ -50,6 +53,49 @@ test("conversation checks reject empty or status-only replies and accidental scr
   assert.equal(readConversationText("Написание: أساسом.", "Процитируй основу «أساسом»"), "Написание: أساسом.");
   assert.equal(readConversationText("HTML — язык разметки."), "HTML — язык разметки.");
   assert.equal(readConversationText("85"), "85");
+  assert.equal(readConversationText("Запрос принят."), "");
+  assert.equal(readConversationText("Сейчас подготовлю ответ."), "");
+});
+
+test("general requests keep their task type with a selected project and earlier source files", () => {
+  const scope = { currentProjectId: "test_selected", previousArtifact: { format: "docx" } };
+  const ordinary = [
+    "Напиши HTML-код формы прямо в чате.",
+    "Напиши unit-тест на pytest для сложения.",
+    "Переведи на английский «Увидимся в 17:30».",
+    "Подскажи, как учить формулы к экзамену.",
+    "Сравни жизнь в городе и деревне.",
+    "Добавь пример к своему объяснению.",
+    "Что такое ГОСТ и чем он отличается от ТУ?",
+    "Что таке ГОСТ и чем атличается от ТУ?",
+  ];
+  for (const message of ordinary) {
+    const request = { ...scope, message };
+    assert.ok([undefined, "chat"].includes(explicitIntent(request)?.action), message);
+    assert.equal(needsCabinetPlan(request), false, message);
+    assert.equal(wantsEvidence(request), false, message);
+    assert.equal(isCalculationRequest(message), false, message);
+    assert.equal(reconciliationMode(message, 3, { title: "Сверка" }), "", message);
+  }
+  assert.equal(isCalculationRequest("Переведи 5 килограммов в граммы."), true);
+  assert.equal(needsCabinetPlan({ ...scope, message: "Проверь ключи у выбранной работы." }), true);
+  assert.equal(explicitIntent({ message: "Объясни образование облаков и оформи в Word." }).format, "docx");
+  assert.equal(reconciliationMode("Сверь показатели в этих файлах.", 3, null), "compare");
+  assert.equal(reconciliationMode("Переделай предыдущий отчёт.", 3, { title: "Сверка" }, false, false), "revise");
+  assert.equal(reconciliationMode("Добавь вывод.", 3, { title: "Сверка" }, false, false), "");
+});
+
+test("a named follow-up retrieves older relevant details from inside a long turn", () => {
+  const request = "Напомни контрольный город для Поляриса.";
+  const history = historyContext([
+    { role: "user", text: "Длинная справка. ".repeat(85) + "Для Полярис контрольный город Рязань. " + "Дополнительное пояснение. ".repeat(40) },
+    { role: "assistant", text: "Принял сведения." },
+    ...Array.from({ length: 16 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", text: "Другая краткая тема " + index })),
+  ], request);
+  const compiled = qwenChatRequest({ message: request, history });
+  assert.ok(compiled.messages.some(({ content }) => content.includes("контрольный город Рязань")));
+  assert.ok(compiled.messages.some(({ content }) => content.includes("Другая краткая тема 15")));
+  assert.equal(compiled.messages.at(-1).content, request);
 });
 
 test("conversation retries invalid Qwen4 output before using the reserve model", async () => {
@@ -140,6 +186,26 @@ test("grounding binds citations to actual excerpts and rejects invented or chang
   ]);
   assert.doesNotMatch(result.text, /300 минут|Третий/);
   assert.equal(readEvidence(null, input).status, "unverified");
+});
+
+test("a specific question about a scan focuses on the relevant recognized line", () => {
+  const message = "Сколько участников указано в скане? Процитируй строку из приложенного скана.";
+  const attachments = attachScanExcerpts([
+    { sourceId: "source_word1", title: "Текст.docx", excerpts: [{ locator: "абз. 1", text: "Участники: 26 человек." }] },
+    { sourceId: "source_scan1", title: "Скан.pdf", excerpts: [] },
+  ], [{
+    id: "source_scan1",
+    excerpts: [{ locator: "с. 1 (распознано)", text: "Участники: 18 человек\nВыдано комплектов: 12\nВсего заявок: 21" }],
+  }], message);
+  const context = { message, attachments };
+  const sources = JSON.parse(verificationRequest(context, "local").prompt).sources;
+  assert.deepEqual(sources.map(({ title, text }) => [title, text]), [["Скан.pdf", "Участники: 18 человек"]]);
+  const confirmed = readEvidence({ status: "supported", claims: [{
+    statement: "В скане указано 18 участников.",
+    sourceId: sources[0].id,
+    quote: "Участники: 18 человек",
+  }] }, context);
+  assert.equal(confirmed.citations[0]?.title, "Скан.pdf");
 });
 
 test("official evidence keeps only links in trusted source metadata and excludes catalogue cards", () => {

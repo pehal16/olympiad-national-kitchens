@@ -1,5 +1,5 @@
 import { artifactIntent } from "./assistant-artifact.mjs";
-import { isCalculationRequest } from "./assistant-chat.mjs";
+import { answerInChatRequested, isCalculationRequest } from "./assistant-chat.mjs";
 import { imageIntent } from "./assistant-image.mjs";
 import {
   continueWork,
@@ -94,6 +94,39 @@ function messageOf(input) {
   return typeof input?.message === "string"
     ? input.message.normalize("NFKC").replace(/\s+/gu, " ").trim()
     : "";
+}
+
+function requestHead(message) {
+  return message.replace(requestPrefix, "")
+    .replace(/(?<!\p{L})пожалуйста\s*,?/giu, "").replace(/\s+/gu, " ").trim();
+}
+
+const cabinetObject = /(?<!\p{L})(?:работ[ауыей]|проект\p{L}*|(?:экзамен|олимпиад|квест|тур|раунд|тест|черновик)\p{L}*|задани\p{L}*|ключ[иа])(?!\p{L})/iu;
+const cabinetReference = /(?<!\p{L})(?:мо[яюией]|наш\p{L}*|эт\p{L}*|выбран\p{L}*|текущ\p{L}*|предыдущ\p{L}*|существующ\p{L}*)\s+(?:работ|проект|тур|раунд|тест|экзамен|олимпиад|квест|черновик)\p{L}*/iu;
+const programmingTest = /(?<!\p{L})(?:unit[-\s]*тест|юнит[-\s]*тест|модульн\p{L}*\s+тест|тест\p{L}*[^.!?]{0,50}(?:\bpytest\b|\bjest\b|\bjunit\b|для\s+функци\p{L}*))(?!\p{L})/iu;
+
+export function refersToCabinetWork(input) {
+  const message = messageOf(input);
+  if (cabinetReference.test(message) || targetWork.test(message)) return true;
+  const normalized = message.toLowerCase();
+  return (input.projects || []).some(({ title }) =>
+    typeof title === "string" && title.trim().length >= 5 && normalized.includes(title.toLowerCase()) &&
+    /^(?:открой|найди|проверь|переименуй|покажи|измени|добавь)(?!\p{L})/iu.test(requestHead(message)));
+}
+
+export function needsCabinetPlan(input) {
+  const message = messageOf(input);
+  const head = requestHead(message);
+  if (refersToCabinetWork(input)) return true;
+  if (explanatoryHead.test(head) || answerInChatRequested(message) || programmingTest.test(message)) return false;
+  if (changeWork.test(head) && cabinetObject.test(head) &&
+      /(?:[«"„]|(?:работ|тест|проект|олимпиад|экзамен)\p{L}*\s*(?:[.!?]|$)|(?:ключ|критери|задани)\p{L}*\s+(?:в|у|к)\s+(?:работ|тест|тур|проект))/iu.test(head)) return true;
+  if (/^(?:открой|покажи|найди)(?:те)?\s+(?:мои\s+)?(?:тест|работ|олимпиад|проект|квест)\p{L}*(?!\p{L}).{0,60}(?:котор|вчера|в\s+кабинете)/iu.test(head)) return true;
+  if (/\b(?:html|docx|word|markdown|md)\b/iu.test(message) &&
+      (exportWords.test(message) || mentionedFormats(message).exports.size)) return true;
+  if (/(?<!\p{L})(?:скачивани|выгрузк)\p{L}*(?!\p{L})/iu.test(message)) return true;
+  return /^(?:(?:мне|нам)\s+)?(?:нуж|надо|хоч|сост|сдел|сдле|созд|подгот|собе|разраб|накида|придума|сгенер|напиш|напши|передел|оставь|еще|ещё)\p{L}*(?!\p{L})[^.!?]{0,130}(?<!\p{L})(?:олимп|т[еэ]ст|экзам|интеракт|задани|вопрос|квест|викторин|контрольн|учебн\p{L}*\s+работ|тур[ауе]?)\p{L}*(?!\d)/iu.test(head) ||
+    previousTopic.test(head);
 }
 
 function formatOf(value) {
@@ -203,15 +236,16 @@ function withPicture(message, format) {
 export function explicitIntent(input) {
   const message = messageOf(input);
   if (!message) return route("chat");
-  const head = message
-    .replace(requestPrefix, "")
-    .replace(/(?<!\p{L})пожалуйста\s*,?/giu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
-  if (explanatoryHead.test(head) || negativeCommand.test(head))
+  const head = requestHead(message);
+  const inline = answerInChatRequested(message);
+  if (programmingTest.test(message) || negativeCommand.test(head))
     return route("chat");
   const { wanted, rejected, exports, mentions } = mentionedFormats(message);
   const requested = wanted.size === 1 ? [...wanted][0] : "";
+  if (explanatoryHead.test(head)) {
+    const delivery = !inline && exports.size === 1 && /(?:[.;!?]|\s(?:и|затем|потом))\s*(?:сохрани|выгрузи|оформи|экспортируй)(?:те)?(?!\p{L})/iu.test(head);
+    return delivery ? route("artifact", [...exports][0]) : route("chat");
+  }
   if (
     requested &&
     !rejected.has(requested) &&
@@ -222,11 +256,12 @@ export function explicitIntent(input) {
   const previousDocument = input.previousArtifact?.format;
   const document = artifactIntent({ ...input, message: head });
   const directWork = createsWork(input, message, head);
-  if (directWork && !plainFile.test(message)) {
+  if (directWork && !plainFile.test(message) && (!inline || !/\binline\b|(?:прямо|только)\s+(?:здесь\s+)?в\s+чате/iu.test(message))) {
     if (exports.size > 1) return null;
     const [exportFormat] = exports;
     return route("create", "", exportFormat ? { exportFormat } : undefined);
   }
+  if (inline) return route("chat");
   if (wanted.size > 1) return null;
   if (targetWork.test(message) || previousTopic.test(message))
     return route("chat");

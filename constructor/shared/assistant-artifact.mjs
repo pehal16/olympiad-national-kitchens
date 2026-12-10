@@ -1,3 +1,5 @@
+import { answerInChatRequested } from "./assistant-chat.mjs";
+
 const formats = ["html", "docx", "md"];
 const maxDocumentText = 13_500;
 const maxSerializedBytes = 24 * 1024;
@@ -37,6 +39,7 @@ export function artifactIntent(input) {
   const message = String(input?.message || "")
     .normalize("NFKC")
     .trim();
+  if (answerInChatRequested(message)) return "";
   if (
     !/(?<!\p{L})(?:сделай|создай|составь|подготовь|сформируй|собери|сохрани|перепиши|структурируй|оформи|напиши|сгенерируй|выгрузи|экспортируй|сократи|расширь|отредактируй|дополни|исправь|переработай|переделай|переведи|добавь)(?:те)?(?!\p{L})|\b(?:create|generate|build|prepare|export|save|format|revise|rewrite|shorten|translate|expand)\b/iu.test(
       message,

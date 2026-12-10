@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-10
 
+## General-purpose questions in the teacher chat (2026-12-10)
+
+- Ordinary questions and writing requests go directly to the local conversation models even when a project or previous documents are present. Inline code requests stay in chat, translation with digits stays separate from unit conversion, and basic definitions do not require a regulatory lookup. Explicit creation, inspection, calculation, source checks and document export retain their dedicated actions.
+- File reconciliation follows requests about active source files or the report. An unrelated comparison or revision to a chat answer stays conversational. When a question cites a scan, the worker and cabinet validate the quotation against the same OCR excerpts from the local source.
+- The bounded model prompt keeps recent context and selects older saved replies that match a named follow-up. It preserves requested languages and formats and retries status-only or truncated replies through the existing local model fallback. Internet lookup still follows the user-selected Internet option.
+
 ## Delegated teacher invitations (2026-12-10)
 
 - The owner can grant or revoke invitation creation on an existing teacher account under «Педагоги». The separate opt-in appears as «Приглашения» in the recipient's cabinet after refresh. Changing this flag keeps existing sessions valid and takes effect on the next authenticated request.

@@ -8,6 +8,7 @@ import {
   maxAssistantRules,
   maxChatMessage,
   readChatDecision,
+  referencesChatMaterial,
 } from "../shared/assistant-chat.mjs";
 import {
   artifactDownload,
@@ -20,7 +21,7 @@ import {
   readIntent,
   readWorkBrief,
 } from "../shared/assistant-intent.mjs";
-import { readEvidence } from "../shared/assistant-evidence.mjs";
+import { attachScanExcerpts, readEvidence } from "../shared/assistant-evidence.mjs";
 import {
   readReconciliation,
   reconciliationArtifact,
@@ -706,7 +707,12 @@ export function registerAssistantChat(
       const previousDocument = thread.messages.findLast(
         (item) => item.artifact,
       );
-      const previousArtifact = previousDocument?.artifact;
+      const lastResponse = thread.messages.findLast(({ role }) => role === "assistant");
+      const explicitDocument = referencesChatMaterial(text) ||
+        /(?<!\p{L})(?:эт\p{L}*|предыдущ\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:документ|файл|отч[её]т)\p{L}*/iu.test(text);
+      const previousArtifact = lastResponse?.id === previousDocument?.id || explicitDocument
+        ? previousDocument?.artifact
+        : undefined;
       const previousReport = previousDocument?.comparison;
       const artifactFormat = artifactIntent({
         message: text,
@@ -750,7 +756,11 @@ export function registerAssistantChat(
           ? incoming
           : thread.materials || [];
       const reconciliation = reconciliationMode(text, documents.filter(({ sourceId }) => sourceId).length,
-        previousReport, Boolean(incoming.length));
+        previousReport, Boolean(incoming.length), Boolean(lastResponse?.comparison));
+      const normalizedMessage = normalize(text);
+      const materialContext = Boolean(incoming.length) || referencesChatMaterial(text) ||
+        documents.some(({ title }) => title.length >= 5 && normalizedMessage.includes(normalize(title))) ||
+        Boolean(lastResponse?.citations?.length && referringToEarlier.test(text));
       if (clarification) {
         fail(
           text.length <= 2500,
@@ -790,7 +800,7 @@ export function registerAssistantChat(
         return send(res.status(202), detail(updated));
       }
       const teacherRules = await history.rules(user.id);
-      const recentMessages = historyContext(thread.messages);
+      const recentMessages = historyContext(thread.messages, text);
       const job = enqueue({
         actor: user.id,
         documents,
@@ -810,6 +820,11 @@ export function registerAssistantChat(
           ...(effort ? { effort } : {}),
           ...(webSearch && !reconciliation ? { webSearch: true } : {}),
           ...(reconciliation ? { reconciliation, previousReport } : {}),
+          materialContext,
+          ...(lastResponse ? { recentCabinetWork: Boolean(
+            lastResponse.id === thread.lastWork?.turnId || lastResponse.projects?.length ||
+            (thread.proposal?.work && lastResponse.text.startsWith("Подготовил заданий")),
+          ) } : {}),
           ...(illustrate ? { retryIllustration: true } : {}),
           scope: { owner: user.id, thread: thread.id },
           artifactEnabled: true,
@@ -1129,13 +1144,13 @@ export function registerAssistantChat(
         return false;
       }
       if (value?.action === "evidence") {
-        const evidenceInput = job.input.webSearch
+        const evidenceInput = job.input.webSearch && !value.localMaterials
           ? { ...job.input, attachments: job.input.webSources || [] }
-          : job.input;
+          : { ...job.input, attachments: attachScanExcerpts(job.input.attachments, value.scans, job.input.message) };
         const evidence = readEvidence(value.evidence, evidenceInput);
         await settle(
           job,
-          job.input.webSearch && !job.input.webSources?.length
+          job.input.webSearch && !value.localMaterials && !job.input.webSources?.length
             ? "Интернет-поиск не вернул источников. Попробуйте указать более короткий запрос."
             : evidence?.text || "По доступным материалам ответ пока не подтверждён.",
           {},
@@ -1462,6 +1477,7 @@ export function registerAssistantChat(
                 ...(job.plan?.groups || []),
               ]),
               state: "draft",
+              turnId: job.replyId,
               action,
               instruction:
                 remembered?.instruction ||

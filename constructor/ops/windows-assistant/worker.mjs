@@ -22,11 +22,14 @@ import {
 import {
   explicitIntent,
   intentRequest,
+  needsCabinetPlan,
   readIntent,
   readWorkBrief,
+  refersToCabinetWork,
 } from "../../shared/assistant-intent.mjs";
 import {
   readEvidence,
+  attachScanExcerpts,
   verificationRequest,
   wantsEvidence,
 } from "../../shared/assistant-evidence.mjs";
@@ -173,7 +176,8 @@ async function qwenComplete(body, signal, timeout = 135_000) {
   const result = await json(qwen + "/v1/chat/completions", {
     body, signal, timeout,
   });
-  return result.choices?.[0]?.message?.content?.trim();
+  const choice = result.choices?.[0];
+  return choice?.finish_reason === "length" ? "" : choice?.message?.content?.trim();
 }
 
 async function ollamaConversation(body, signal, timeout) {
@@ -189,7 +193,7 @@ async function ollamaConversation(body, signal, timeout) {
     signal,
     timeout,
   });
-  return result.done === true ? result.message?.content : "";
+  return result.done === true && result.done_reason !== "length" ? result.message?.content : "";
 }
 
 export async function recoverChatAnswer(
@@ -225,13 +229,9 @@ export async function recoverChatAnswer(
   return runtime.signal.aborted ? null : { action: "unavailable" };
 }
 
-async function answerFromWeb(input, runtime) {
-  const { sources = [] } = await runtime.search().catch(() => ({}));
-  if (!sources.length)
-    return recoverChatAnswer(input, runtime, { note: "Интернет-поиск не вернул подходящих источников." });
+async function findVerifiedEvidence(input, runtime, { web = false, draft = "" } = {}) {
   runtime.setStage("generate");
-  const evidenceInput = { ...input, attachments: sources };
-  const request = verificationRequest(evidenceInput, model);
+  const request = verificationRequest(input, model, draft);
   const effort = chatEfforts[input.effort] || chatEfforts.standard;
   const candidate = await qwenComplete({
     model: "qwen4-35b-a3b",
@@ -246,19 +246,42 @@ async function answerFromWeb(input, runtime) {
     messages: [
       {
         role: "system",
-        content: request.system +
-          " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке. Не принимай спорную предпосылку вопроса за факт. Если источник описывает лишь один пример или позицию, не представляй его как единственный исторический ответ.",
+        content: request.system + (web
+          ? " Поисковые выдержки — предварительные сведения. Цитируй их на исходном языке. Не принимай спорную предпосылку вопроса за факт. Если источник описывает лишь один пример или позицию, не представляй его как единственный исторический ответ."
+          : ""),
       },
       { role: "user", content: request.prompt },
     ],
-  }, runtime.signal, 85_000).then((text) => JSON.parse(text)).catch(() => null);
+  }, runtime.signal, web ? 85_000 : 65_000).then((text) => JSON.parse(text)).catch(() => null);
   runtime.setStage("validate");
-  const evidence = candidate || (
-    runtime.signal.aborted ? null : await structured(request, 45_000).catch(() => null)
-  );
-  if (readEvidence(evidence, evidenceInput).citations.length)
-    return { action: "evidence", evidence };
+  if (readEvidence(candidate, input).citations.length) return candidate;
+  if (runtime.signal.aborted) return null;
+  const reserve = await structured(request, 45_000, runtime.signal).catch(() => null);
+  return readEvidence(reserve, input).citations.length ? reserve : null;
+}
+
+async function answerFromWeb(input, runtime) {
+  const { sources = [] } = await runtime.search().catch(() => ({}));
+  if (!sources.length)
+    return recoverChatAnswer(input, runtime, { note: "Интернет-поиск не вернул подходящих источников." });
+  const evidence = await findVerifiedEvidence({ ...input, attachments: sources }, runtime, { web: true });
+  if (evidence) return { action: "evidence", evidence };
   return recoverChatAnswer(input, runtime, { note: "Поиск не подтвердил этот ответ источниками." });
+}
+
+async function answerFromMaterials(input, runtime, scans, draft = "") {
+  runtime.setStage("validate");
+  if (/фгос|гост|https:\/\//iu.test(input.message)) {
+    const referenced = await runtime.evidence().catch(() => null);
+    if (Array.isArray(referenced?.attachments))
+      input = { ...input, attachments: attachScanExcerpts(referenced.attachments, scans, input.message) };
+  }
+  const result = await findVerifiedEvidence(input, runtime, { draft });
+  if (result)
+    return { action: "evidence", evidence: result, localMaterials: true, scans };
+  return recoverChatAnswer(input, runtime, {
+    note: "Ответ требует проверки по исходному материалу.",
+  });
 }
 
 async function generate(input) {
@@ -825,17 +848,15 @@ async function generateIntentChat(input, runtime) {
       action: "image",
       ...(await createPictures(input, { action: "image" }, runtime, true)),
     };
-  const scans = input.reconciliation === "revise" ? [] : await prepareScans(input, runtime);
-  if (runtime.signal.aborted) return null;
-  if (input.reconciliation) return compareFiles(input, runtime, scans);
   const { scope, imageScope, ...context } = input;
-  if (scans.length) context.attachments = context.attachments.map((file) => {
-    const scan = scans.find(({ id }) => id === file.sourceId);
-    return scan ? { ...file, excerpts: [...scan.excerpts, ...file.excerpts] } : file;
-  });
   const { setStage } = runtime;
+  if (input.reconciliation) {
+    const scans = input.reconciliation === "revise" ? [] : await prepareScans(input, runtime);
+    return runtime.signal.aborted ? null : compareFiles(input, runtime, scans);
+  }
   const direct = explicitIntent(context);
-  if (!direct || ["chat", "create", "artifact"].includes(direct.action)) {
+  if ((!direct || ["chat", "create", "artifact"].includes(direct.action)) &&
+      (context.recentCabinetWork !== false || refersToCabinetWork(context))) {
     const continued = continueWork(context);
     if (continued)
       return continued.action === "create" && direct?.action === "artifact"
@@ -851,9 +872,32 @@ async function generateIntentChat(input, runtime) {
     if (original?.action === "create")
       return { action: "create", instruction: firstRequest, intent: original };
   }
-  const calculation = isCalculationRequest(context.message, Boolean(context.calculationContext));
-  if (input.webSearch && !calculation && (!direct || direct.action === "chat"))
-    return answerFromWeb(context, runtime);
+  const calculation = explicitConversion(context.message) || isCalculationRequest(context.message, Boolean(context.calculationContext));
+  const conversational = !context.clarification && !calculation &&
+    (!direct || direct.action === "chat") && !needsCabinetPlan(context);
+  const includeMaterials = !conversational || context.materialContext !== false;
+  const scans = includeMaterials ? await prepareScans(input, runtime) : [];
+  if (runtime.signal.aborted) return null;
+  context.attachments = includeMaterials ? attachScanExcerpts(context.attachments, scans, input.message) : [];
+  if (context.previousArtifact &&
+      /(?<!\p{L})(?:документ|файл|раздел|абзац|отч[её]т|в\s+конце|в\s+начале)\p{L}*(?!\p{L})/iu.test(input.message)) {
+    context.relatedDocument = {
+      title: context.previousArtifact.title,
+      sections: context.previousArtifact.sections?.map((section) => ({
+        heading: section.heading,
+        text: [...(section.paragraphs || []), ...(section.bullets || []),
+          ...(section.table ? [section.table.headers, ...section.table.rows].map((row) => row.join(" | ")) : [])]
+          .join("\n").slice(0, 450),
+      })) || [],
+    };
+  }
+  if (conversational) {
+    if (wantsEvidence(context) && context.attachments?.length)
+      return answerFromMaterials(context, runtime, scans);
+    if (input.webSearch) return answerFromWeb(context, runtime);
+    if (wantsEvidence(context)) return answerFromMaterials(context, runtime, scans);
+    return recoverChatAnswer(context, runtime);
+  }
   const needsBrief =
     direct?.action === "create" &&
     !context.clarification &&
@@ -862,20 +906,6 @@ async function generateIntentChat(input, runtime) {
       replies: [],
       lectures: context.attachments,
     });
-  const projectReference =
-    context.currentProjectId ||
-    /(?<!\p{L})(?:мо[яиюе]\p{L}*|эт[ауойим]+\p{L}*|текущ\p{L}*|выбранн\p{L}*)\s+(?:работ|олимпиад|проект|тур|тест)\p{L}*/iu.test(context.message);
-  const asksForExplanation = direct?.action === "chat" && !projectReference &&
-    /^(?:как|что такое|почему|зачем|объясни(?:те)?|расскажи(?:те)?|чем отличаются)(?=$|\s)/iu.test(context.message.trim());
-  const nativeTerms =
-    /\b(?:word|docx|html|pdf)\b|(?<!\p{L})(?:работ[уыае]|тур[а-яё]*|проект[а-яё]*|черновик[а-яё]*|олимпиад[а-яё]*|тест[а-яё]*|экзамен[а-яё]*|задани[а-яё]*|квест[а-яё]*|вставь|добавь|переименуй|выгруз[а-яё]*)(?!\p{L})/iu;
-  const plainChat =
-    !context.clarification &&
-    (!direct || direct.action === "chat") &&
-    !wantsEvidence(context) &&
-    !calculation &&
-    (asksForExplanation || !nativeTerms.test(context.message));
-  if (plainChat) return recoverChatAnswer(context, runtime);
   const classified = !direct || needsBrief
     ? await structured(intentRequest(context, model), 20_000).catch(() => null)
     : null;
@@ -922,20 +952,6 @@ async function generateIntentChat(input, runtime) {
   }
   setStage("generate");
   const { previousArtifact, previousPicture, ...chat } = context;
-  if (
-    previousArtifact &&
-    /(?<!\p{L})(?:документ|файл|раздел|абзац|в\s+конце|в\s+начале)\p{L}*(?!\p{L})/iu.test(input.message)
-  ) {
-    chat.relatedDocument = {
-      title: previousArtifact.title,
-      sections: previousArtifact.sections?.map((section) => ({
-        heading: section.heading,
-        text: [...(section.paragraphs || []), ...(section.bullets || [])]
-          .join("\n")
-          .slice(0, 450),
-      })),
-    };
-  }
   const reply = await generateChat(
     {
       ...chat,
@@ -943,23 +959,8 @@ async function generateIntentChat(input, runtime) {
     },
     false,
   ).catch(() => null);
-  if (wantsEvidence(context) && (!reply || reply.action === "answer")) {
-    setStage("validate");
-    if (/фгос|https:\/\//iu.test(input.message)) {
-      const referenced = await runtime.evidence().catch(() => null);
-      if (Array.isArray(referenced?.attachments))
-        context.attachments = referenced.attachments;
-    }
-    const evidence = await structured(
-      verificationRequest(context, model, reply?.text || ""),
-      50_000,
-    ).catch(() => null);
-    if (readEvidence(evidence, context).citations.length)
-      return { action: "evidence", evidence };
-    return recoverChatAnswer(context, runtime, {
-      note: "В доступных материалах не нашлось цитаты, подтверждающей ответ.",
-    });
-  }
+  if (wantsEvidence(context) && (!reply || reply.action === "answer"))
+    return answerFromMaterials(context, runtime, scans, reply?.text || "");
   if (!reply || (reply.action === "answer" && !readConversationText(reply.text, chat.message)))
     return recoverChatAnswer(chat, runtime);
   return reply?.action === "create" && decision?.action === "create"

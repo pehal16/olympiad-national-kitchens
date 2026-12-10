@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { zipSync } from "fflate";
 import {
   evaluateMath,
+  explicitConversion,
   mathInputIssue,
   mathReply,
   calculationOption,
@@ -40,6 +41,20 @@ test("arithmetic keeps exact fractions and school precedence, and bounds the sup
   assert.equal(evaluate({ expression: "10 / 0" }), null);
   assert.equal(evaluate({ expression: "18^300" }), null);
   assert.equal(evaluate({ expression: "median(3)" }), null);
+});
+
+test("unit conversions handle natural Russian requests and reject a language translation", () => {
+  for (const [message, expected] of [
+    ["Переведи 5 килограммов в граммы.", 5000],
+    ["Сколько граммов в 5 килограммах?", 5000],
+    ["Перевести 3,5 километра в метры", 3500],
+  ]) {
+    const conversion = explicitConversion(message);
+    assert.ok(conversion, message);
+    assert.equal(mathInputIssue(conversion, message), "", message);
+    assert.equal(evaluateMath(conversion).value, expected, message);
+  }
+  assert.equal(explicitConversion("Переведи 17:30 на английский"), null);
 });
 
 test("quantities keep their dimensions and check a unique choice independently", () => {

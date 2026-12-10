@@ -481,21 +481,21 @@ function mentioned(node, names = new Set()) {
 }
 
 const unitNames = [
-  [/^метр(?:ах|ов|а)?\s+в\s+секунд[уыу]?$/iu, "m/s"],
-  [/^километр(?:ах|ов|а)?\s+в\s+час(?:ах)?$/iu, "km/h"],
-  [/^миллиампер(?:ах|ов|а)?$/iu, "mA"],
-  [/^ампер(?:ах|ов|а)?$/iu, "A"],
-  [/^килограмм(?:ах|ов|а)?$/iu, "kg"],
-  [/^грамм(?:ах|ов|а)?$/iu, "g"],
-  [/^сантиметр(?:ах|ов|а)?$/iu, "cm"],
-  [/^миллиметр(?:ах|ов|а)?$/iu, "mm"],
-  [/^километр(?:ах|ов|а)?$/iu, "km"],
-  [/^метр(?:ах|ов|а)?$/iu, "m"],
-  [/^литр(?:ах|ов|а)?$/iu, "L"],
-  [/^миллилитр(?:ах|ов|а)?$/iu, "mL"],
+  [/^метр(?:ах|ов|а|ы)?\s+в\s+секунд[уы]?$/iu, "m/s"],
+  [/^километр(?:ах|ов|а|ы)?\s+в\s+час(?:ах)?$/iu, "km/h"],
+  [/^миллиампер(?:ах|ов|а|ы)?$/iu, "mA"],
+  [/^ампер(?:ах|ов|а|ы)?$/iu, "A"],
+  [/^килограмм(?:ах|ов|а|ы)?$/iu, "kg"],
+  [/^грамм(?:ах|ов|а|ы)?$/iu, "g"],
+  [/^сантиметр(?:ах|ов|а|ы)?$/iu, "cm"],
+  [/^миллиметр(?:ах|ов|а|ы)?$/iu, "mm"],
+  [/^километр(?:ах|ов|а|ы)?$/iu, "km"],
+  [/^метр(?:ах|ов|а|ы)?$/iu, "m"],
+  [/^литр(?:ах|ов|а|ы)?$/iu, "L"],
+  [/^миллилитр(?:ах|ов|а|ы)?$/iu, "mL"],
   [/^секунд(?:ах|ы|у)?$/iu, "s"],
   [/^минут(?:ах|ы|у)?$/iu, "min"],
-  [/^час(?:ах|ов|а)?$/iu, "h"],
+  [/^час(?:ах|ов|а|ы)?$/iu, "h"],
 ];
 function unitName(value) {
   const word = value.trim();
@@ -503,21 +503,20 @@ function unitName(value) {
 }
 
 export function explicitConversion(message) {
-  const match =
-    /^\s*(?:переведи(?:те)?|вырази(?:те)?|пересчитай(?:те)?)\s+(?:скорость|массу|длину|объём|объем|силу тока|время)?\s*([+-]?\d+(?:[.,]\d+)?)\s+(.+?)\s+в\s+(.+?)\s*[.?!]?\s*$/iu.exec(
-      message,
-    );
-  if (!match) return null;
+  const direct = /^\s*(?:переведи(?:те)?|перевести|вырази(?:те)?|пересчитай(?:те)?)\s+(?:скорость|массу|длину|объём|объем|силу тока|время)?\s*([+-]?\d+(?:[.,]\d+)?)\s+(.+?)\s+в\s+(.+?)\s*[.?!]?\s*$/iu.exec(message);
+  const question = !direct && /^\s*сколько\s+(.+?)\s+в\s+([+-]?\d+(?:[.,]\d+)?)\s+(.+?)\s*[.?!]?\s*$/iu.exec(message);
+  if (!direct && !question) return null;
+  const [value, originalUnit, targetUnit] = direct ? direct.slice(1) : [question[2], question[3], question[1]];
   try {
-    const from = unitOf(unitName(match[2])),
-      to = unitOf(unitName(match[3]));
+    const from = unitOf(unitName(originalUnit)),
+      to = unitOf(unitName(targetUnit));
     if (!from.unit || !to.unit || !sameDimension(from.dim, to.dim)) return null;
     return {
       operation: "calculate",
       expression: "v",
       other: "",
       unknown: "",
-      values: [{ name: "v", value: match[1], unit: from.unit }],
+      values: [{ name: "v", value, unit: from.unit }],
       unit: to.unit,
       places: -1,
     };

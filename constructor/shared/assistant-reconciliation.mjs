@@ -1,19 +1,28 @@
+import { answerInChatRequested, referencesChatMaterial } from "./assistant-chat.mjs";
+
 const clean = (value) => typeof value === "string"
   ? value.normalize("NFC").replace(/[\s\u0000-\u001f]+/gu, " ").trim()
   : "";
 const key = (value) => clean(value).toLocaleLowerCase("ru").replace(/ё/g, "е");
 const term = (value) => key(value).match(/[\p{L}\p{N}]{3,}/gu) || [];
 const comparison = /(?:свер(?:ь|им|ит|к|я|ен)|сравн|сопостав|расхожд|совпад|проверь(?:те)?\s+(?:все\s+)?данные|\breconcil|\bcompare\b)/iu;
-const revision = /^(?:(?:а|и|теперь|пожалуйста|давай)[,\s]+)*(?:поправ|исправ|измени|поменяй|переимен|отредакт|перепиш|сделай\s+(?:короче|крат|подробнее)|оставь|убери|сократ|уточни|добавь|оформи)/iu;
+const revision = /^(?:(?:а|и|теперь|пожалуйста|давай)[,\s]+)*(?:поправ|исправ|измени|поменяй|переимен|отредакт|перепиш|передел|сделай\s+(?:короче|крат|подробнее)|оставь|убери|сократ|уточни|добавь|оформи)/iu;
 const recheck = /(?:перепровер|пересвер|добавь\s+(?:в\s+сверку\s+)?(?:показател|данны)|проверь(?:те)?\s+ещ[её]|(?:исправь|уточни|поправь)\s+(?:число|значени|количеств|цифр).{0,70}\s+(?:по|в)\s+(?:исходник|файл|скан|word|excel))/iu;
 
-export function reconciliationMode(message, files, previous, newFiles = false) {
-  if (/(?:без\s+(?:файла|word|ворд)|только\s+в\s+чате)/iu.test(message))
+export function reconciliationMode(message, files, previous, newFiles = false, recentReport = Boolean(previous)) {
+  if (answerInChatRequested(message) || /без\s+(?:word|ворд)/iu.test(message))
     return "";
-  if (files >= 2 && (recheck.test(message) ||
-      (comparison.test(message) && (newFiles || !previous || !revision.test(message.trim())))))
+  const head = message.trim();
+  const sourceTarget = referencesChatMaterial(message) ||
+    /(?<!\p{L})(?:вложени\p{L}*|(?:эт\p{L}*|исходн\p{L}*)\s+(?:данн|файл|материал|таблиц)\p{L}*|(?:из|по)\s+(?:excel|word|pdf)|(?:из|по)\s+скан\p{L}*)(?!\p{L})/iu.test(message);
+  const reportTarget = /(?<!\p{L})(?:отч[её]т\p{L}*|(?:повтори|перепроверь)\s+сверк\p{L}*|результат\p{L}*\s+сверк\p{L}*)(?!\p{L})/iu.test(message);
+  const refersToReply = /(?<!\p{L})(?:ответ\p{L}*|объяснени\p{L}*|предыдущ\p{L}*\s+сообщени\p{L}*)(?!\p{L})/iu.test(message);
+  const revisingReport = previous && revision.test(head) && (reportTarget || (recentReport && !refersToReply &&
+    /^(?:(?:теперь|давай|пожалуйста)[,\s]+)*(?:оставь\s+только|сократи(?:\s+его)?[.!\s]*$|сделай\s+(?:короче|кратче)|убери\s+(?:строк|вывод)|добавь\s+(?:краткий\s+)?вывод|перепиши\s+(?:вывод|заголовок))/iu.test(head)));
+  if (files >= 2 && ((recheck.test(message) && (sourceTarget || reportTarget || recentReport)) ||
+      (comparison.test(message) && (newFiles || sourceTarget || reportTarget) && !revisingReport)))
     return "compare";
-  return previous && !newFiles && revision.test(message.trim()) ? "revise" : "";
+  return revisingReport && !newFiles ? "revise" : "";
 }
 
 export function reconciliationSources(attachments, scans = []) {

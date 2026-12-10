@@ -1,4 +1,5 @@
 import { clips } from "./assistant-documents.mjs";
+import { conversationExcerpt } from "../shared/assistant-chat.mjs";
 
 const stop = new Set([
   "укажи",
@@ -127,16 +128,9 @@ export function retrieveExcerpts(
   }));
 }
 
-export function historyContext(messages) {
+export function historyContext(messages, request = "") {
   return messages.slice(-40).map(({ role, text }, i, all) => {
     const limit = i >= all.length - 12 ? 1350 : 340;
-    const tail = Math.floor(limit / 4);
-    return {
-      role,
-      text:
-        text.length <= limit
-          ? text
-          : text.slice(0, limit - tail - 2) + " … " + text.slice(-tail),
-    };
+    return { role, text: conversationExcerpt(text, limit, request) };
   });
 }
