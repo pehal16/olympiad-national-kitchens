@@ -149,14 +149,10 @@ export class Store {
       .prepare("SELECT data FROM requests WHERE entity=? AND key=?")
       .get(entity, key)?.data;
   }
-  user(key, kind = "id") {
+  user(key) {
     const r = this.db
-      .prepare(
-        kind === "login"
-          ? "SELECT * FROM users WHERE login=?"
-          : "SELECT * FROM users WHERE id=?",
-      )
-      .get(key);
+      .prepare("SELECT * FROM users WHERE id=? OR login=?")
+      .get(key, key);
     return r
       ? {
           ...r,

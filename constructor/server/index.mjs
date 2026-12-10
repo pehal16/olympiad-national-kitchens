@@ -415,7 +415,7 @@ export function createApp(options = {}) {
         "Неверный материал.",
       );
       const users = (req.body.logins || []).map((login) => {
-        const u = store.user(service.loginValue(login), "login");
+        const u = service.userByLogin(login);
         fail(
           u?.active,
           `Преподаватель с логином «${cleanText(login, 64)}» не найден.`,

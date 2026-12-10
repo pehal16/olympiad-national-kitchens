@@ -96,8 +96,14 @@ export class Service {
 
     return v;
   }
+  userByLogin(value) {
+    const record = this.store.db
+      .prepare("SELECT id FROM users WHERE login=?")
+      .get(this.loginValue(value));
+    return record ? this.store.user(record.id) : null;
+  }
   async login(body) {
-    const u = this.store.user(this.loginValue(body.login), "login");
+    const u = this.userByLogin(body.login);
     fail(
       u?.active && (await passwordCheck(body.password, u.password)),
       "Неверный логин или пароль.",
@@ -292,7 +298,7 @@ export class Service {
         )
         .get(h, Date.now());
       fail(current, "Приглашение уже использовано.", 409);
-      fail(!this.store.user(login, "login"), "Этот логин уже занят.", 409);
+      fail(!this.store.user(login), "Этот логин уже занят.", 409);
       this.store.db
         .prepare("INSERT INTO users VALUES(?,?,?,?,?,?,1)")
         .run(
