@@ -247,7 +247,7 @@ export class Service {
   }
   invite(user, body) {
     this.owner(user);
-    const value = token();
+    const value = token(16);
     const data = {
       name: cleanText(body.name, 160),
       permissions: Object.fromEntries(

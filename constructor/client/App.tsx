@@ -601,7 +601,12 @@ function AdminApp() {
   );
 }
 function Login({ setup, onLogin }: any) {
-  const invitation = new URLSearchParams(location.search).get("invite") || "";
+  const invitation =
+    location.pathname.match(
+      /^\/constructor\/i\/([A-Za-z0-9_-]{22})\/?$/u,
+    )?.[1] ||
+    new URLSearchParams(location.search).get("invite") ||
+    "";
   const [values, setValues] = useState<Json>({
     login: "",
     password: "",
@@ -934,7 +939,8 @@ function People() {
       awards: true,
       share: true,
     }),
-    [link, setLink] = useState("");
+    [link, setLink] = useState(""),
+    [copied, setCopied] = useState(false);
   const reload = () => api("/users").then(setUsers);
   useEffect(() => {
     reload().catch(() => {});
@@ -970,24 +976,34 @@ function People() {
                 name,
                 permissions: rights,
               });
-              setLink(
-                location.origin + "/constructor/?invite=" + result.invitation,
-              );
+              const origin =
+                location.hostname === "xn--80aaloaqinm.xn--b1amqadnhd.xn--p1ai"
+                  ? "https://олимпиада.постовит.рф"
+                  : location.origin;
+              setLink(origin + "/constructor/i/" + result.invitation);
+              setCopied(false);
             }}
           >
             Создать приглашение
           </Button>
           {link && (
             <>
-              <Input
-                label="Ссылка-приглашение, действует 72 часа"
-                value={link}
-                onChange={() => {}}
-                readOnly
-              />
+              <p>
+                <a href={link} target="_blank" rel="noreferrer">
+                  Приглашение в кабинет преподавателя
+                </a>
+              </p>
+              <Button
+                onClick={async () => {
+                  await navigator.clipboard.writeText(link);
+                  setCopied(true);
+                }}
+              >
+                <Copy size={16} /> Копировать ссылку
+              </Button>
+              {copied && <p role="status">Ссылка скопирована</p>}
               <p className="muted">
-                Передайте ссылку нужному педагогу. Платформа не отправляет
-                сообщения автоматически.
+                Приглашение действует 72 часа и открывает один кабинет.
               </p>
             </>
           )}

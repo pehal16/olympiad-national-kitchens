@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-10
 
+## Full names and two dates in the PM protocol (2026-12-10)
+
+- PM sheets have an optional second assessment date. The live preview and Word/PDF print both dates on the protocol. Module exam exports require full student names. Existing initials in the group directory remain suitable as placeholders until the teacher pastes or enters full names in the sheet. Replacing initials by full names carries grades and mastery outcomes only where the match is unambiguous. Long names wrap inside the table.
+
+## Short teacher invitation links (2026-12-10)
+
+- New invitations use `/constructor/i/<code>` with a 128-bit random code. The owner sees a labeled link and a copy button. The app still accepts legacy `?invite=` links. Invitation expiry and single redemption follow the existing store and transaction.
+
 ## Cabinet credentials (2026-12-10)
 
 - Login accepts any non-empty single-line identifier up to 64 characters, including Unicode, punctuation and internal spaces. Leading and trailing whitespace is trimmed and case matching follows previous logins. Lookups by login and by internal user ID are separate. Material sharing accepts one login per line, so commas remain valid within a login.

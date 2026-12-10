@@ -12,16 +12,61 @@ const normalizeName = (value) =>
 export const rosterNameKey = (name) =>
   normalizeName(name).toLocaleLowerCase("ru");
 export function rosterInitials(name) {
-  const parts = normalizeName(name).replace(/(?<=\.)(?=\p{L})/gu, " ").split(" ");
+  const parts = normalizeName(name)
+    .replace(/(?<=\.)(?=\p{L})/gu, " ")
+    .split(" ");
   if (
-    parts.length < 2 || parts.length > 4 ||
+    parts.length < 2 ||
+    parts.length > 4 ||
     !parts.every((part) => nameWord.test(part)) ||
     initial.test(parts[0]) ||
     (parts.length === 4 && !/^(оглы|кызы)$/iu.test(parts[3]))
-  ) return "";
-  return parts[0] + " " + parts.slice(1, 3)
-    .map((part) => [...part][0].toLocaleUpperCase("ru") + ".")
-    .join("");
+  )
+    return "";
+  return (
+    parts[0] +
+    " " +
+    parts
+      .slice(1, 3)
+      .map((part) => [...part][0].toLocaleUpperCase("ru") + ".")
+      .join("")
+  );
+}
+
+export function hasFullStudentName(name) {
+  return (
+    !!rosterInitials(name) &&
+    normalizeName(name)
+      .split(" ")
+      .every((word) => !/^\p{L}\.?$/u.test(word) && !word.endsWith("."))
+  );
+}
+
+export function matchSheetRoster(previous, incoming, fullNames) {
+  const exact = new Map(previous.map((row) => [rosterNameKey(row.name), row]));
+  if (!fullNames)
+    return incoming.map(({ name }) => exact.get(rosterNameKey(name)));
+  const byInitials = (entries) => {
+    const keys = new Map();
+    for (const row of entries) {
+      const initials = rosterInitials(row.name);
+      if (!initials) continue;
+      const key = rosterNameKey(initials);
+      keys.set(key, keys.has(key) ? null : row);
+    }
+    return keys;
+  };
+  const existing = byInitials(previous);
+  const added = byInitials(incoming);
+  return incoming.map(({ name }) => {
+    const direct = exact.get(rosterNameKey(name));
+    if (direct || !hasFullStudentName(name)) return direct;
+    const key = rosterNameKey(rosterInitials(name));
+    const candidate = added.get(key) && existing.get(key);
+    return candidate && !hasFullStudentName(candidate.name)
+      ? candidate
+      : undefined;
+  });
 }
 
 const ticketHeading =

@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 const scrypt = promisify(crypto.scrypt);
 export const now = () => new Date().toISOString();
 export const id = (prefix = "id") => `${prefix}_${crypto.randomUUID()}`;
-export const token = () => crypto.randomBytes(32).toString("base64url");
+export const token = (bytes = 32) => crypto.randomBytes(bytes).toString("base64url");
 export const hash = (value) =>
   crypto
     .createHash("sha256")

@@ -24,7 +24,9 @@ import {
 } from "../shared/grade-sheet.mjs";
 import {
   groupKey,
+  hasFullStudentName,
   inspectRoster,
+  matchSheetRoster,
   readTickets,
   rosterNameKey,
 } from "../shared/grade-roster.mjs";
@@ -439,12 +441,10 @@ export default function GradeSheets({
       )
     )
       return;
-    const previous = new Map(
-      sheet.rows.map((row) => [rosterNameKey(row.name), row]),
-    );
+    const matches = matchSheetRoster(sheet.rows, rows, moduleExam);
     edit({
-      rows: rows.map(({ name, ticket }) => {
-        const match = previous.get(rosterNameKey(name));
+      rows: rows.map(({ name, ticket }, index) => {
+        const match = matches[index];
         return {
           name,
           grade: match?.grade || "",
@@ -506,7 +506,10 @@ export default function GradeSheets({
     setNewStudent(null);
     setRowError("");
   }
+  const needsFullNames =
+    moduleExam && !!sheet?.rows.some(({ name }) => !hasFullStudentName(name));
   const exportReady =
+    !needsFullNames &&
     sourceAvailable &&
     !!sheet?.rows.length &&
     (!catalogMode || !!sheet.assessmentKey);
@@ -734,6 +737,11 @@ export default function GradeSheets({
                           <td>
                             <input
                               aria-label={`ФИО ${index + 1}`}
+                              aria-invalid={
+                                moduleExam && !hasFullStudentName(row.name)
+                                  ? true
+                                  : undefined
+                              }
                               value={row.name}
                               maxLength={160}
                               onChange={(e) =>
@@ -841,10 +849,23 @@ export default function GradeSheets({
                 </p>
               </>
             )}
-            <details open={!sheet.rows.length} className="sheet-import">
-              <summary>Вставить список группы</summary>
+            {needsFullNames && (
+              <p className="sheet-help">
+                Для протокола ПМ нужны полные ФИО. Допишите их в таблице или
+                вставьте полный список группы.
+              </p>
+            )}
+            <details
+              open={!sheet.rows.length || needsFullNames}
+              className="sheet-import"
+            >
+              <summary>
+                {moduleExam
+                  ? "Вставить список с полными ФИО"
+                  : "Вставить список группы"}
+              </summary>
               <Textarea
-                label="ФИО студентов"
+                label={moduleExam ? "Полные ФИО студентов" : "ФИО студентов"}
                 value={roster}
                 rows={5}
                 maxLength={45_000}
@@ -954,11 +975,21 @@ export default function GradeSheets({
                 }
               />
               <Input
-                label="Дата аттестации"
+                label={
+                  moduleExam ? "Первая дата аттестации" : "Дата аттестации"
+                }
                 type="date"
                 value={sheet.date}
                 onChange={(date: string) => edit({ date })}
               />
+              {moduleExam && (
+                <Input
+                  label="Вторая дата аттестации (если есть)"
+                  type="date"
+                  value={sheet.secondDate}
+                  onChange={(secondDate: string) => edit({ secondDate })}
+                />
+              )}
             </div>
             <details
               className="sheet-import"

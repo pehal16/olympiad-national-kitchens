@@ -83,6 +83,7 @@ export function blankSheet(teacher = "") {
     chair: "",
     deputy: "",
     date: "",
+    secondDate: "",
     initials: true,
     rows: [],
   };

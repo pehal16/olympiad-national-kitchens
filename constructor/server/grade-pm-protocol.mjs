@@ -3,7 +3,6 @@ import {
   gradeLabel,
   numberWords,
   sheetSummary,
-  shortName,
 } from "../shared/grade-sheet.mjs";
 import { fail } from "./util.mjs";
 
@@ -20,11 +19,17 @@ const outcomes = Object.fromEntries(MODULE_OUTCOMES.slice(1));
 
 export const protocolTextSize = 14;
 
-function wrapText(text, firstWidth, widthOf) {
+function wrapText(
+  text,
+  firstWidth,
+  widthOf,
+  size = protocolTextSize,
+  nextWidth = 462,
+) {
   const lines = [];
   let line = "";
   const fits = (value) =>
-    widthOf(value) * protocolTextSize <= (lines.length ? 462 : firstWidth);
+    widthOf(value) * size <= (lines.length ? nextWidth : firstWidth);
   for (const word of text.trim().split(/\s+/u).filter(Boolean)) {
     const proposed = line ? line + " " + word : word;
     if (fits(proposed)) {
@@ -61,12 +66,22 @@ export function protocolHeading(sheet, subject, widthOf) {
     (sheet.group ? " (группа " + sheet.group + ")" : "") +
     " и постановила:";
   const module = wrapText(statement, 462, widthOf);
+  const names = sheet.rows.map(({ name }) =>
+    wrapText(name, 187, widthOf, 12, 187),
+  );
   return {
     fields,
     module,
-    flows: fields.some(({ lines }) => lines.length > 1) || module.length > 3,
+    names,
+    flows:
+      fields.some(({ lines }) => lines.length > 1) ||
+      module.length > 3 ||
+      names.some((lines) => lines.length > 1),
   };
 }
+
+export const protocolRowHeight = (lines) =>
+  19.5 + (Math.max(1, lines.length) - 1) * 15;
 
 export function protocolStudent(row, index) {
   return [
@@ -77,23 +92,45 @@ export function protocolStudent(row, index) {
   ];
 }
 
-export function protocolResults(rows, date, months) {
+function protocolDates(sheet, months) {
+  return [sheet.date, sheet.secondDate].filter(Boolean).map((date) => {
+    const [year, month, day] = date.split("-");
+    fail(year.startsWith("20"), "В бланке указан год в формате 20__.");
+    return [String(Number(day)), months[Number(month) - 1], year.slice(2)];
+  });
+}
+
+export const formatProtocolDate = ([day, month, year]) =>
+  "«" + day + "» " + month + " 20" + year + " г.";
+
+export function placeProtocolDates(dates, y, put) {
+  if (!dates.length) return;
+  const [day, month, year] = dates[0];
+  put(day, [91, y, 29], 12, "День", { align: "center" });
+  put(month, [126, y, 104], 12, "Месяц", { align: "center" });
+  put(year, [236, y, 23], 12, "Год", { align: "center" });
+  if (dates[1])
+    put(
+      "и " + formatProtocolDate(dates[1]),
+      [282, y, 248],
+      12,
+      "Вторая дата аттестации",
+    );
+}
+
+export function protocolResults(sheet, months, widthOf) {
+  const { rows } = sheet;
   const { admitted, counts, absent } = sheetSummary({ rows });
   const marks = ["5", "4", "3", "2"].map((key) =>
     counts[key] ? numberWords(counts[key]) : "",
   );
-  const missing = absent.length
-    ? numberWords(absent.length) + ", " + absent.map(shortName).join(", ")
-    : "";
-  const [year, month, day] = date ? date.split("-") : [];
-  if (date) fail(year.startsWith("20"), "В бланке указан год в формате 20__.");
+  const count = absent.length ? numberWords(absent.length) : "";
+  const missing = absent.length ? count + ", " + absent.join(", ") : "";
   return {
     admitted: rows.length ? numberWords(admitted) : "",
     marks,
-    missing,
-    date: date
-      ? [String(Number(day)), months[Number(month) - 1], year.slice(2)]
-      : [],
+    missing: widthOf(missing) * 9 <= 442 ? missing : count,
+    dates: protocolDates(sheet, months),
   };
 }
 
@@ -144,9 +181,7 @@ export function moduleProtocol(sheet, heading, measured, widthOf, months) {
       put(page, String(offset + index + 1), [87, y, 29], 12, "Номер строки", {
         align: "center",
       });
-      put(page, row.name, [123, y, 191], 12, "ФИО студента", {
-        shorthand: shortName(row.name),
-      });
+      put(page, row.name, [123, y, 191], 12, "Полные ФИО студента");
       put(page, gradeLabel(row.grade), [322, y, 109], 12, "Итоговая оценка", {
         align: "center",
       });
@@ -162,50 +197,18 @@ export function moduleProtocol(sheet, heading, measured, widthOf, months) {
     const [admittedY, otherY, poorY, absentY, dateY] = extended
       ? [456.43, 427.99, 399.41, 354.89, 204.98]
       : [772.08, 743.5, 714.94, 670.54, 520.51];
-    if (rows.length) {
-      const { admitted, counts, absent } = sheetSummary({ rows });
-      put(1, numberWords(admitted), [157, admittedY + 2, 171], 12, "Допущено");
-      const totals = [
-        ["5", 468, admittedY, 72],
-        ["4", 137, otherY, 177],
-        ["3", 457, otherY, 82],
-        ["2", 223, poorY, 125],
-      ];
-      for (const [mark, x, y, width] of totals) {
-        if (counts[mark])
-          put(
-            1,
-            numberWords(counts[mark]),
-            [x, y + 2, width],
-            12,
-            "Итоги экзамена",
-          );
-      }
-      if (absent.length) {
-        const count = numberWords(absent.length);
-        const text = count + ", " + absent.map(shortName).join(", ");
-        put(
-          1,
-          widthOf(text) * 9 <= 442 ? text : count,
-          [87, absentY + 2, 442],
-          12,
-          "Не сдавали",
-        );
-      }
-    }
-    if (sheet.date) {
-      const [year, month, day] = sheet.date.split("-");
-      fail(year.startsWith("20"), "В бланке указан год в формате 20__.");
-      put(1, String(Number(day)), [91, dateY + 2, 29], 12, "День", {
-        align: "center",
-      });
-      put(1, months[Number(month) - 1], [126, dateY + 2, 104], 12, "Месяц", {
-        align: "center",
-      });
-      put(1, year.slice(2), [236, dateY + 2, 23], 12, "Год", {
-        align: "center",
-      });
-    }
+    const result = protocolResults({ ...sheet, rows }, months, widthOf);
+    put(1, result.admitted, [157, admittedY + 2, 171], 12, "Допущено");
+    const totals = [
+      [468, admittedY, 72],
+      [137, otherY, 177],
+      [457, otherY, 82],
+      [223, poorY, 125],
+    ];
+    for (const [i, [x, y, width]] of totals.entries())
+      put(1, result.marks[i], [x, y + 2, width], 12, "Итоги экзамена");
+    put(1, result.missing, [87, absentY + 2, 442], 12, "Не сдавали");
+    placeProtocolDates(result.dates, dateY + 2, (...args) => put(1, ...args));
     parts.push({ pages, extended });
   }
   return parts;

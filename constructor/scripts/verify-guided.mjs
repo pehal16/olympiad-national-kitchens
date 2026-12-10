@@ -40,7 +40,8 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(15000);
-  await page.goto(client.base + "/constructor/?invite=" + invite.invitation);
+  assert.match(invite.invitation, /^[A-Za-z0-9_-]{22}$/u);
+  await page.goto(client.base + "/constructor/i/" + invite.invitation);
   await page.getByLabel("Ваше имя").waitFor();
   await page.waitForFunction(
     () => document.querySelector("input[autocomplete=username]") !== null,

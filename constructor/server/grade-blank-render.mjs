@@ -17,9 +17,12 @@ import { load } from "cheerio";
 import { blankDocx, blankPdf, glyphs } from "./grade-blank-data.mjs";
 import { formLayouts } from "./grade-blank-layout.mjs";
 import {
+  formatProtocolDate,
   moduleProtocol,
+  placeProtocolDates,
   protocolHeading,
   protocolResults,
+  protocolRowHeight,
   protocolStudent,
   protocolTextSize,
 } from "./grade-pm-protocol.mjs";
@@ -314,17 +317,18 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     ["Вид", "деятельности", "Освоен/ не", "освоен"],
   ];
   const headerHeight = 81;
-  const height = 19.5;
-  const rowCount = Math.max(1, sheet.rows.length);
-  for (let offset = 0; offset < rowCount;) {
-    if (y - headerHeight - height < 58) newPage();
-    const length = Math.min(
-      rowCount - offset,
-      Math.floor((y - headerHeight - 58) / height),
-    );
+  const heights = (heading.names.length ? heading.names : [[]]).map(
+    protocolRowHeight,
+  );
+  for (let offset = 0; offset < heights.length;) {
+    if (y - headerHeight - heights[offset] < 58) newPage();
     const top = y;
     const body = top - headerHeight;
-    const end = body - length * height;
+    let end = body;
+    let limit = offset;
+    while (limit < heights.length && end - heights[limit] >= 58) {
+      end -= heights[limit++];
+    }
     for (const edge of edges) rule(edge, top, edge, end);
     rule(edges[0], top, edges[4], top);
     for (const [column, lines] of headings.entries())
@@ -337,28 +341,34 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
           14,
           "center",
         );
-    for (let i = 0; i <= length; i++)
-      rule(edges[0], body - i * height, edges[4], body - i * height);
-    for (let i = 0; i < length && offset + i < sheet.rows.length; i++) {
-      const row = protocolStudent(sheet.rows[offset + i], offset + i);
-      for (const [column, text] of row.entries())
-        put(
-          text,
-          edges[column] + 4,
-          body - i * height - 14,
-          edges[column + 1] - edges[column] - 8,
-          12,
-          column === 1 ? undefined : "center",
-        );
+    let rowTop = body;
+    rule(edges[0], rowTop, edges[4], rowTop);
+    for (let index = offset; index < limit; index++) {
+      if (sheet.rows[index]) {
+        const row = protocolStudent(sheet.rows[index], index);
+        for (const column of [0, 2, 3])
+          put(
+            row[column],
+            edges[column] + 4,
+            rowTop - 14 - (heights[index] - 19.5) / 2,
+            edges[column + 1] - edges[column] - 8,
+            12,
+            "center",
+          );
+        for (const [line, text] of heading.names[index].entries())
+          put(text, edges[1] + 4, rowTop - 14 - line * 15, 187, 12);
+      }
+      rowTop -= heights[index];
+      rule(edges[0], rowTop, edges[4], rowTop);
     }
-    offset += length;
+    offset = limit;
     y = end;
   }
 
   if (y - footer.height < 58) newPage();
   const shift = y - 786;
   page.drawPage(footer, { x: 0, y: 483 + shift });
-  const result = protocolResults(sheet.rows, sheet.date, months);
+  const result = protocolResults(sheet, months, widthOf);
   put(result.admitted, 157, 774.08 + shift, 171, 12);
   for (const [i, [x, y, width]] of [
     [468, 774.08, 72],
@@ -367,24 +377,14 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     [223, 716.94, 125],
   ].entries())
     put(result.marks[i], x, y + shift, width, 12);
-  if (result.missing) {
-    const { absent } = sheetSummary(sheet);
-    put(
-      widthOf(result.missing) * 9 <= 442
-        ? result.missing
-        : numberWords(absent.length),
-      87,
-      672.54 + shift,
-      442,
-      12,
-    );
-  }
-  for (const [i, [x, width]] of [
-    [91, 29],
-    [126, 104],
-    [236, 23],
-  ].entries())
-    put(result.date[i] || "", x, 522.51 + shift, width, 12, "center");
+  put(result.missing, 87, 672.54 + shift, 442, 12);
+  placeProtocolDates(
+    result.dates,
+    522.51 + shift,
+    (text, [x, y, width], size, _label, options) =>
+      put(text, x, y, width, size, options?.align),
+  );
+
   return Buffer.from(await pdf.save());
 }
 
@@ -512,16 +512,25 @@ function flowingModuleDocx(sheet, heading, $, body) {
     const row = sample.clone();
     if (sheet.rows[index]) {
       const data = protocolStudent(sheet.rows[index], index);
-      for (const [column, text] of data.entries()) {
+      const lines = heading.names[index];
+      row
+        .find("w\\:trHeight")
+        .attr("w:val", String(protocolRowHeight(lines) * 20));
+      const cells = row.children("w\\:tc");
+      cells
+        .eq(1)
+        .children("w\\:p")
+        .first()
+        .append(lines.map((line) => protocolWordRun(line, 12)).join(lineBreak));
+      for (const column of [0, 2, 3]) {
         const field = measured(
-          text,
-          [0, 0, [27, 187, 108, 108][column]],
+          data[column],
+          [0, 0, column ? 108 : 27],
           12,
           "Строка протокола",
         );
         if (field)
-          row
-            .children("w\\:tc")
+          cells
             .eq(column)
             .children("w\\:p")
             .first()
@@ -530,7 +539,7 @@ function flowingModuleDocx(sheet, heading, $, body) {
     }
     table.append(row);
   }
-  const results = protocolResults(sheet.rows, sheet.date, months);
+  const results = protocolResults(sheet, months, widthOf);
   const slot = (value) => value || "________________";
   const updated = [
     " Допущено " +
@@ -546,15 +555,8 @@ function flowingModuleDocx(sheet, heading, $, body) {
       (results.missing ||
         "____________________________________________________________"),
   ];
-  if (results.date.length)
-    updated[11] =
-      "« " +
-      results.date[0] +
-      " »   " +
-      results.date[1] +
-      "   20" +
-      results.date[2] +
-      " г.";
+  if (results.dates.length)
+    updated[11] = results.dates.map(formatProtocolDate).join(" и ");
   for (const [i, text] of Object.entries(updated)) {
     const paragraph = blocks.eq(10 + Number(i));
     paragraph.children("w\\:r").remove();

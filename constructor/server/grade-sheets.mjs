@@ -4,8 +4,10 @@ import {
   SHEET_TYPES,
   blankSheet,
   gradeOptions,
+  moduleExamSubject,
 } from "../shared/grade-sheet.mjs";
 import { fail, id } from "./util.mjs";
+import { hasFullStudentName } from "../shared/grade-roster.mjs";
 import { registerGradeRosters } from "./grade-rosters.mjs";
 import { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
 export { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
@@ -53,14 +55,19 @@ export function validateSheet(input) {
       ...(competency ? { competency } : {}),
     };
   });
-  const date = clean(input.date, 10);
-  fail(
-    !date ||
-      (/^\d{4}-\d{2}-\d{2}$/u.test(date) &&
-        !Number.isNaN(Date.parse(date)) &&
-        new Date(date).toISOString().slice(0, 10) === date),
-    "Проверьте дату.",
-  );
+  const parseDate = (value) => {
+    const date = clean(value, 10);
+    fail(
+      !date ||
+        (/^\d{4}-\d{2}-\d{2}$/u.test(date) &&
+          !Number.isNaN(Date.parse(date)) &&
+          new Date(date).toISOString().slice(0, 10) === date),
+      "Проверьте дату аттестации.",
+    );
+    return date;
+  };
+  const date = parseDate(input.date);
+  const secondDate = parseDate(input.secondDate ?? "");
   return {
     type: input.type,
     institution: clean(input.institution, 600),
@@ -72,6 +79,7 @@ export function validateSheet(input) {
     chair: clean(input.chair ?? "", 240),
     deputy: clean(input.deputy ?? "", 240),
     date,
+    secondDate,
     initials: input.initials === true,
     rows,
     assessmentKey: clean(input.assessmentKey ?? "", 240),
@@ -168,6 +176,11 @@ export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
         format = req.params.format;
       fail(["pdf", "docx"].includes(format), "Выберите PDF или Word.");
       fail(sheet.rows.length, "Сначала добавьте список группы.");
+      fail(
+        !moduleExamSubject(sheet) ||
+          sheet.rows.every(({ name }) => hasFullStudentName(name)),
+        "Для протокола ПМ укажите полные ФИО студентов.",
+      );
       const bytes =
         format === "docx" ? sheetDocx(sheet) : await sheetPdf(sheet);
       res

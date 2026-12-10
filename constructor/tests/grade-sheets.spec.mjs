@@ -162,6 +162,46 @@ test("long commission and module text wraps at fourteen points in both exports",
   }
 });
 
+test("the PM protocol prints both dates and preserves full names", async () => {
+  const name = "Александрова-Мирошниченко Александра Константиновна";
+  const draft = validateSheet({
+    ...blankSheet(),
+    subjects: ["ПМ.03 Профессиональный модуль"],
+    date: "2026-12-09",
+    secondDate: "2026-12-10",
+    rows: [{name, grade:"5", ticket:""}],
+  });
+  const doc = load(strFromU8(unzipSync(sheetDocx(draft))["word/document.xml"]), { xml: true });
+  const text = doc("w\\:t").toArray().map((node) => doc(node).text()).join(" ");
+  assert.match(text, /Александрова-Мирошниченко Александра Константиновна/u);
+  assert.match(text, /«9» декабря 2026 г\. и «10» декабря 2026 г\./u);
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({data: new Uint8Array(await sheetPdf(draft)), verbosity: 0});
+  try {
+    const pdf = await task.promise;
+    const allText = [];
+    for (let i=1;i<=pdf.numPages;i++) {
+      const page = await pdf.getPage(i);
+      allText.push(...(await page.getTextContent()).items.map((item)=>item.str));
+    }
+    const printable = allText.join(" ").replace(/\s+/gu, " ");
+    assert.match(printable, /Александрова-Мирошниченко Александра Константиновна/u);
+    assert.match(printable, /и «10» декабря 2026 г\./u);
+  } finally { await task.destroy(); }
+  assert.throws(() => validateSheet({...draft, secondDate:"2026-02-31"}), /дату/u);
+});
+
+test("replacing initials in a PM draft retains only unambiguous results", async () => {
+  const { hasFullStudentName, matchSheetRoster } = await import("../shared/grade-roster.mjs");
+  const first = { name: "Проверочная А.Б.", grade: "5", competency: "mastered" };
+  const full = { name: "Проверочная Анна Борисовна" };
+  assert.equal(hasFullStudentName(first.name), false);
+  assert.equal(hasFullStudentName(full.name), true);
+  assert.equal(matchSheetRoster([first], [full], true)[0], first);
+  assert.equal(matchSheetRoster([first, {...first}], [full], true)[0], undefined);
+  assert.deepEqual(matchSheetRoster([first], [full, {name:"Проверочная Алла Борисовна"}], true), [undefined, undefined]);
+});
+
 test("grade column paste keeps blank student positions and validates row count", () => {
   assert.deepEqual(readGrades("\n5\n4\n", "exam", 4), ["", "5", "4", ""]);
   assert.deepEqual(readGrades("\r\n5\r\n\r\n4\r\n", "exam", 4), [
@@ -333,6 +373,20 @@ test("private saved sheets reject foreign access and stale revisions and downloa
       )
     ).json()
   ).data;
+  const moduleDraft = (
+    await (await call("/grade-sheets", owner, {}, "POST", 201)).json()
+  ).data;
+  const moduleSaved = (await (await call("/grade-sheets/" + moduleDraft.id, owner, {
+    ...moduleDraft, subjects: ["ПМ.03 Проверочный модуль"], date: "2026-12-09",
+    secondDate: "2026-12-10", rows: [{name:"Проверочная А.Б.",grade:"4",ticket:""}],
+  }, "PUT")).json()).data;
+  assert.equal(moduleSaved.secondDate, "2026-12-10");
+  await call("/grade-sheets/preview", owner, moduleSaved);
+  await call("/grade-sheets/" + moduleDraft.id + "/export/docx", owner, undefined, "GET", 400);
+  await call("/grade-sheets/" + moduleDraft.id, owner, {
+    ...moduleSaved, rows:[{name:"Проверочная Анна Борисовна",grade:"4",ticket:""}],
+  }, "PUT");
+  await call("/grade-sheets/" + moduleDraft.id + "/export/docx");
   await call("/grade-sheets/" + made.id, other, undefined, "GET", 404);
   await call("/grade-sheets/" + made.id, other, { ...saved }, "PUT", 404);
   await call("/grade-sheets/" + made.id, owner, { ...made, rows }, "PUT", 409);
