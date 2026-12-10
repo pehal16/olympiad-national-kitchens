@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
+
+## Professional module exam protocol (2026-12-10)
+
+- A single selected professional module with a ПМ code uses the commission protocol for exam and qualification types, including catalog entries where an exam code precedes the ПМ. The supplied DOCX (source SHA-256 `4143ab36d5a4989efa95d278ba4b109317ee0405c7bd227646a2dbaee224a5a5`) controls the typography, headings, table, totals and signature lines. The embedded blank and its two PDF layouts omit the completed example and document properties. The compact template fits 14 student rows and the extended one fits 26 with a repeated heading on its continuation page. Larger groups continue in another numbered part.
+- The teacher can enter the chair, deputy, commission members and each student's result for mastery alongside the numeric grade. The module, group and specialty follow the editor, and the same fields feed the live preview, editable Word and print PDF. Mastery is entered independently of the mark. Other forms keep their existing rendering.
 
 ## College and personal group rosters for grade sheets (2026-12-09)
 

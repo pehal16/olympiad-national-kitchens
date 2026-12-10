@@ -1,5 +1,6 @@
 import catalog from "../shared/grade-assessment-catalog.json" with { type: "json" };
 import {
+  MODULE_OUTCOMES,
   SHEET_TYPES,
   blankSheet,
   gradeOptions,
@@ -40,7 +41,17 @@ export function validateSheet(input) {
     );
     const name = clean(row.name, 160);
     fail(name && /\p{L}/u.test(name), "Заполните ФИО студента.");
-    return { name, grade: row.grade, ticket: clean(row.ticket, 24) };
+    const competency = row.competency ?? "";
+    fail(
+      MODULE_OUTCOMES.some(([key]) => key === competency),
+      "Проверьте итог освоения модуля.",
+    );
+    return {
+      name,
+      grade: row.grade,
+      ticket: clean(row.ticket, 24),
+      ...(competency ? { competency } : {}),
+    };
   });
   const date = clean(input.date, 10);
   fail(
@@ -58,6 +69,8 @@ export function validateSheet(input) {
     specialty: clean(input.specialty, 240),
     subjects: list(input.subjects, 12, 400),
     teachers: list(input.teachers, 6),
+    chair: clean(input.chair ?? "", 240),
+    deputy: clean(input.deputy ?? "", 240),
     date,
     initials: input.initials === true,
     rows,

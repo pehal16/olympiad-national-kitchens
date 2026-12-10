@@ -68,6 +68,38 @@ test("rosters, grade words and template-specific states preserve exact student o
   }
 });
 
+test("professional module exams use the commission protocol for preview, PDF and Word", async () => {
+  const subject = "ПМ.03 Приготовление холодных блюд и кулинарных изделий";
+  const draft = {
+    ...blankSheet(),
+    group: "УЧЕБНАЯ-26",
+    subjects: [subject],
+    chair: "Проверочный А.Б.",
+    deputy: "Проверочная В.Г.",
+    teachers: ["Членов Д.Е."],
+    rows: [
+      { name: "Проверочный Студент Иванович", grade: "5", ticket: "73", competency: "mastered" },
+      { name: "Проверочная Студентка Ивановна", grade: "2", ticket: "", competency: "not-mastered" },
+    ],
+  };
+  assert.equal(hasSheetTemplate("qualification", [subject]), true);
+  assert.equal(hasSheetTemplate("qualification", ["СГ.02 Иностранный язык"]), false);
+  for (const [type, subjects] of [["exam", [subject]], ["qualification", ["Э.03 Экзамен по модулю — " + subject]]]) {
+    const sheet = validateSheet({ ...draft, type, subjects });
+    const data = unzipSync(sheetDocx(sheet));
+    assert.equal(data["docProps/core.xml"], undefined);
+    const word = load(strFromU8(data["word/document.xml"]), { xml: true });
+    const text = word("w\\:t").map((_, el) => word(el).text()).get().join(" ");
+    for (const expected of ["ПРОТОКОЛ", "Председатель комиссии", "Освоен", "Не освоен",
+      "5 (отлично)", "2 (неудовлетворительно)", "УЧЕБНАЯ-26", "ПМ.03", "Проверочный А.Б."])
+      assert.ok(text.includes(expected), expected);
+    assert.ok(!text.includes("73"));
+    const pdf = await PDFDocument.load(await sheetPdf(sheet));
+    assert.equal(pdf.getPageCount(), 2);
+  }
+  assert.throws(() => validateSheet({ ...draft, rows: [{ ...draft.rows[0], competency: "unchecked" }] }), /освоения/u);
+});
+
 test("grade column paste keeps blank student positions and validates row count", () => {
   assert.deepEqual(readGrades("\n5\n4\n", "exam", 4), ["", "5", "4", ""]);
   assert.deepEqual(readGrades("\r\n5\r\n\r\n4\r\n", "exam", 4), [

@@ -22,9 +22,25 @@ export const SHEET_TYPES = [
     "ВЕДОМОСТЬ КВАЛИФИКАЦИОННОГО ЭКЗАМЕНА",
   ],
 ];
-export function hasSheetTemplate(type) {
-  return type !== "qualification" && SHEET_TYPES.some(([key]) => key === type);
+export function moduleExamSubject(sheet) {
+  if (!["exam", "qualification"].includes(sheet?.type)) return "";
+  const subjects = sheet.subjects?.filter((subject) => subject.trim()) ?? [];
+  if (subjects.length !== 1) return "";
+  const match = subjects[0].match(
+    /(?:^|[\s—–])(?=ПМ\.?\s*\d{1,2}(?=\s|$|[.—–]))/iu,
+  );
+  return match ? subjects[0].slice(match.index + match[0].length).trim() : "";
 }
+export function hasSheetTemplate(type, subjects) {
+  return type === "qualification"
+    ? !!moduleExamSubject({ type, subjects })
+    : SHEET_TYPES.some(([key]) => key === type);
+}
+export const MODULE_OUTCOMES = [
+  ["", "—"],
+  ["mastered", "Освоен"],
+  ["not-mastered", "Не освоен"],
+];
 export const COLLEGE =
   "ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ «ГОРЛОВСКИЙ КОЛЛЕДЖ ТЕХНОЛОГИЙ И СЕРВИСА»";
 export const GRADE_WORDS = {
@@ -64,6 +80,8 @@ export function blankSheet(teacher = "") {
     subjects: [""],
     assessmentKey: "",
     teachers: [teacher],
+    chair: "",
+    deputy: "",
     date: "",
     initials: true,
     rows: [],

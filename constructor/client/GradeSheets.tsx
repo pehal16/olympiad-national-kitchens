@@ -11,11 +11,13 @@ import {
 import { api, blobRequest, download } from "./api";
 import { Button, Input, Select, Textarea } from "./ui";
 import {
+  MODULE_OUTCOMES,
   SHEET_TYPES,
   blankSheet,
   gradeOptions,
   gradeWords,
   hasSheetTemplate,
+  moduleExamSubject,
   readGrades,
   readTicketGrades,
   sheetSummary,
@@ -38,7 +40,12 @@ import GradeRosterEditor, { rosterPath } from "./GradeRosterEditor";
 import type { GradeRoster, RosterSummary } from "./GradeRosterEditor";
 import "./grade-sheets.css";
 
-type Student = { name: string; grade: string; ticket: string };
+type Student = {
+  name: string;
+  grade: string;
+  ticket: string;
+  competency?: string;
+};
 type Sheet = Omit<ReturnType<typeof blankSheet>, "rows"> & {
   id: string;
   revision: number;
@@ -270,8 +277,11 @@ export default function GradeSheets({
       );
   }
   const summary = sheetSummary(sheet || { rows: [] });
+  const moduleExam = !!moduleExamSubject(sheet);
   const ticket =
-    sheet && ["exam", "complex-exam", "qualification"].includes(sheet.type);
+    !moduleExam &&
+    sheet &&
+    ["exam", "complex-exam", "qualification"].includes(sheet.type);
   const group = sheet?.group || "";
   const rosterSummary = savedRosters.find(
     (entry) => groupKey(entry.group) === groupKey(group),
@@ -439,6 +449,7 @@ export default function GradeSheets({
           name,
           grade: match?.grade || "",
           ticket: ticket ?? match?.ticket ?? "",
+          competency: match?.competency,
         };
       }),
     });
@@ -453,7 +464,8 @@ export default function GradeSheets({
     if (reviewForPreview) setPreview(true);
     setReviewForPreview(false);
   }
-  const sourceAvailable = !!sheet && hasSheetTemplate(sheet.type);
+  const sourceAvailable =
+    !!sheet && hasSheetTemplate(sheet.type, sheet.subjects);
   const pasteKind = ticket ? batchKind : "grades";
   function applyBatch() {
     if (!sheet) return;
@@ -711,6 +723,7 @@ export default function GradeSheets({
                             : "Оценка цифрой"}
                         </th>
                         <th>Прописью</th>
+                        {moduleExam && <th>Вид деятельности</th>}
                         <th aria-label="Действия" />
                       </tr>
                     </thead>
@@ -767,6 +780,32 @@ export default function GradeSheets({
                             />
                           </td>
                           <td>{gradeWords(row.grade) || "—"}</td>
+                          {moduleExam && (
+                            <td>
+                              <select
+                                aria-label={"Освоение модуля " + (index + 1)}
+                                value={row.competency || ""}
+                                onChange={(event) =>
+                                  edit({
+                                    rows: sheet.rows.map((r, i) =>
+                                      i === index
+                                        ? {
+                                            ...r,
+                                            competency: event.target.value,
+                                          }
+                                        : r,
+                                    ),
+                                  })
+                                }
+                              >
+                                {MODULE_OUTCOMES.map(([key, label]) => (
+                                  <option key={key} value={key}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          )}
                           <td>
                             <button
                               type="button"
@@ -775,9 +814,9 @@ export default function GradeSheets({
                               aria-label={"Удалить студента " + (index + 1)}
                               onClick={() => {
                                 if (
-                                  (row.grade || row.ticket) &&
+                                  (row.grade || row.ticket || row.competency) &&
                                   !window.confirm(
-                                    "Удалить строку вместе с оценкой и билетом?",
+                                    "Удалить строку вместе с результатами?",
                                   )
                                 )
                                   return;
@@ -831,8 +870,8 @@ export default function GradeSheets({
                 {catalogError && <p role="status">{catalogError}</p>}
                 {!sourceAvailable && (
                   <p className="sheet-help">
-                    Для этой формы нужен отдельный исходный бланк. Черновик
-                    можно сохранить.
+                    Укажите профессиональный модуль с кодом ПМ, чтобы открыть
+                    протокол экзаменационной комиссии.
                   </p>
                 )}
                 {plan && (
@@ -886,8 +925,28 @@ export default function GradeSheets({
                   </Button>
                 )}
               </div>
+              {moduleExam && (
+                <>
+                  <Input
+                    label="Председатель комиссии"
+                    value={sheet.chair}
+                    maxLength={240}
+                    onChange={(chair: string) => edit({ chair })}
+                  />
+                  <Input
+                    label="Заместитель председателя"
+                    value={sheet.deputy}
+                    maxLength={240}
+                    onChange={(deputy: string) => edit({ deputy })}
+                  />
+                </>
+              )}
               <Textarea
-                label="ФИО преподавателя или преподавателей"
+                label={
+                  moduleExam
+                    ? "Члены комиссии, каждый с новой строки"
+                    : "ФИО преподавателя или преподавателей"
+                }
                 rows={2}
                 value={sheet.teachers.join("\n")}
                 onChange={(text: string) =>
@@ -926,7 +985,11 @@ export default function GradeSheets({
                       onChange={(specialty: string) => edit({ specialty })}
                     />
                     <Textarea
-                      label="Дисциплины / МДК, каждая с новой строки"
+                      label={
+                        sheet.type === "qualification"
+                          ? "Профессиональный модуль с кодом (ПМ)"
+                          : "Дисциплины / МДК, каждая с новой строки"
+                      }
                       rows={3}
                       value={sheet.subjects.join("\n")}
                       onChange={(text: string) =>
@@ -977,7 +1040,7 @@ export default function GradeSheets({
           className="panel sheets-live-paper"
           aria-label="Предпросмотр ведомости"
         >
-          <h2>Печатный бланк</h2>
+          <h2>{moduleExam ? "Протокол экзамена по ПМ" : "Печатный бланк"}</h2>
           {sourceAvailable ? (
             <PrintableGradeSheet key={sheet.id} sheet={sheet} />
           ) : (
