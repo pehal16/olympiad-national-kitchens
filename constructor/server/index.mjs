@@ -290,6 +290,16 @@ export function createApp(options = {}) {
       send(res, service.updateUser(req.user, req.params.id, req.body)),
     ),
   );
+  app.put(
+    API + "/users/:id/invitation-access",
+    auth,
+    wrap((req, res) =>
+      send(
+        res,
+        service.setTeacherInvitationAccess(req.user, req.params.id, req.body),
+      ),
+    ),
+  );
   app.get(
     API + "/projects",
     auth,

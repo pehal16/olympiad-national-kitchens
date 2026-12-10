@@ -47,6 +47,7 @@ export class Service {
       "publish",
       "createRun",
       "share",
+      "updateUser",
     ]) {
       const action = this[name].bind(this);
       this[name] = (...args) => this.store.transaction(() => action(...args));
@@ -245,13 +246,21 @@ export class Service {
       .all()
       .map((x) => publicUser(this.store.user(x.id)));
   }
-  invite(user, body) {
-    this.owner(user);
+  invite(user, body = {}) {
+    fail(
+      user?.role === "owner" || user?.permissions?.inviteTeachers === true,
+      "Право создавать приглашения выдаёт владелец.",
+      403,
+    );
     const value = token(16);
     const data = {
       name: cleanText(body.name, 160),
       permissions: Object.fromEntries(
-        RIGHTS.map((x) => [x, body.permissions?.[x] !== false]),
+        RIGHTS.map((x) => [
+          x,
+          body.permissions?.[x] !== false &&
+            (user.role === "owner" || user.permissions?.[x] !== false),
+        ]),
       ),
     };
     this.store.db
@@ -307,7 +316,11 @@ export class Service {
           cleanText(body.name, 160) || data.name || login,
           "teacher",
           pw,
-          JSON.stringify(data.permissions),
+          JSON.stringify(
+            Object.fromEntries(
+              RIGHTS.map((x) => [x, data.permissions?.[x] !== false]),
+            ),
+          ),
         );
       this.store.db
         .prepare("UPDATE invitations SET used=1 WHERE hash=?")
@@ -328,11 +341,12 @@ export class Service {
       .prepare("UPDATE users SET active=?,permissions=? WHERE id=?")
       .run(
         body.active === false ? 0 : 1,
-        JSON.stringify(
-          Object.fromEntries(
+        JSON.stringify({
+          ...target.permissions,
+          ...Object.fromEntries(
             RIGHTS.map((x) => [x, body.permissions?.[x] !== false]),
           ),
-        ),
+        }),
         key,
       );
     this.store.db.prepare("DELETE FROM sessions WHERE user_id=?").run(key);
@@ -340,6 +354,31 @@ export class Service {
       active: body.active !== false,
     });
     return publicUser(this.store.user(key));
+  }
+  setTeacherInvitationAccess(user, key, body) {
+    this.owner(user);
+    fail(typeof body?.enabled === "boolean", "Укажите состояние права.");
+    return this.store.transaction(() => {
+      const target = this.store.user(key);
+      fail(
+        target?.id === key && target.role === "teacher",
+        "Кабинет преподавателя не найден.",
+        404,
+      );
+      if ((target.permissions.inviteTeachers === true) === body.enabled)
+        return publicUser(target);
+      const permissions = {
+        ...target.permissions,
+        inviteTeachers: body.enabled,
+      };
+      this.store.db
+        .prepare("UPDATE users SET permissions=? WHERE id=?")
+        .run(JSON.stringify(permissions), target.id);
+      this.store.audit(user.id, "teacher.invitation_access", target.id, {
+        enabled: body.enabled,
+      });
+      return publicUser({ ...target, permissions });
+    });
   }
   createProject(user, body = {}) {
     let base = body.project

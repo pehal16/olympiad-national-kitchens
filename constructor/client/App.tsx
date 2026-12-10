@@ -210,13 +210,17 @@ function AdminApp() {
         }}
       />
     );
+  const managesTeachers = user.role === "owner";
+  const canInvite = managesTeachers || user.permissions.inviteTeachers === true;
   const nav = [
     ["projects", "Мои работы", FolderOpen],
     ["chat", "ИИ-чат", MessageCircle],
     ["grade-sheets", "Ведомости", FileText],
     ["materials", "Материалы", Library],
     ["help", "Помощь", BookOpen],
-    ...(user.role === "owner" ? [["people", "Педагоги", Users]] : []),
+    ...(canInvite
+      ? [["people", managesTeachers ? "Педагоги" : "Приглашения", Users]]
+      : []),
   ];
   return (
     <div className="admin-shell">
@@ -556,7 +560,9 @@ function AdminApp() {
             onManage={() => navigate("run", key)}
           />
         )}
-        {view === "people" && user.role === "owner" && <People />}
+        {view === "people" && canInvite && (
+          <People managesTeachers={managesTeachers} />
+        )}
         {view === "settings" && <SettingsPage user={user} />}
       </main>
       {creating && (
@@ -949,7 +955,7 @@ function Bank({ onShare, user }: any) {
     </>
   );
 }
-function People() {
+function People({ managesTeachers }: { managesTeachers: boolean }) {
   const [users, setUsers] = useState<User[]>([]),
     [name, setName] = useState(""),
     [rights, setRights] = useState<Json>({
@@ -963,8 +969,8 @@ function People() {
     [copied, setCopied] = useState(false);
   const reload = () => api("/users").then(setUsers);
   useEffect(() => {
-    reload().catch(() => {});
-  }, []);
+    if (managesTeachers) reload().catch(() => {});
+  }, [managesTeachers]);
   const labels: Json = {
     publish: "Публиковать материалы",
     conduct: "Управлять проведением",
@@ -975,20 +981,21 @@ function People() {
   return (
     <>
       <div className="page-toolbar">
-        <h1>Педагоги и доступы</h1>
+        <h1>{managesTeachers ? "Педагоги и доступы" : "Приглашения"}</h1>
       </div>
       <div className="management-grid">
         <section className="panel">
           <h2>Пригласить педагога</h2>
           <Input label="Имя для приглашения" value={name} onChange={setName} />
-          {Object.keys(labels).map((key) => (
-            <Toggle
-              key={key}
-              label={labels[key]}
-              value={rights[key]}
-              onChange={(x: boolean) => setRights({ ...rights, [key]: x })}
-            />
-          ))}
+          {managesTeachers &&
+            Object.keys(labels).map((key) => (
+              <Toggle
+                key={key}
+                label={labels[key]}
+                value={rights[key]}
+                onChange={(x: boolean) => setRights({ ...rights, [key]: x })}
+              />
+            ))}
           <Button
             kind="primary"
             onClick={async () => {
@@ -1028,57 +1035,79 @@ function People() {
             </>
           )}
         </section>
-        <section className="panel">
-          <h2>Действующие кабинеты</h2>
-          {users.map((u) => (
-            <article className="teacher-row" key={u.id}>
-              <h3>{u.name}</h3>
-              <p>
-                {u.login} ·{" "}
-                {u.role === "owner"
-                  ? "Владелец"
-                  : u.active
-                    ? "Педагог"
-                    : "Доступ отключён"}
-              </p>
-              {u.role !== "owner" && (
-                <>
-                  {Object.keys(labels).map((key) => (
+        {managesTeachers && (
+          <section className="panel">
+            <h2>Действующие кабинеты</h2>
+            {users.map((u) => (
+              <article className="teacher-row" key={u.id}>
+                <h3>{u.name}</h3>
+                <p>
+                  {u.login} ·{" "}
+                  {u.role === "owner"
+                    ? "Владелец"
+                    : u.active
+                      ? "Педагог"
+                      : "Доступ отключён"}
+                </p>
+                {u.role !== "owner" && (
+                  <>
+                    {Object.keys(labels).map((key) => (
+                      <Toggle
+                        key={key}
+                        label={labels[key]}
+                        value={u.permissions[key] !== false}
+                        onChange={async (x: boolean) => {
+                          await api(
+                            "/users/" + u.id,
+                            {
+                              active: u.active,
+                              permissions: { ...u.permissions, [key]: x },
+                            },
+                            "PUT",
+                          );
+                          await reload();
+                        }}
+                      />
+                    ))}
                     <Toggle
-                      key={key}
-                      label={labels[key]}
-                      value={u.permissions[key] !== false}
-                      onChange={async (x: boolean) => {
+                      label="Создавать ссылки-приглашения"
+                      value={u.permissions.inviteTeachers === true}
+                      onChange={async (enabled: boolean) => {
+                        try {
+                          await api(
+                            "/users/" + u.id + "/invitation-access",
+                            { enabled },
+                            "PUT",
+                          );
+                          await reload();
+                        } catch (error) {
+                          window.dispatchEvent(
+                            new CustomEvent("constructor-error", {
+                              detail: error,
+                            }),
+                          );
+                        }
+                      }}
+                    />
+                    <Button
+                      kind={u.active ? "danger" : ""}
+                      onClick={async () => {
                         await api(
                           "/users/" + u.id,
-                          {
-                            active: u.active,
-                            permissions: { ...u.permissions, [key]: x },
-                          },
+                          { active: !u.active, permissions: u.permissions },
                           "PUT",
                         );
                         await reload();
                       }}
-                    />
-                  ))}
-                  <Button
-                    kind={u.active ? "danger" : ""}
-                    onClick={async () => {
-                      await api(
-                        "/users/" + u.id,
-                        { active: !u.active, permissions: u.permissions },
-                        "PUT",
-                      );
-                      await reload();
-                    }}
-                  >
-                    {u.active ? "Отключить доступ" : "Вернуть доступ"}
-                  </Button>
-                </>
-              )}
-            </article>
-          ))}
-        </section>
+                    >
+                      {u.active ? "Отключить доступ" : "Вернуть доступ"}
+                    </Button>
+                  </>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
       </div>
     </>
   );

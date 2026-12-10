@@ -195,6 +195,104 @@ test("foreign teacher cannot enumerate or read someone else project", async (t) 
     (e) => e.status === 404,
   );
 });
+test("the owner can delegate only teacher invitation creation to an existing account", async (t) => {
+  const f = await fixture(t);
+  const owner = await f.service.login({
+    login: "owner",
+    password: "Test-password-123",
+  });
+  const teacherPassword = "Test-teacher-invitations-24";
+  const { invitation } = f.service.invite(f.user, {
+    permissions: { publish: false },
+  });
+  const teacher = await f.service.acceptInvite({
+    invitation,
+    login: "test-inviter",
+    password: teacherPassword,
+  });
+  const server = f.app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api/constructor/v1`;
+  const call = (session, endpoint, method = "GET", body) =>
+    fetch(base + endpoint, {
+      method,
+      headers: {
+        Cookie: "constructor_session=" + session.token,
+        "X-CSRF-Token": session.csrf,
+        ...(body && { "Content-Type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
+    });
+  const userPath = "/users/" + teacher.user.id;
+  const access = userPath + "/invitation-access";
+  try {
+    assert.equal((await call(teacher, "/invitations", "POST", {})).status, 403);
+    assert.equal(
+      (await call(teacher, access, "PUT", { enabled: true })).status,
+      403,
+    );
+    f.service.updateUser(f.user, teacher.user.id, {
+      permissions: { publish: false, inviteTeachers: true },
+    });
+    assert.notEqual(
+      f.store.user(teacher.user.id).permissions.inviteTeachers,
+      true,
+    );
+    const currentTeacher = await f.service.login({
+      login: teacher.user.login,
+      password: teacherPassword,
+    });
+    assert.equal(
+      (await call(owner, access, "PUT", { enabled: "true" })).status,
+      400,
+    );
+    assert.equal(
+      (await call(owner, access, "PUT", { enabled: true })).status,
+      200,
+    );
+    const ownSession = await (await call(currentTeacher, "/me")).json();
+    assert.equal(ownSession.data.user.permissions.inviteTeachers, true);
+    assert.equal(ownSession.data.user.permissions.publish, false);
+    assert.equal((await call(currentTeacher, "/users")).status, 403);
+    assert.equal(
+      (await call(currentTeacher, access, "PUT", { enabled: false })).status,
+      403,
+    );
+
+    const issued = await call(currentTeacher, "/invitations", "POST", {
+      name: "Проверочный приглашённый",
+      role: "owner",
+      permissions: { publish: true, inviteTeachers: true },
+    });
+    assert.equal(issued.status, 200);
+    const short = (await issued.json()).data;
+    assert.match(short.invitation, /^[\w-]{22}$/u);
+    const recipient = await f.service.acceptInvite({
+      invitation: short.invitation,
+      login: "test-recipient",
+      password: teacherPassword,
+    });
+    assert.equal(recipient.user.role, "teacher");
+    assert.equal(recipient.user.permissions.publish, false);
+    assert.notEqual(recipient.user.permissions.inviteTeachers, true);
+    assert.equal(
+      (await call(recipient, "/invitations", "POST", {})).status,
+      403,
+    );
+
+    assert.equal(
+      (await call(owner, access, "PUT", { enabled: false })).status,
+      200,
+    );
+    assert.equal(
+      (await call(currentTeacher, "/invitations", "POST", {})).status,
+      403,
+    );
+    assert.equal((await call(currentTeacher, "/me")).status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 test("save acknowledgement, retries, conflict and foreign token", async (t) => {
   const f = await fixture(t),
     s = f.service.begin(f.run.id, { code: f.participant.code });

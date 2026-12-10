@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-10
 
+## Delegated teacher invitations (2026-12-10)
+
+- The owner can grant or revoke invitation creation on an existing teacher account under «Педагоги». The separate opt-in appears as «Приглашения» in the recipient's cabinet after refresh. Changing this flag keeps existing sessions valid and takes effect on the next authenticated request.
+- Delegated invitation links are single-use and expire after 72 hours like owner links. They create teacher accounts with regular rights limited to the issuer's own rights. The invitation permission itself is granted only by the owner and is never inherited from a link. The teacher directory and account-access controls remain owner-only.
+
 ## Source files and reconciliation in the teacher chat (2026-12-10)
 
 - Chat accepts XLSX, DOCX, PDF, PNG and JPEG along with existing TXT and Markdown. Each upload keeps its original bytes in the iRU history SQLite under the owning chat. The cabinet parses bounded text and workbook data in memory and relays the original in bounded chunks. A completed upload and the chat turn are committed together. Deleting a chat deletes its source files and OCR cache.
