@@ -13,6 +13,7 @@ import {
 import { Button, Modal } from "./ui";
 import { api, blobRequest, download } from "./api";
 import {
+  annualTotal,
   gradesLine,
   hoursLine,
   display,
@@ -202,9 +203,8 @@ function Preview({
       {mode === "term" && term === 2 && (
         <p>
           Всего за год —{" "}
-          {book.hours.some((r) => r.term === 1)
-            ? display(loadTotals(book.hours).actual)
-            : "нет данных I семестра"}
+          {display(annualTotal(book.hours)) ||
+            "нет фактических часов по всем строкам обоих семестров"}
         </p>
       )}
       <p>Преподаватель ________________ {mode !== "term" && book.teacher}</p>
@@ -570,24 +570,20 @@ export default function TeacherReports({
                   ч <ChevronRight size={16} />
                 </Button>
               ))}
-              <strong>Всего за год · {display(totals.actual) || "—"} ч</strong>
+              <strong>
+                {annualTotal(book.hours) == null ? "Внесено" : "Всего за год"} ·{" "}
+                {display(totals.actual) || "—"} ч
+              </strong>
             </div>
             <p>
               Обе таблицы собираются из семестров. Откройте нужный семестр,
               чтобы изменить часы или объединить предметы по полному названию.
             </p>
-            {visible.length > 0 &&
-              [1, 2].some(
-                (t) =>
-                  !book.hours.some(
-                    (r) => r.term === t && loadTotals([r]).actual != null,
-                  ),
-              ) && (
-                <p className="tr-warning">
-                  Заполнены не оба семестра. В годовой отчёт войдут только
-                  внесённые часы.
-                </p>
-              )}
+            {visible.length > 0 && annualTotal(book.hours) == null && (
+              <p className="tr-warning">
+                Данные за год неполные. В отчёт войдут только внесённые часы.
+              </p>
+            )}
             {visible.length > 0 && (
               <Preview book={book} mode={mode} term={term} />
             )}

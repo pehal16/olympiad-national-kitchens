@@ -84,6 +84,15 @@ test("semester totals reconcile actual hours once across annual tables and repla
   assert.equal(problems(b, "term", 1).length, 1);
   assert.throws(() => exportReport(b, "year", 1), /превышают/u);
 });
+test("the second semester shows the annual total only after hours are recorded in both terms", () => {
+  const b = setupBook();
+  b.hours[0].months.forEach((m) => m.fill(null));
+  const xml = () =>
+    strFromU8(unzipSync(exportReport(b, "term", 2))["word/document.xml"]);
+  assert.match(xml(), /Всего за год: ___/u);
+  b.hours[0].months[0][0] = 0;
+  assert.match(xml(), /Всего за год: 20,5/u);
+});
 test("student performance percentages use the whole class, keep unclassified results for review", () => {
   const b = setupBook();
   const result = results(b.grades[0]);

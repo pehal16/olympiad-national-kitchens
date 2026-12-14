@@ -8,7 +8,7 @@ import {
   gradesLine,
   special,
   reportTables,
-  loadTotals,
+  annualTotal,
   display,
   problems,
 } from "../shared/teacher-reports.mjs";
@@ -128,9 +128,7 @@ export function exportReport(book, mode, term) {
     teacher: book.teacher,
     secretary: book.secretary,
     term: term === 1 ? "1" : "II",
-    annual: [1, 2].every((t) => book.hours.some((r) => r.term === t))
-      ? display(loadTotals(book.hours).actual)
-      : "_____________",
+    annual: display(annualTotal(book.hours)) || "_____________",
   };
   const path = "word/document.xml";
   // Substitute in the trusted blank once. Text entered by the teacher is never parsed as markup or a template.

@@ -114,6 +114,15 @@ export function loadTotals(records) {
         : sum([actual, -tariff, removed, -replacement]),
   };
 }
+// A blank line is not evidence of zero hours. An explicitly entered zero is.
+export function annualTotal(records) {
+  if (
+    ![1, 2].every((t) => records.some((r) => r.term === t)) ||
+    records.some((r) => r.months.every((m) => m[0] == null))
+  )
+    return null;
+  return loadTotals(records).actual;
+}
 function buckets(list, key) {
   const result = new Map();
   for (const row of list) {
