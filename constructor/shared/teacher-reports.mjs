@@ -1,0 +1,263 @@
+import { rosterInitials, groupKey } from "./grade-roster.mjs";
+export const months = [
+  "Сентябрь",
+  "Октябрь",
+  "Ноябрь",
+  "Декабрь",
+  "Январь",
+  "Февраль",
+  "Март",
+  "Апрель",
+  "Май",
+  "Июнь",
+];
+export const special = ["ЭКЗАМЕН", "ПА", "ГИА", "Консультации"];
+export const formats = {
+  term: "Часы за семестр",
+  year: "Часы за год",
+  grades: "Успеваемость",
+};
+export const periodMonths = (term) =>
+  term === 1 ? months.slice(0, 4) : months.slice(4);
+export const fullYear = (year) => year + "-" + (year + 1);
+export const shortTitle = (title) =>
+  title.match(
+    /^(?:[А-ЯЁ]{1,6}(?:\.[А-ЯЁ]+)?\.?\s*\d{1,2}(?:\.\d{1,2})*)(?=\s|$)/iu,
+  )?.[0] || title;
+export const display = (value) =>
+  value == null ? "" : String(value).replace(".", ",");
+const sum = (values) =>
+  Math.round(values.reduce((n, x) => n + (x ?? 0), 0) * 100) / 100;
+const add = (values) => (values.some((x) => x != null) ? sum(values) : null);
+export function hoursLine(term, group = "", title = "") {
+  return {
+    term,
+    group,
+    subject: shortTitle(title),
+    title,
+    category:
+      special.find(
+        (name) =>
+          title.toUpperCase() === name.toUpperCase() ||
+          title.toUpperCase().startsWith(name.toUpperCase() + " "),
+      ) || "",
+    tariff: null,
+    removed: "",
+    replacement: "",
+    months: periodMonths(term).map(() => [null, null, null]),
+  };
+}
+export function gradesLine(term, group = "", title = "", students = []) {
+  const counts = ["2", "3", "4", "5", "н/а"].map(
+    (mark) => students.filter((s) => s.grade === mark).length,
+  );
+  const names = (pattern) =>
+    students
+      .filter((s) => pattern.test(s.grade))
+      .map((s) => rosterInitials(s.name) || s.name)
+      .join(", ");
+  return {
+    term,
+    group,
+    subject: shortTitle(title),
+    total: students.length,
+    counts,
+    best: names(/^[45]$/u),
+    absent: names(/^н\/а$/u),
+  };
+}
+export function results(row) {
+  const [two, three, four, five, na] = row.counts;
+  const quality = four + five,
+    pass = quality + three;
+  const pct = (n) =>
+    row.total ? display(Math.round((1000 * n) / row.total) / 10) : "";
+  const pair = (n) => [n, pct(n)];
+  return {
+    missing: row.total - sum(row.counts),
+    quality: pct(quality),
+    pass: pct(pass),
+    cells: [
+      row.group,
+      row.total,
+      row.subject,
+      ...pair(two),
+      ...pair(three),
+      ...pair(four),
+      ...pair(five),
+      ...pair(quality),
+      row.best,
+      ...pair(na),
+      row.absent,
+      ...pair(pass),
+    ],
+  };
+}
+export function loadTotals(records) {
+  const total = (i) => add(records.flatMap((r) => r.months.map((m) => m[i])));
+  const tariff = add(records.map((r) => r.tariff)),
+    actual = total(0),
+    removed = total(1),
+    replacement = total(2);
+  return {
+    tariff,
+    actual,
+    removed,
+    replacement,
+    difference:
+      tariff == null ||
+      actual == null ||
+      records.some(
+        (r) => r.tariff == null || r.months.every((m) => m[0] == null),
+      )
+        ? null
+        : sum([actual, -tariff, removed, -replacement]),
+  };
+}
+function buckets(list, key) {
+  const result = new Map();
+  for (const row of list) {
+    const name = key(row);
+    if (!result.has(name)) result.set(name, []);
+    result.get(name).push(row);
+  }
+  return result;
+}
+const norm = (s) => s.trim().replace(/\s+/gu, " ").toUpperCase();
+export function annualRows(hours) {
+  const items = buckets(
+    hours,
+    (row) => row.category || norm(row.title || row.subject),
+  );
+  const totals = loadTotals(hours);
+  const byTitle = [
+    ...[...items.keys()].filter((k) => !special.includes(k)),
+    ...special,
+  ].map((key) => {
+    const records = items.get(key) || [],
+      first = records[0];
+    const data = loadTotals(records);
+    const note = (field, index) =>
+      records
+        .map((r) => {
+          const count = add(r.months.map((m) => m[index]));
+          return [display(count), r[field]].filter(Boolean).join(" ");
+        })
+        .filter(Boolean)
+        .join(", ");
+    return [
+      first?.category || first?.title || first?.subject || key,
+      display(data.tariff),
+      note("removed", 1),
+      note("replacement", 2),
+      display(data.actual),
+    ];
+  });
+  const groupMap = buckets(hours, (row) =>
+    JSON.stringify([
+      groupKey(row.group),
+      norm(row.subject),
+      row.category,
+      norm(row.title || row.subject),
+    ]),
+  );
+  const monthValues = (records) =>
+    months.map((_, i) =>
+      add(
+        records
+          .filter((r) => r.term === (i < 4 ? 1 : 2))
+          .map((r) => r.months[i < 4 ? i : i - 4][0]),
+      ),
+    );
+  const detail = [...groupMap.values()].map((list) => [
+    list[0].group,
+    list[0].subject,
+    ...monthValues(list).map(display),
+    display(loadTotals(list).actual),
+  ]);
+  return [
+    {
+      rows: byTitle,
+      footer: [
+        "ИТОГО",
+        ...["tariff", "removed", "replacement", "actual"].map((k) =>
+          display(totals[k]),
+        ),
+      ],
+    },
+    {
+      rows: detail,
+      footer: [
+        "ИТОГО",
+        "",
+        ...monthValues(hours).map(display),
+        display(totals.actual),
+      ],
+    },
+  ];
+}
+export function reportTables(book, mode, term) {
+  if (mode === "year") return annualRows(book.hours);
+  if (mode === "grades")
+    return [
+      {
+        rows: book.grades
+          .filter((r) => r.term === term)
+          .map((r) => results(r).cells),
+      },
+    ];
+  const records = book.hours.filter((r) => r.term === term);
+  const totals = loadTotals(records);
+  return [
+    {
+      rows: records.map((r) => [
+        r.group,
+        r.subject,
+        display(r.tariff),
+        ...r.months.flat().map(display),
+        display(loadTotals([r]).actual),
+      ]),
+      footer: [
+        "Всего:",
+        display(totals.tariff),
+        ...periodMonths(term).flatMap((_, i) =>
+          [0, 1, 2].map((j) =>
+            display(add(records.map((r) => r.months[i][j]))),
+          ),
+        ),
+        display(totals.actual),
+      ],
+    },
+  ];
+}
+export function problems(book, mode, term) {
+  const rows = (mode === "grades" ? book.grades : book.hours).filter(
+    (r) => mode === "year" || r.term === term,
+  );
+  if (!rows.length) return ["Добавьте хотя бы одну строку."];
+  const issues = [];
+  if (!book.teacher.trim()) issues.push("Укажите ФИО преподавателя.");
+  for (const [i, r] of rows.entries()) {
+    const label = (r.group || "Строка " + (i + 1)) + " " + r.subject;
+    if (!r.subject.trim() || (!r.group.trim() && !r.category))
+      issues.push("Заполните группу и предмет в строке " + (i + 1) + ".");
+    if (mode === "grades") {
+      const { missing } = results(r);
+      if (!r.total || missing)
+        issues.push(
+          label +
+            " — " +
+            (!r.total
+              ? "нет численности"
+              : missing > 0
+                ? "не распределено " + missing
+                : "лишних оценок " + -missing) +
+            ".",
+        );
+    } else if (r.months.some(([fact, , sub]) => sub > (fact ?? 0)))
+      issues.push(
+        label + " — часы по замене превышают фактически проведённые.",
+      );
+  }
+  return issues;
+}

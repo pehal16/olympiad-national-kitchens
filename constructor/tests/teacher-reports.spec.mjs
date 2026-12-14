@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { once } from "node:events";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { unzipSync, strFromU8 } from "fflate";
+import { load } from "cheerio";
+import { createApp, API } from "../server/index.mjs";
+import {
+  gradesLine,
+  results,
+  hoursLine,
+  loadTotals,
+  annualRows,
+  reportTables,
+  problems,
+} from "../shared/teacher-reports.mjs";
+import { exportReport, validateReport } from "../server/teacher-reports.mjs";
+const setupBook = () => {
+  const hours = [1, 2].map((n) =>
+    hoursLine(n, "1-ТД-24", "ОП.03 Технология & учёт"),
+  );
+  hours[0].tariff = 30;
+  hours[0].months[0] = [12, 2, 4];
+  hours[0].months[1] = [20, null, null];
+  hours[0].replacement = "По вакансии";
+  hours[1].tariff = 20.5;
+  hours[1].months[5] = [20.5, null, null];
+  const grades = [1, 2].map((term) => ({
+    ...gradesLine(term, "1-ТД-24", "ОП.03"),
+    counts: [0, 3, 7, 2, 2],
+    total: 14,
+  }));
+  return {
+    year: 2026,
+    teacher: "Проверка <A> & {year}",
+    secretary: "Секретарь",
+    revision: null,
+    hours,
+    grades,
+  };
+};
+test("semester totals reconcile actual hours once across annual tables and replacement notes", () => {
+  const b = setupBook();
+  assert.deepEqual(loadTotals(b.hours), {
+    tariff: 50.5,
+    actual: 52.5,
+    removed: 2,
+    replacement: 4,
+    difference: 0,
+  });
+  const [bySubject, byGroup] = annualRows(b.hours);
+  assert.deepEqual(bySubject.rows[0], [
+    "ОП.03 Технология & учёт",
+    "50,5",
+    "2",
+    "4 По вакансии",
+    "52,5",
+  ]);
+  assert.equal(bySubject.footer.at(-1), byGroup.footer.at(-1));
+  assert.equal(byGroup.rows.length, 1);
+  assert.deepEqual(byGroup.rows[0].slice(2), [
+    "12",
+    "20",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "20,5",
+    "52,5",
+  ]);
+  assert.equal(reportTables(b, "term", 1)[0].footer.at(-1), "32");
+  b.hours.push({ ...hoursLine(1, "1-ТД-24", "Экзамен по ПМ"), tariff: 12 });
+  assert.equal(loadTotals(b.hours).difference, null);
+  assert.equal(
+    annualRows(b.hours)[0].rows.find((r) => r[0] === "ЭКЗАМЕН")[1],
+    "12",
+  );
+  b.hours[0].months[0][2] = 13;
+  assert.equal(problems(b, "term", 1).length, 1);
+  assert.throws(() => exportReport(b, "year", 1), /превышают/u);
+});
+test("student performance percentages use the whole class, keep unclassified results for review", () => {
+  const b = setupBook();
+  const result = results(b.grades[0]);
+  assert.equal(result.quality, "64,3");
+  assert.equal(result.pass, "85,7");
+  assert.equal(result.cells[15], "14,3");
+  const r = gradesLine(
+    1,
+    "1-ТД-24",
+    "МДК 01.01",
+    ["5", "4", "2", "н/а", "", "н/я", "зачт."].map((grade, i) => ({
+      grade,
+      name:
+        ["Иванов", "Петров", "Васин", "Никитин", "Белов", "Павлов", "Яковлев"][
+          i
+        ] + " А.Б.",
+    })),
+  );
+  assert.equal(results(r).missing, 3);
+  assert.equal(r.best, "Иванов А.Б., Петров А.Б.");
+  assert.equal(r.absent, "Никитин А.Б.");
+  assert.throws(
+    () => exportReport({ ...b, grades: [r] }, "grades", 1),
+    /не распределено/u,
+  );
+  assert.equal(
+    results({ ...r, total: 16, counts: [0, 5, 10, 1, 0] }).quality,
+    "68,8",
+  );
+});
+test("Word keeps original header grids, signatures and dynamic rows without external references", () => {
+  const b = setupBook();
+  for (const [kind, term, columns] of [
+    ["term", 1, [16]],
+    ["term", 2, [22]],
+    ["year", 1, [5, 13]],
+    ["grades", 1, [19]],
+    ["term", 0, [16, 22]],
+    ["grades", 0, [19, 19]],
+  ]) {
+    const archive = unzipSync(exportReport(b, kind, term));
+    assert.ok(!Object.keys(archive).some((n) => /customXml|docProps/u.test(n)));
+    const xml = strFromU8(archive["word/document.xml"]);
+    assert.match(xml, /w:orient="landscape"/u);
+    assert.match(xml, /Проверка &lt;A&gt; &amp; \{year\}/u);
+    assert.match(xml, /2026-2027/u);
+    assert.doesNotMatch(xml, /<!--repeat|<!--end|\{\d+\}/u);
+    const $ = load(xml, { xml: true });
+    assert.equal($("w\\:sectPr").length, 1);
+    assert.deepEqual(
+      $("w\\:tbl")
+        .toArray()
+        .map((t) => $(t).find("w\\:tblGrid w\\:gridCol").length),
+      columns,
+    );
+    if (term === 0) assert.equal($("w\\:pageBreakBefore").length, 1);
+    if (kind === "year" || (kind === "term" && term !== 1))
+      assert.match(xml, /52,5/u);
+    if (kind === "grades") assert.match(xml, /85,7/u);
+  }
+});
+test("report data is scoped by teacher and year, with conflict protection and checked exports", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "gkts-report-test-"));
+  const app = createApp({ storageDir: dir });
+  const server = app.app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((r) => server.close(r));
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const owner = await app.service.setup({
+    setupCode: app.store.meta("setupSecret"),
+    login: "test-reports",
+    name: "Проверка",
+    password: "Local-isolated-987",
+  });
+  const { invitation } = app.service.invite(
+    app.service.authenticate(owner.token),
+    { name: "Педагог" },
+  );
+  const teacher = await app.service.acceptInvite({
+    invitation,
+    login: "report-teacher",
+    password: "Local-isolated-654",
+  });
+  const actor = app.service.authenticate(teacher.token);
+  app.store.put("semester_sheet", "report_test", actor.id, {
+    year: "2026/27",
+    term: 1,
+    group: "1-ТД-24",
+    subjects: ["ОП.02"],
+    students: [{ name: "Тестов А.А.", marks: ["5"] }],
+  });
+  app.store.put("grade_sheet", "report_grade", actor.id, {
+    date: "2027-03-01",
+    group: "1-ТД-24",
+    type: "exam",
+    subjects: ["ОП.03"],
+    rows: [{ name: "Тестов А.А.", grade: "absent" }],
+  });
+  const call = (session, suffix = "", data) =>
+    fetch(
+      "http://127.0.0.1:" +
+        server.address().port +
+        API +
+        "/teacher-reports" +
+        suffix,
+      {
+        method: data ? "PUT" : "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session && {
+            Cookie: "constructor_session=" + session.token,
+            "X-CSRF-Token": session.csrf,
+          }),
+        },
+        body: data && JSON.stringify(data),
+      },
+    );
+  assert.equal((await call(null, "/2026")).status, 401);
+  const b = setupBook();
+  assert.throws(() =>
+    validateReport({ ...b, grades: [{ ...b.grades[0], total: -1 }] }),
+  );
+  assert.throws(() =>
+    validateReport({ ...b, hours: [{ ...b.hours[0], months: [] }] }),
+  );
+  assert.equal((await call(teacher, "/2026", b)).status, 200);
+  assert.equal((await call(teacher, "/2026", b)).status, 409);
+  assert.equal(
+    (await call(teacher, "/2026", { ...b, revision: 0 })).status,
+    200,
+  );
+  const saved = (await (await call(teacher, "/2026")).json()).data;
+  assert.equal(saved.book.revision, 1);
+  assert.equal(saved.sources.length, 2);
+  assert.equal(saved.sources[0].data.best, "Тестов А.А.");
+  assert.equal(results(saved.sources[1].data).missing, 1);
+  assert.deepEqual(
+    (await (await call(owner, "/2026")).json()).data.sources,
+    [],
+  );
+  assert.deepEqual(
+    (await (await call(teacher, "/2025")).json()).data.book.hours,
+    [],
+  );
+  const suffix = "/2026/docx?mode=year&term=1&revision=";
+  assert.equal((await call(owner, suffix + 1)).status, 404);
+  assert.equal((await call(teacher, suffix + 0)).status, 409);
+  const file = await call(teacher, suffix + 1);
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get("cache-control"), /no-store/);
+  assert.ok(
+    unzipSync(new Uint8Array(await file.arrayBuffer()))["word/document.xml"],
+  );
+});

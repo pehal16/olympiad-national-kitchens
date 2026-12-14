@@ -22,3 +22,15 @@
   border-color: #c6dbd2;
   color: #074c39;
 }
+@media (max-width: 500px) {
+  .admin-main .grade-sheet-tabs {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    gap: 0.15rem;
+    margin-bottom: 0.45rem;
+  }
+  .admin-main .grade-sheet-tabs button {
+    font-size: clamp(0.7rem, 3.55vw, 0.88rem);
+    padding: 0.6rem 0.12rem;
+  }
+}

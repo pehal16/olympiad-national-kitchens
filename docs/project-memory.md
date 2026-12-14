@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-14
 
+## Teacher hours and performance reports (2026-12-14)
+
+- «Ведомости → Отчёты» opens one private, revision-checked teacher_report per teacher and academic year. Semester and annual teaching hours use the same entries. September through December are in the first hours form and January through June are in the second. Actual hours include replacement teaching. The variance compares actual hours with allocated hours less removed hours plus replacements. The annual summary groups by full subject title or activity type and the second table breaks down actual hours by group and month.
+- Performance rows can be entered manually or copied from the teacher's own semester and graded assessment sheets. Numeric marks and explicit Н/А count against the group size, with unclassified results left for review. Quality counts 4–5 and the pass rate counts 3–5, both over the full roster. Manual corrections affect only the report.
+- Word templates derive from the three supplied blank forms converted to OOXML. The server bundle contains their cleaned grids, styles, headings and signature fields. Repeating rows, adjusted column widths and automatic table flow support variable group counts. Combined semester forms start each semester on a new page. Printed examples from 2024/25 and 2025/26 were reviewed locally and remain private.
+
 ## Personal sheet management and print sizing (2026-12-14)
 
 - Teachers save and reopen their assessment and semester sheets. The assessment list includes the subject. The open sheet can be deleted after confirmation. Both routes check the owner and saved revision inside a transaction. Group directories and other sheets are independent.

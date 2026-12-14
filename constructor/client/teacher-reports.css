@@ -1,0 +1,363 @@
+.teacher-report {
+  min-width: 0;
+  font-size: 15px;
+  color: #16362f;
+  padding: 18px 20px;
+}
+.teacher-report :is(fieldset, form) {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.teacher-report > header,
+.tr-actions,
+.tr-summary,
+.tr-tabs,
+.tr-summary label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.teacher-report h1 {
+  margin: 0;
+  font-size: 1.42rem;
+  line-height: 1.3;
+}
+.teacher-report > header small {
+  color: #516762;
+  font-size: 0.85rem;
+}
+.teacher-report .tr-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.teacher-report .button,
+.teacher-report :is(input:not([type="checkbox"]), select, textarea) {
+  min-height: 37px;
+  font-size: 0.92rem;
+  padding: 0.42rem 0.66rem;
+}
+.tr-tabs {
+  border-bottom: 1px solid #dbe5e3;
+  gap: 0.5rem;
+  margin: 0.85rem 0;
+}
+.tr-tabs button {
+  padding: 0.55rem 0.85rem;
+  background: none;
+  color: #49645c;
+  font-weight: 600;
+  border: none;
+  border-bottom: 3px solid transparent;
+}
+.tr-tabs button[aria-pressed="true"],
+.tr-tabs button:hover {
+  color: var(--accent);
+  background: #edf6f2;
+  border-color: var(--accent);
+  border-radius: 5px 5px 0 0;
+}
+.tr-meta,
+.tr-add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), auto));
+  gap: 0.8rem;
+  align-items: end;
+}
+.tr-meta label,
+.tr-add label,
+.tr-details label {
+  display: grid;
+  gap: 0.24rem;
+  min-width: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.teacher-report .tr-add {
+  grid-template-columns: minmax(9rem, 1fr) minmax(14rem, 3fr) auto auto;
+  background: #eff6f3;
+  padding: 0.9rem;
+  margin-top: 0.95rem;
+  border-radius: 7px;
+}
+.teacher-report label :is(select, input, textarea) {
+  font-weight: 400;
+  min-width: 0;
+}
+.tr-empty {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  text-align: center;
+  padding: 3.6rem 1rem;
+  color: #516762;
+}
+.tr-empty strong {
+  color: #1b4238;
+  font-size: 1.1rem;
+}
+.tr-empty svg {
+  color: var(--accent);
+  margin-bottom: 0.35rem;
+}
+.tr-summary {
+  margin: 1rem 0 0.6rem;
+  gap: 0.45rem 1.1rem;
+}
+.tr-summary label {
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+.tr-scroll {
+  max-height: min(60vh, 38rem);
+  overflow: auto;
+  border: 1px solid #d7e4df;
+  border-radius: 7px;
+  scroll-padding-left: 12rem;
+  margin: 0.3rem 0 0.9rem;
+}
+.tr-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.tr-scroll :is(th, td) {
+  padding: 0.32rem 0.4rem;
+  border-right: 1px solid #e0eae5;
+  border-bottom: 1px solid #e0eae5;
+  text-align: center;
+}
+.tr-scroll thead th {
+  color: #234f44;
+  background: #e7f1ec;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  line-height: 1.25;
+  font-size: 0.82rem;
+}
+.tr-scroll th small,
+.tr-picker small {
+  display: block;
+  font-size: 0.8rem;
+  color: #4c665f;
+}
+.tr-scroll tbody tr:where(:hover, :focus-within) td {
+  background: #f1f8f5;
+}
+.tr-scroll tfoot td {
+  background: #edf6f2;
+  font-weight: 700;
+  position: sticky;
+  bottom: 0;
+}
+.tr-scroll td:first-child,
+.tr-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  z-index: 1;
+}
+.tr-scroll tbody td:first-child {
+  background: #f8fbfa;
+}
+.tr-scroll th:first-child {
+  z-index: 3;
+}
+.teacher-report .tr-scroll input[type="number"] {
+  min-height: 31px;
+  min-width: 3.55rem;
+  max-width: 5rem;
+  text-align: center;
+  padding: 0.2rem;
+  appearance: textfield;
+  border-color: #d0ddd8;
+}
+.tr-scroll input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.tr-scroll tr td.tr-warn,
+.tr-warning {
+  background: #fff2da;
+  color: #744312;
+}
+.tr-warning {
+  padding: 0.5rem 0.75rem;
+  border-radius: 5px;
+}
+.tr-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-size: 0.86rem;
+  color: #245448;
+  min-width: 10rem;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+}
+.tr-line strong {
+  display: block;
+}
+.tr-line:hover span {
+  text-decoration: underline;
+}
+.teacher-report p {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.tr-preview h3 {
+  margin: 1rem 0 0.25rem;
+}
+.tr-preview .tr-scroll {
+  max-height: 43vh;
+}
+.tr-preview td,
+.tr-preview th {
+  min-width: 3rem;
+  max-width: 22rem;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+.tr-preview td:first-child {
+  min-width: 7rem;
+}
+.tr-preview table {
+  width: max-content;
+  min-width: 100%;
+}
+.tr-picker,
+.tr-details {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.8rem 0;
+}
+.tr-picker {
+  max-height: 48vh;
+  overflow: auto;
+}
+.tr-picker label {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: #f3f7f5;
+  cursor: pointer;
+  font-size: 0.94rem;
+}
+.tr-picker label:has(:checked) {
+  background: #e1f2e9;
+}
+@media (max-width: 980px) {
+  .teacher-report .tr-add {
+    grid-template-columns: 1fr 1fr;
+  }
+  .teacher-report > header .tr-actions {
+    margin-left: 0;
+  }
+  .tr-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .teacher-report > header {
+    gap: 0.3rem;
+  }
+  .teacher-report > header .tr-actions {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .teacher-report > header .tr-actions .button {
+    padding: 0.35rem 0.15rem;
+    font-size: clamp(0.67rem, 3.35vw, 0.84rem);
+  }
+  .teacher-report > header .tr-actions svg {
+    display: none;
+  }
+  .teacher-report h1 {
+    font-size: 1.14rem;
+  }
+  .teacher-report .tr-tabs {
+    margin: 0.55rem 0;
+  }
+  .teacher-report > header small {
+    font-size: 0.78rem;
+  }
+  .teacher-report .tr-summary {
+    margin-top: 0.6rem;
+  }
+  .teacher-report .tr-meta label:last-child:nth-child(4),
+  .teacher-report .tr-meta label:nth-child(3):has(+ label) {
+    grid-column: auto;
+  }
+  .teacher-report .tr-add {
+    margin-top: 0.55rem;
+  }
+  .teacher-report .tr-add .button {
+    font-size: 0.78rem;
+  }
+  .teacher-report .tr-scroll td:first-child {
+    z-index: 1;
+  }
+  .teacher-report .tr-scroll th:first-child {
+    z-index: 3;
+  }
+
+  .teacher-report {
+    padding: 0.7rem;
+  }
+  .tr-tabs {
+    gap: 0;
+    align-items: stretch;
+    flex-wrap: nowrap;
+  }
+  .tr-tabs button {
+    padding: 0.5rem 0.25rem;
+    flex: 1;
+    font-size: 0.8rem;
+  }
+  .tr-meta,
+  .tr-add {
+    gap: 0.45rem;
+  }
+  .teacher-report .tr-add {
+    padding: 0.55rem;
+  }
+  .tr-add label,
+  .tr-meta label:nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+  .tr-summary label {
+    margin-left: 0;
+  }
+  .teacher-report .button {
+    padding: 0.4rem;
+    font-size: 0.82rem;
+    gap: 0.2rem;
+  }
+  .tr-actions {
+    gap: 0.3rem;
+  }
+  .tr-line {
+    min-width: 6.8rem;
+    max-width: 7.3rem;
+    font-size: 0.8rem;
+  }
+  .tr-scroll {
+    scroll-padding-left: 8.7rem;
+  }
+  .tr-preview td:first-child {
+    max-width: 7rem;
+    overflow-wrap: anywhere;
+  }
+}

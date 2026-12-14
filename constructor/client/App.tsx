@@ -46,6 +46,7 @@ const Builder = lazy(() =>
 const CreationDemo = lazy(() => import("./CreationDemo"));
 const AssistantChat = lazy(() => import("./AssistantChat"));
 const GradeSheets = lazy(() => import("./GradeSheets"));
+const TeacherReports = lazy(() => import("./TeacherReports"));
 const SemesterSheets = lazy(() => import("./SemesterSheets"));
 const Designer = lazy(() =>
   import("./Designer").then((m) => ({ default: m.Designer })),
@@ -203,8 +204,8 @@ function AdminApp() {
           history.replaceState(
             null,
             "",
-            view === "semester-sheets"
-              ? "/constructor/?view=semester-sheets"
+            ["grade-sheets","semester-sheets","teacher-reports"].includes(view)
+              ? "/constructor/?view=" + view
               : "/constructor/",
           );
         }}
@@ -247,7 +248,7 @@ function AdminApp() {
               key={screen}
               className={
                 view === screen ||
-                (screen === "grade-sheets" && view === "semester-sheets") ||
+                (screen === "grade-sheets" && ["semester-sheets","teacher-reports"].includes(view)) ||
                 (screen === "projects" &&
                   ["builder", "run", "results"].includes(view)) ||
                 (screen === "templates" && view === "designer")
@@ -288,7 +289,7 @@ function AdminApp() {
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
-        {["grade-sheets", "semester-sheets"].includes(view) && (
+        {["grade-sheets", "semester-sheets", "teacher-reports"].includes(view) && (
           <>
             <nav className="grade-sheet-tabs" aria-label="Разделы ведомостей">
               <button type="button" aria-current={view === "grade-sheets" ? "page" : undefined}
@@ -299,10 +300,15 @@ function AdminApp() {
                 onClick={() => view !== "semester-sheets" && navigate("semester-sheets")}>
                 Семестровые
               </button>
+              <button type="button" aria-current={view === "teacher-reports" ? "page" : undefined}
+                onClick={() => view !== "teacher-reports" && navigate("teacher-reports")}>
+                Отчёты
+              </button>
             </nav>
             {view === "grade-sheets" ? (
               <GradeSheets registerFlush={registerFlush} canManageCollege={user.role === "owner"} />
-            ) : <SemesterSheets registerFlush={registerFlush} />}
+            ) : view === "teacher-reports" ? <TeacherReports registerFlush={registerFlush} />
+              : <SemesterSheets registerFlush={registerFlush} />}
           </>
         )}
         {view === "chat" && (
