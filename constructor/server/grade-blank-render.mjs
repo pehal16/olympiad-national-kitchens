@@ -374,7 +374,7 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     for (let index = offset; index < limit; index++) {
       if (sheet.rows[index]) {
         const row = protocolStudent(sheet.rows[index], index);
-        const baseline = rowTop - heights[index] / 2 + 4.25;
+        const baseline = rowTop - heights[index] / 2 - 4.25;
         for (const column of [0, 2, 3])
           put(
             row[column],
