@@ -283,6 +283,44 @@ export default function GradeSheets({
     setNotice("");
     await refresh();
   }
+  async function deleteSheet() {
+    const draft = current.current;
+    if (!draft || pending.current) return;
+    const label = [
+      draft.group || "Черновик",
+      SHEET_TYPES.find(([type]) => type === draft.type)?.[1],
+      ...draft.subjects,
+      draft.date.split("-").reverse().join("."),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (
+      !window.confirm(
+        "Удалить ведомость «" +
+          label +
+          "» из вашего кабинета? Восстановить её и оценки будет нельзя.",
+      )
+    )
+      return;
+    cancelRosterFill();
+    pending.current = api(
+      "/grade-sheets/" + draft.id,
+      { revision: draft.revision },
+      "DELETE",
+    ).then(() => {
+      current.current = null;
+      changed.current = false;
+      setSheet(null);
+      setDirty(false);
+      setList((items) => items.filter((item) => item.id !== draft.id));
+      setNotice("Ведомость удалена");
+    });
+    try {
+      await pending.current;
+    } finally {
+      pending.current = null;
+    }
+  }
   async function exportFile(format: string) {
     await save();
     const value = current.current;
@@ -576,6 +614,11 @@ export default function GradeSheets({
               {SHEET_TYPES.find(([key]) => key === row.type)?.[1]}
               {row.date ? " · " + row.date.split("-").reverse().join(".") : ""}
             </small>
+            {row.subject && (
+              <small className="sheet-link-subject" title={row.subject}>
+                {row.subject}
+              </small>
+            )}
           </button>
         ))}
       </aside>
@@ -584,9 +627,22 @@ export default function GradeSheets({
           <div>
             <h1>Ведомости аттестации</h1>
           </div>
-          <Button kind="secondary" onClick={() => setEditRosters(true)}>
+          <Button
+            kind="secondary"
+            disabled={busy}
+            onClick={() => setEditRosters(true)}
+          >
             <ClipboardList size={17} /> Списки групп
           </Button>
+          {sheet && (
+            <Button
+              kind="danger quiet"
+              disabled={busy}
+              onClick={() => act(deleteSheet)}
+            >
+              <Trash2 size={16} /> Удалить ведомость
+            </Button>
+          )}
         </header>
         {error && (
           <p role="alert" className="error">

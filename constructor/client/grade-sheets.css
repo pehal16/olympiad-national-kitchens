@@ -83,15 +83,26 @@
 .sheet-link small {
   color: #65736c;
 }
+.sheet-link-subject {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .sheets-editor {
   min-width: 0;
   padding: 24px;
 }
 .sheets-heading {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   margin-bottom: 12px;
+}
+.sheets-heading > div {
+  margin-right: auto;
 }
 .sheets-heading h1 {
   font-size: 21px;

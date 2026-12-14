@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-14
 
+## Personal sheet management and print sizing (2026-12-14)
+
+- Teachers save and reopen their assessment and semester sheets. The assessment list includes the subject. The open sheet can be deleted after confirmation. Both routes check the owner and saved revision inside a transaction. Group directories and other sheets are independent.
+- Standard assessment forms use 12-point student entries when space allows. Larger lists use available space above the lower print margin before reducing the row font. Narrow values fit their own cells independently. PDF preview and Word use the same geometry.
+
 ## Semester register entry and Excel navigation (2026-12-14)
 
 - «Ведомости → Семестровые» uses the full available width. Saved registers are in the top selector. Roster and subject editing, group metrics and attendance are separate from normal grade entry. The teacher can expand the grid, select a discipline to reach its first blank mark, and choose to advance down or across. The header scrolls by default and can be pinned. The name column stays visible horizontally.

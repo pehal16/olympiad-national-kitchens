@@ -476,6 +476,14 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   const word = strFromU8(unzipSync(new Uint8Array(bytes))["word/document.xml"]);
   assert.match(load(word, { xml: true })("w\\:t").text(), /Не сдавали/u);
   assert.match(word, /<w:t>52<\/w:t>/u);
+  const pathToSheet = "/grade-sheets/" + long.id;
+  const version = { revision: reopened.revision };
+  await call(pathToSheet, other, version, "DELETE", 404);
+  await call(pathToSheet, owner, { revision: saved.revision }, "DELETE", 409);
+  await call(pathToSheet, owner, version, "DELETE");
+  await call(pathToSheet, owner, undefined, "GET", 404);
+  await call(pathToSheet, owner, reopened, "PUT", 404);
+  assert.ok(!(await (await call("/grade-sheets")).json()).data.some((item) => item.id === long.id));
 });
 
 test("large groups share one A4 table with continuous numbering and a single summary", async () => {
@@ -498,6 +506,10 @@ test("large groups share one A4 table with continuous numbering and a single sum
       const text = doc("w\\:t").text();
       assert.ok(text.includes(rows.at(-1).name));
       assert.ok(text.includes(numberWords(count)));
+      if (count <= 27) {
+        const name = doc("w\\:t").filter((_, node) => doc(node).text() === rows[0].name);
+        assert.equal(name.parent().find("w\\:sz").attr("w:val"), "24");
+      }
     }
   }
 });

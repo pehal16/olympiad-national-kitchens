@@ -220,6 +220,22 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
     auth,
     wrap((req, res) => privateResponse(res, pick(req))),
   );
+  app.delete(
+    route + "/:key",
+    auth,
+    wrap((req, res) => {
+      store.transaction(() => {
+        const current = pick(req);
+        fail(
+          req.body?.revision === current.revision,
+          "Ведомость изменилась. Откройте её заново перед удалением.",
+          409,
+        );
+        store.remove(kind, current.id);
+      });
+      privateResponse(res, { deleted: true });
+    }),
+  );
   app.put(
     route + "/:key",
     auth,

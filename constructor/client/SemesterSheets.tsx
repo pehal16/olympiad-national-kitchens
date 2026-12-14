@@ -455,6 +455,9 @@ export default function SemesterSheets({
       typeof next === "string" ? await api(route + "/" + next) : next,
       typeof next !== "string" && next.students.length > 0,
     );
+    resetEditor(issues, fromPlan);
+  }
+  function resetEditor(issues: string[], fromPlan: boolean) {
     setChecks(issues);
     setSubject("");
     setStudent("");
@@ -468,6 +471,37 @@ export default function SemesterSheets({
   }
   const begin = () =>
     open({ ...blankSemester(options.year), term: options.term }, [], true);
+  async function deleteSheet() {
+    const draft = current.current;
+    if (!draft?.id || saving.current) return;
+    const label = [draft.group || "Черновик", semesterLabel(draft), draft.year]
+      .filter(Boolean)
+      .join(" · ");
+    if (
+      !window.confirm(
+        "Удалить ведомость «" +
+          label +
+          "» из вашего кабинета? Восстановить её и оценки будет нельзя.",
+      )
+    )
+      return;
+    saving.current = api(
+      route + "/" + draft.id,
+      { revision: draft.revision },
+      "DELETE",
+    ).then(() => {
+      setList((items) => items.filter((item) => item.id !== draft.id));
+      replace({ ...blankSemester(options.year), term: options.term }, false);
+      resetEditor([], true);
+      setReport(null);
+      setNotice("Ведомость удалена");
+    });
+    try {
+      await saving.current;
+    } finally {
+      saving.current = null;
+    }
+  }
   function getTemplate(group: string, term: number): Promise<Template> {
     return api(
       route + "/template?group=" + encodeURIComponent(group) + "&term=" + term,
@@ -838,6 +872,15 @@ export default function SemesterSheets({
           >
             <FileUp size={17} /> Разобрать Excel
           </Button>
+          {sheet.id && (
+            <Button
+              kind="danger quiet"
+              disabled={busy}
+              onClick={() => run(deleteSheet)}
+            >
+              <Trash2 size={16} /> Удалить ведомость
+            </Button>
+          )}
         </header>
         {showImport && (
           <section className="semester-section">

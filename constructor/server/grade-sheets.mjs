@@ -101,15 +101,27 @@ export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
         res,
         store
           .list("grade_sheet", req.user.id)
-          .map(({ id, revision, group, type, date, number, updatedAt }) => ({
-            id,
-            revision,
-            group,
-            type,
-            date,
-            number,
-            updatedAt,
-          })),
+          .map(
+            ({
+              id,
+              revision,
+              group,
+              type,
+              date,
+              number,
+              subjects,
+              updatedAt,
+            }) => ({
+              id,
+              revision,
+              group,
+              type,
+              date,
+              number,
+              subject: subjects?.filter(Boolean).join(" / ") || "",
+              updatedAt,
+            }),
+          ),
       ),
     ),
   );
@@ -148,6 +160,22 @@ export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
     route + "/:id",
     auth,
     wrap((req, res) => send(res, owned(req.user, req.params.id))),
+  );
+  app.delete(
+    route + "/:id",
+    auth,
+    wrap((req, res) => {
+      store.transaction(() => {
+        const current = owned(req.user, req.params.id);
+        fail(
+          req.body?.revision === current.revision,
+          "Ведомость изменилась. Откройте её заново перед удалением.",
+          409,
+        );
+        store.remove("grade_sheet", current.id);
+      });
+      send(res, { deleted: true });
+    }),
   );
   app.put(
     route + "/:id",

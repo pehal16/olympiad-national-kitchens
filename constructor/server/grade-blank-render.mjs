@@ -66,7 +66,7 @@ function measured(
   [x, y, width],
   size,
   label,
-  { align, shorthand } = {},
+  { align, shorthand, minScale = 100 } = {},
 ) {
   let text = normalize(value);
   if (!text) return null;
@@ -77,8 +77,10 @@ function measured(
   }
   fail(codes.every(Boolean), "Проверьте символы в поле «" + label + "».");
   const length = wordSize(codes);
-  // Only the inserted value may shrink. The source labels, cells and rules stay in place.
-  const fontSize = Math.floor(Math.min(size, width / length) * 2) / 2;
+  const fit = width / length;
+  const fontSize = Math.floor(Math.min(size, (fit * 100) / minScale) * 2) / 2;
+  const scale = Math.min(100, Math.floor((fit / fontSize) * 100));
+  const textWidth = (length * fontSize * scale) / 100;
   fail(
     fontSize >= 5.5,
     "Текст не помещается в поле «" +
@@ -87,9 +89,10 @@ function measured(
   );
   return {
     text,
-    x: align === "center" ? x + (width - length * fontSize) / 2 : x,
+    x: align === "center" ? x + (width - textWidth) / 2 : x,
     y,
-    width: length * fontSize + 1,
+    width: textWidth + 1,
+    scale,
     size: fontSize,
     hex: codes.map(([gid]) => gid.toString(16).padStart(4, "0")).join(""),
   };
@@ -108,24 +111,29 @@ function splitSubjects(value, complex) {
 }
 
 // Boundaries of the student rows in the supplied A4 forms, in PDF points.
-// The column headings and the totals stay at their original positions.
+// The last value limits how far the signature block can move down within the margins.
 const tableBodies = {
-  exam: [617.98, 275.45, 59.54, 578.64],
-  "complex-exam": [604.18, 261.65, 59.54, 578.64],
-  credit: [620.74, 183.74, 84.86, 553.2],
-  differentiated: [602.86, 220.94, 97.46, 540.6],
-  "complex-credit": [612.82, 230.9, 97.46, 540.6],
+  exam: [617.98, 275.45, 59.54, 578.64, 72],
+  "complex-exam": [604.18, 261.65, 59.54, 578.64, 32],
+  credit: [620.74, 183.74, 84.86, 553.2, 0],
+  differentiated: [602.86, 220.94, 97.46, 540.6, 32],
+  "complex-credit": [612.82, 230.9, 97.46, 540.6, 42],
 };
 
 function compactGrid(type, count, layout) {
   if (count <= layout.rows.length) return null;
-  const [top, bottom, left, right] = tableBodies[type];
+  const [top, originalBottom, left, right, space] = tableBodies[type];
+  const extra = Math.min(
+    space,
+    Math.max(0, 14 * count - (top - originalBottom)),
+  );
+  const bottom = originalBottom - extra;
   const height = (top - bottom) / count;
-  const size = Math.min(10, Math.floor(height * 1.8) / 2);
+  const size = Math.min(12, Math.floor(height * 1.8) / 2);
   const edges = [left, layout.name[0] - 0.25];
   if (layout.ticket) edges.push(layout.ticket[0] - 0.25);
   edges.push(layout.grade[0] - 0.25, layout.grade[1] + 0.25, right);
-  return { count, top, bottom, edges, height, size };
+  return { count, top, bottom, edges, height, size, extra };
 }
 
 function collectPages(sheet) {
@@ -192,25 +200,39 @@ function collectPages(sheet) {
       put(year.slice(2), [yearX, y, endX - yearX], 11, "Год");
     }
     for (const [index, row] of rows.entries()) {
-      const size = grid?.size ?? 10;
-      const y = grid
-        ? grid.top - (index + 0.5) * grid.height - size * 0.34
-        : layout.rows[index][1];
+      const size = grid?.size ?? 12;
+      const [top, bottom] = tableBodies[sheet.type];
+      const height = grid?.height ?? (top - bottom) / layout.rows.length;
+      const center = top - (index + 0.5) * height;
+      const y = center - size * 0.34;
       const rowField = ([first, last]) => [first + 3, y, last - first - 6];
       put(
         sheet.type === "credit" ? row.name : shortName(row.name),
         rowField(layout.name),
         size,
         "ФИО студента",
+        { minScale: 90 },
       );
       if (layout.ticket)
         put(row.ticket, rowField(layout.ticket), size, "Билет", {
           align: "center",
         });
-      put(gradeLabel(row.grade), rowField(layout.grade), size, "Оценка", {
-        align: "center",
-      });
+      const grade = measured(
+        gradeLabel(row.grade),
+        rowField(layout.grade),
+        size,
+        "Оценка",
+        {
+          align: "center",
+          minScale: 82,
+        },
+      );
+      if (grade) {
+        grade.y = center - grade.size * 0.34;
+        fields.push(grade);
+      }
     }
+    const footerBox = ([x, y, width]) => [x, y - (grid?.extra ?? 0), width];
     if (rows.length) {
       const { admitted, counts, absent } = sheetSummary({ rows });
       const marks =
@@ -225,10 +247,10 @@ function collectPages(sheet) {
           : "",
       );
       for (const [i, value] of values.entries())
-        put(value, layout.totals[i], 10, "Итоги");
+        put(value, footerBox(layout.totals[i]), 11, "Итоги");
     }
     for (const [index, box] of layout.signatures.entries())
-      put(names[index] || "", box, 10, "ФИО преподавателя");
+      put(names[index] || "", footerBox(box), 11, "ФИО преподавателя");
     pages.push({ fields, offset, grid });
   }
   return { layout, pages };
@@ -253,7 +275,7 @@ function printFields(page, fields, label) {
       beginText(),
       setFillingColor(rgb(0, 0, 0)),
       setFontAndSize(field.font || label, field.size),
-      setTextMatrix(1, 0, 0, 1, field.x, field.y),
+      setTextMatrix((field.scale ?? 100) / 100, 0, 0, 1, field.x, field.y),
       showText(PDFHexString.of(field.hex)),
       endText(),
     );
@@ -499,6 +521,23 @@ export async function sheetPdf(sheet) {
     const label = PDFName.of("CollegeEntryFont");
     page.node.setFontDictionary(label, font);
     if (info.grid) {
+      if (info.grid.extra) {
+        const { bottom, extra } = info.grid;
+        const footer = await pdf.embedPage(source.getPage(layout.page), {
+          left: 0,
+          right: page.getWidth(),
+          bottom: 52,
+          top: bottom + extra - 0.4,
+        });
+        page.drawRectangle({
+          x: 0,
+          y: 52,
+          width: page.getWidth(),
+          height: footer.height,
+          color: rgb(1, 1, 1),
+        });
+        page.drawPage(footer, { x: 0, y: 52 - extra });
+      }
       drawCompactGrid(page, info.grid, info.offset, label);
     } else if (info.offset) {
       for (const [row, [x, y, width, originalSize]] of layout.rows.entries()) {
@@ -541,7 +580,7 @@ function wordField(field, id) {
   const w = points(field.width + 2),
     h = points(size * 1.8);
   const top = 842 - y - size * 0.89;
-  return `<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${points(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${points(top)}</wp:posOffset></wp:positionV><wp:extent cx="${w}" cy="${h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="Поле ведомости ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(size * 22)}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:b w:val="0"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+  return `<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${points(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${points(top)}</wp:posOffset></wp:positionV><wp:extent cx="${w}" cy="${h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="Поле ведомости ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(size * 22)}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:b w:val="0"/>${field.scale < 100 ? '<w:w w:val="' + field.scale + '"/>' : ""}<w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 }
 function protocolWordRun(text, size = protocolTextSize) {
   return (
