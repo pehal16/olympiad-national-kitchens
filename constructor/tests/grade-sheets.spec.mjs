@@ -478,6 +478,43 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   assert.match(word, /<w:t>52<\/w:t>/u);
 });
 
+test("large groups share one A4 table with continuous numbering and a single summary", async () => {
+  for (const [type, form] of Object.entries(formLayouts)) {
+    for (const count of [form.rows.length + 1, 30, 40]) {
+      const rows = Array.from({ length: count }, (_, index) => ({
+        name: `Студент${index + 1} А.Б.`,
+        grade: type === "credit" ? "pass" : "5",
+        ticket: String(index + 1),
+      }));
+      const sheet = { ...blankSheet(), type, rows };
+      const pdf = await PDFDocument.load(await sheetPdf(sheet));
+      assert.equal(pdf.getPageCount(), 1, type + " " + count);
+      const doc = load(strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]), { xml: true });
+      const table = doc("w\\:body > w\\:tbl");
+      assert.equal(table.length, 1);
+      const data = table.children("w\\:tr").slice(form.firstRow);
+      assert.equal(data.length, count);
+      assert.equal(data.last().find("w\\:t").first().text(), String(count));
+      const text = doc("w\\:t").text();
+      assert.ok(text.includes(rows.at(-1).name));
+      assert.ok(text.includes(numberWords(count)));
+    }
+  }
+});
+
+test("a 30-student module exam continues the same protocol on page two", async () => {
+  const sheet = {
+    ...blankSheet(), type: "exam", subjects: ["ПМ.03 Проверочный модуль"],
+    rows: Array.from({ length: 30 }, (_, i) => ({
+      name: `Студент${i + 1} Иван Петрович`, grade: "5", ticket: "",
+    })),
+  };
+  assert.equal((await PDFDocument.load(await sheetPdf(sheet))).getPageCount(), 2);
+  const doc = load(strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]), { xml: true });
+  assert.equal(doc("w\\:body > w\\:tbl").length, 1);
+  assert.ok(doc("w\\:t").text().includes("Студент30 Иван Петрович"));
+});
+
 test("each of the five exports keeps the submitted Word table and page setup", async () => {
   const pkg = unzipSync(Buffer.from(blankDocx, "base64"));
   const source = load(strFromU8(pkg["word/document.xml"]), { xml: true });

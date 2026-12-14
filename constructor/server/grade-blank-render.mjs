@@ -106,10 +106,34 @@ function splitSubjects(value, complex) {
   const subjects = value.filter(Boolean);
   return complex ? [subjects.slice(0, 1), subjects.slice(1)] : [subjects];
 }
+
+// Boundaries of the student rows in the supplied A4 forms, in PDF points.
+// The column headings and the totals stay at their original positions.
+const tableBodies = {
+  exam: [617.98, 275.45, 59.54, 578.64],
+  "complex-exam": [604.18, 261.65, 59.54, 578.64],
+  credit: [620.74, 183.74, 84.86, 553.2],
+  differentiated: [602.86, 220.94, 97.46, 540.6],
+  "complex-credit": [612.82, 230.9, 97.46, 540.6],
+};
+
+function compactGrid(type, count, layout) {
+  if (count <= layout.rows.length) return null;
+  const [top, bottom, left, right] = tableBodies[type];
+  const height = (top - bottom) / count;
+  const size = Math.min(10, Math.floor(height * 1.8) / 2);
+  const edges = [left, layout.name[0] - 0.25];
+  if (layout.ticket) edges.push(layout.ticket[0] - 0.25);
+  edges.push(layout.grade[0] - 0.25, layout.grade[1] + 0.25, right);
+  return { count, top, bottom, edges, height, size };
+}
+
 function collectPages(sheet) {
   const layout = formLayouts[sheet.type];
   fail(layout, "Для этой формы не предоставлен исходный бланк.");
-  const capacity = layout.rows.length;
+  // Balance unusually large lists across sheets instead of leaving a nearly empty last sheet.
+  const pageCount = Math.max(1, Math.ceil(sheet.rows.length / 40));
+  const capacity = Math.max(1, Math.ceil(sheet.rows.length / pageCount));
   const pages = [];
   for (
     let offset = 0;
@@ -117,6 +141,7 @@ function collectPages(sheet) {
     offset += capacity
   ) {
     const rows = sheet.rows.slice(offset, offset + capacity);
+    const grid = compactGrid(sheet.type, rows.length, layout);
     const fields = [];
     const put = (...args) => {
       const field = measured(...args);
@@ -167,19 +192,22 @@ function collectPages(sheet) {
       put(year.slice(2), [yearX, y, endX - yearX], 11, "Год");
     }
     for (const [index, row] of rows.entries()) {
-      const y = layout.rows[index][1];
+      const size = grid?.size ?? 10;
+      const y = grid
+        ? grid.top - (index + 0.5) * grid.height - size * 0.34
+        : layout.rows[index][1];
       const rowField = ([first, last]) => [first + 3, y, last - first - 6];
       put(
         sheet.type === "credit" ? row.name : shortName(row.name),
         rowField(layout.name),
-        10,
+        size,
         "ФИО студента",
       );
       if (layout.ticket)
-        put(row.ticket, rowField(layout.ticket), 10, "Билет", {
+        put(row.ticket, rowField(layout.ticket), size, "Билет", {
           align: "center",
         });
-      put(gradeLabel(row.grade), rowField(layout.grade), 10, "Оценка", {
+      put(gradeLabel(row.grade), rowField(layout.grade), size, "Оценка", {
         align: "center",
       });
     }
@@ -201,7 +229,7 @@ function collectPages(sheet) {
     }
     for (const [index, box] of layout.signatures.entries())
       put(names[index] || "", box, 10, "ФИО преподавателя");
-    pages.push({ fields, offset });
+    pages.push({ fields, offset, grid });
   }
   return { layout, pages };
 }
@@ -317,8 +345,8 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     ["Вид", "деятельности", "Освоен/ не", "освоен"],
   ];
   const headerHeight = 81;
-  const heights = (heading.names.length ? heading.names : [[]]).map(
-    protocolRowHeight,
+  const heights = (heading.names.length ? heading.names : [[]]).map((lines) =>
+    protocolRowHeight(lines, sheet.rows.length),
   );
   for (let offset = 0; offset < heights.length;) {
     if (y - headerHeight - heights[offset] < 58) newPage();
@@ -346,17 +374,20 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     for (let index = offset; index < limit; index++) {
       if (sheet.rows[index]) {
         const row = protocolStudent(sheet.rows[index], index);
+        const baseline = rowTop - heights[index] / 2 + 4.25;
         for (const column of [0, 2, 3])
           put(
             row[column],
             edges[column] + 4,
-            rowTop - 14 - (heights[index] - 19.5) / 2,
+            baseline,
             edges[column + 1] - edges[column] - 8,
             12,
             "center",
           );
-        for (const [line, text] of heading.names[index].entries())
-          put(text, edges[1] + 4, rowTop - 14 - line * 15, 187, 12);
+        const nameLines = heading.names[index];
+        const firstLine = baseline + (nameLines.length - 1) * 7.5;
+        for (const [line, text] of nameLines.entries())
+          put(text, edges[1] + 4, firstLine - line * 15, 187, 12);
       }
       rowTop -= heights[index];
       rule(edges[0], rowTop, edges[4], rowTop);
@@ -413,6 +444,42 @@ async function modulePdf(sheet, subject) {
   return Buffer.from(await pdf.save());
 }
 
+function drawCompactGrid(page, grid, offset, label) {
+  const { top, bottom, edges, count, height, size } = grid;
+  const left = edges[0];
+  const right = edges.at(-1);
+  page.drawRectangle({
+    x: left - 0.4,
+    y: bottom - 0.4,
+    width: right - left + 0.8,
+    height: top - bottom + 0.8,
+    color: rgb(1, 1, 1),
+  });
+  for (const x of edges)
+    page.drawLine({
+      start: { x, y: top },
+      end: { x, y: bottom },
+      thickness: 0.48,
+    });
+  for (let index = 0; index <= count; index++) {
+    const y = top - index * height;
+    page.drawLine({
+      start: { x: left, y },
+      end: { x: right, y },
+      thickness: 0.48,
+    });
+    if (index === count) break;
+    const number = measured(
+      String(offset + index + 1),
+      [left, y - height / 2 - size * 0.34, edges[1] - left],
+      size,
+      "Номер строки",
+      { align: "center" },
+    );
+    printFields(page, [number], label);
+  }
+}
+
 export async function sheetPdf(sheet) {
   const module = moduleExamSubject(sheet);
   if (module) return modulePdf(sheet, module);
@@ -431,7 +498,9 @@ export async function sheetPdf(sheet) {
     const info = pages[index];
     const label = PDFName.of("CollegeEntryFont");
     page.node.setFontDictionary(label, font);
-    if (info.offset) {
+    if (info.grid) {
+      drawCompactGrid(page, info.grid, info.offset, label);
+    } else if (info.offset) {
       for (const [row, [x, y, width, originalSize]] of layout.rows.entries()) {
         page.drawRectangle({
           x: x - 1,
@@ -515,7 +584,10 @@ function flowingModuleDocx(sheet, heading, $, body) {
       const lines = heading.names[index];
       row
         .find("w\\:trHeight")
-        .attr("w:val", String(protocolRowHeight(lines) * 20));
+        .attr(
+          "w:val",
+          String(protocolRowHeight(lines, sheet.rows.length) * 20),
+        );
       const cells = row.children("w\\:tc");
       cells
         .eq(1)
@@ -602,6 +674,42 @@ function moduleDocx(sheet, subject) {
   );
 }
 
+function compactWordRows(table, layout, grid, offset, $) {
+  const original = table.children("w\\:tr").slice(layout.firstRow);
+  const sample = original.first().clone();
+  original.remove();
+  // With exact heights Word includes the border. Round cumulative positions
+  // in twips so the signature lines stay aligned with the source.
+  const position = (i) => Math.round(i * grid.height * 20);
+  for (let i = 0; i < grid.count; i++) {
+    const row = sample.clone();
+    const twips = position(i + 1) - position(i);
+    row
+      .find("w\\:trHeight")
+      .attr({ "w:val": String(twips), "w:hRule": "exact" });
+    row.find("w\\:pPr").each((_, node) => {
+      const paragraph = $(node);
+      paragraph.children("w\\:spacing").remove();
+      paragraph
+        .children("w\\:pStyle")
+        .after(
+          '<w:spacing w:before="0" w:after="0" w:line="' +
+            twips +
+            '" w:lineRule="exact"/>',
+        );
+    });
+    row.find("w\\:rPr").each((_, node) => {
+      $(node).children("w\\:sz").remove();
+      $(node).append('<w:sz w:val="' + grid.size * 2 + '"/>');
+    });
+    row
+      .find("w\\:t")
+      .first()
+      .text(String(offset + i + 1));
+    table.append(row);
+  }
+}
+
 export function sheetDocx(sheet) {
   const module = moduleExamSubject(sheet);
   if (module) return moduleDocx(sheet, module);
@@ -619,7 +727,7 @@ export function sheetDocx(sheet) {
   }
   let drawingId = 100;
   const content = pages
-    .map(({ fields, offset }, i) => {
+    .map(({ fields, offset, grid }, i) => {
       const blocks = originals
         .slice(layout.first, layout.last + 1)
         .map((child) => $(child).clone());
@@ -642,7 +750,15 @@ export function sheetDocx(sheet) {
       }
       for (const field of fields)
         blocks[0].append(wordField(field, drawingId++));
-      if (offset) {
+      if (grid) {
+        compactWordRows(
+          blocks[layout.table - layout.first],
+          layout,
+          grid,
+          offset,
+          $,
+        );
+      } else if (offset) {
         const rows = blocks[layout.table - layout.first].children("w\\:tr");
         for (let n = 0; n < layout.rows.length; n++)
           rows

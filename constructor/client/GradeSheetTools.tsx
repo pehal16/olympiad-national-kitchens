@@ -105,24 +105,15 @@ export function AssessmentPicker({
         </details>
       )}
       {selected && selected.subjects.length > 1 && (
-        <ul>
-          {selected.subjects.map((subject) => (
-            <li key={subject}>{subject}</li>
-          ))}
-        </ul>
+        <details className="sheet-subject-search">
+          <summary>Состав аттестации ({selected.subjects.length})</summary>
+          <ul>
+            {selected.subjects.map((subject) => (
+              <li key={subject}>{subject}</li>
+            ))}
+          </ul>
+        </details>
       )}
-      <small>
-        Источник: {plan.source}
-        {plan.url && (
-          <>
-            {" "}
-            ·{" "}
-            <a href={plan.url} target="_blank" rel="noreferrer">
-              ОПОП на сайте колледжа
-            </a>
-          </>
-        )}
-      </small>
     </div>
   );
 }

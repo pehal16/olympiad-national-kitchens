@@ -74,14 +74,21 @@ export function protocolHeading(sheet, subject, widthOf) {
     module,
     names,
     flows:
+      sheet.rows.length > capacity ||
       fields.some(({ lines }) => lines.length > 1) ||
       module.length > 3 ||
       names.some((lines) => lines.length > 1),
   };
 }
 
-export const protocolRowHeight = (lines) =>
-  19.5 + (Math.max(1, lines.length) - 1) * 15;
+export function protocolRowHeight(lines, count) {
+  // Preserve the original text size and allow 15 pt for every wrapped line.
+  const base =
+    count > capacity
+      ? Math.max(15, Math.min(19.5, Math.floor(600 / count)))
+      : 19.5;
+  return base + (Math.max(1, lines.length) - 1) * 15;
+}
 
 export function protocolStudent(row, index) {
   return [

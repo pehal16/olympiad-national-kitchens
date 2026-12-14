@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-10
+Last updated: 2026-12-14
+
+## Assessment editor and large-group printing (2026-12-14)
+
+- Group, assessment type, subject, teacher and dates precede the editable student table. The curriculum reference is under «Реквизиты бланка». Batch entry sits beside the student count and closes after applying the data.
+- The original five A4 forms use their supplied tables for small lists. When a group exceeds the printed row count, PDF preview, PDF export and Word fit up to 40 entries within the original table area. Larger lists use balanced pages to keep text readable. A module exam continues its commission protocol across pages without repeating the entire form at student 27. Wrapped names and commission text can require extra space.
 
 ## Public image search in the teacher chat (2026-12-10)
 

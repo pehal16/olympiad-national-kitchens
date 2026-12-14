@@ -146,6 +146,7 @@ export default function GradeSheets({
   const [reviewForPreview, setReviewForPreview] = useState(false);
   const [manual, setManual] = useState(false);
   const [batch, setBatch] = useState("");
+  const [showBatch, setShowBatch] = useState(false);
   const [batchKind, setBatchKind] = useState("both");
   const [rowError, setRowError] = useState("");
   const [newStudent, setNewStudent] = useState<string | null>(null);
@@ -248,6 +249,7 @@ export default function GradeSheets({
   async function open(id: string) {
     await save();
     setSheet(await api("/grade-sheets/" + id));
+    setShowBatch(false);
     setDirty(false);
     typingRoster.current = false;
     cancelRosterFill();
@@ -265,6 +267,7 @@ export default function GradeSheets({
   async function create() {
     await save();
     setSheet(await api("/grade-sheets", {}));
+    setShowBatch(false);
     setDirty(false);
     typingRoster.current = false;
     cancelRosterFill();
@@ -383,11 +386,13 @@ export default function GradeSheets({
     if (pendingRoster.current) return pendingRoster.current;
     const snapshot = current.current;
     const group = snapshot?.group.trim();
-    if (!snapshot || !group || typingRoster.current)
-      return;
+    if (!snapshot || !group || typingRoster.current) return;
     const fullNames = !!moduleExamSubject(snapshot);
-    if (snapshot.rows.length &&
-        (!fullNames || snapshot.rows.every(({ name }) => hasFullStudentName(name))))
+    if (
+      snapshot.rows.length &&
+      (!fullNames ||
+        snapshot.rows.every(({ name }) => hasFullStudentName(name)))
+    )
       return;
     const key = groupKey(group);
     if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(group)) return;
@@ -408,9 +413,15 @@ export default function GradeSheets({
           return;
         const existing = snapshot.rows;
         const names: string[] = existing.length
-          ? expandRosterNames(existing.map(({ name }) => name), record.names)
+          ? expandRosterNames(
+              existing.map(({ name }) => name),
+              record.names,
+            )
           : record.names;
-        if (existing.length && names.every((name, index) => name === existing[index].name))
+        if (
+          existing.length &&
+          names.every((name, index) => name === existing[index].name)
+        )
           return;
         const rows = names.map((name, index) => ({
           ...(existing[index] ?? { grade: "", ticket: "" }),
@@ -519,6 +530,7 @@ export default function GradeSheets({
       });
       setBatch("");
       setRowError("");
+      setShowBatch(false);
       setNotice("Данные добавлены в строки ведомости");
     } catch (cause) {
       setRowError((cause as Error).message);
@@ -571,7 +583,6 @@ export default function GradeSheets({
         <header className="sheets-heading">
           <div>
             <h1>Ведомости аттестации</h1>
-            <p>Список группы, оценки и готовый бланк для подписей.</p>
           </div>
           <Button kind="secondary" onClick={() => setEditRosters(true)}>
             <ClipboardList size={17} /> Списки групп
@@ -592,7 +603,7 @@ export default function GradeSheets({
           </div>
         ) : (
           <fieldset disabled={busy} className="sheets-fields">
-            <div className="sheets-form">
+            <div className="sheets-form sheet-group-fields">
               <Input
                 label="Группа"
                 value={sheet.group}
@@ -633,8 +644,174 @@ export default function GradeSheets({
                 }}
               />
             </div>
+            <div className="sheets-form">
+              <div className="sheets-full sheet-subject">
+                {catalogError && <p role="status">{catalogError}</p>}
+                {!sourceAvailable && (
+                  <p className="sheet-help">
+                    Укажите профессиональный модуль с кодом ПМ, чтобы открыть
+                    протокол экзаменационной комиссии.
+                  </p>
+                )}
+                {plan && !plan.entries.length && (
+                  <p className="sheet-help">
+                    Для этой группы учебный план пока недоступен в справочнике.
+                    Подставлена специальность. Дисциплину можно внести вручную.
+                  </p>
+                )}
+                {catalog && group.trim() && !plan && (
+                  <p className="sheet-help">
+                    Группа не найдена в учебных планах {catalog.academicYear}.
+                    Проверьте номер группы или заполните реквизиты вручную.
+                  </p>
+                )}
+                {catalogMode && (
+                  <AssessmentPicker
+                    key={plan.groups[0] + ":" + sheet.type}
+                    plan={plan}
+                    type={sheet.type}
+                    value={sheet.assessmentKey || ""}
+                    onSelect={(assessmentKey, subjects) =>
+                      edit({
+                        assessmentKey,
+                        subjects,
+                        specialty: plan.specialty,
+                      })
+                    }
+                  />
+                )}
+                {!!plan?.entries.length && !catalogMode && (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(false);
+                      edit({
+                        specialty: plan.specialty,
+                        subjects: [""],
+                        assessmentKey: "",
+                      });
+                    }}
+                  >
+                    Выбрать дисциплину из плана
+                  </Button>
+                )}
+              </div>
+              {moduleExam && (
+                <>
+                  <Input
+                    label="Председатель комиссии"
+                    value={sheet.chair}
+                    maxLength={240}
+                    onChange={(chair: string) => edit({ chair })}
+                  />
+                  <Input
+                    label="Заместитель председателя"
+                    value={sheet.deputy}
+                    maxLength={240}
+                    onChange={(deputy: string) => edit({ deputy })}
+                  />
+                </>
+              )}
+              <Textarea
+                label={
+                  moduleExam
+                    ? "Члены комиссии, каждый с новой строки"
+                    : "ФИО преподавателя"
+                }
+                rows={moduleExam || sheet.teachers.length > 1 ? 2 : 1}
+                value={sheet.teachers.join("\n")}
+                onChange={(text: string) =>
+                  edit({ teachers: text.split("\n") })
+                }
+              />
+              <Input
+                label={
+                  moduleExam ? "Первая дата аттестации" : "Дата аттестации"
+                }
+                type="date"
+                value={sheet.date}
+                onChange={(date: string) => edit({ date })}
+              />
+              {moduleExam && (
+                <Input
+                  label="Вторая дата аттестации (если есть)"
+                  type="date"
+                  value={sheet.secondDate}
+                  onChange={(secondDate: string) => edit({ secondDate })}
+                />
+              )}
+            </div>
+            <details
+              className="sheet-import sheet-requisites"
+              open={!catalogMode && !!sheet.group}
+            >
+              <summary>Реквизиты бланка</summary>
+              {plan && (
+                <p className="sheet-specialty">
+                  <span className="sheet-program-label">
+                    Специальность / профессия
+                  </span>
+                  {plan.specialty}
+                </p>
+              )}
+              {plan && (
+                <small>
+                  {plan.source} · {catalog?.academicYear}{" "}
+                  {plan.url && (
+                    <a href={plan.url} target="_blank" rel="noreferrer">
+                      ОПОП колледжа
+                    </a>
+                  )}
+                </small>
+              )}
+              <div className="sheets-form">
+                {catalogMode ? (
+                  <Button
+                    kind="secondary"
+                    onClick={() => {
+                      setManual(true);
+                      edit({ assessmentKey: "" });
+                    }}
+                  >
+                    Ввести дисциплину вручную
+                  </Button>
+                ) : (
+                  <>
+                    <Input
+                      label="Специальность / профессия"
+                      value={sheet.specialty}
+                      maxLength={240}
+                      onChange={(specialty: string) => edit({ specialty })}
+                    />
+                    <Textarea
+                      label={
+                        sheet.type === "qualification"
+                          ? "Профессиональный модуль с кодом (ПМ)"
+                          : "Дисциплины / МДК, каждая с новой строки"
+                      }
+                      rows={3}
+                      value={sheet.subjects.join("\n")}
+                      onChange={(text: string) =>
+                        edit({ subjects: text.split("\n") })
+                      }
+                    />
+                  </>
+                )}
+              </div>
+            </details>
             <div className="sheets-row-tools">
               <strong>Студентов — {sheet.rows.length}</strong>
+              {!!sheet.rows.length && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  aria-expanded={showBatch}
+                  onClick={() => setShowBatch(!showBatch)}
+                >
+                  <ClipboardList size={16} />
+                  {ticket ? "Вставить билеты и оценки" : "Вставить оценки"}
+                </button>
+              )}
               {rosterLoading && (
                 <small role="status">Загружаем список группы…</small>
               )}
@@ -693,56 +870,55 @@ export default function GradeSheets({
             )}
             {sheet.rows.length > 0 && (
               <>
-                <details className="sheet-import sheet-batch">
-                  <summary>
-                    {ticket ? "Вставить билеты и оценки" : "Вставить оценки"}
-                  </summary>
-                  {ticket && (
-                    <Select
-                      label="Что вставить"
-                      value={pasteKind}
-                      options={[
-                        ["both", "Билеты и оценки"],
-                        ["tickets", "Только билеты"],
-                        ["grades", "Только оценки"],
-                      ]}
-                      onChange={(kind: string) => {
-                        setBatchKind(kind);
-                        setRowError("");
-                      }}
+                {showBatch && (
+                  <div className="sheet-import sheet-batch">
+                    {ticket && (
+                      <Select
+                        label="Что вставить"
+                        value={pasteKind}
+                        options={[
+                          ["both", "Билеты и оценки"],
+                          ["tickets", "Только билеты"],
+                          ["grades", "Только оценки"],
+                        ]}
+                        onChange={(kind: string) => {
+                          setBatchKind(kind);
+                          setRowError("");
+                        }}
+                      />
+                    )}
+                    <Textarea
+                      label="Данные по порядку списка"
+                      value={batch}
+                      onChange={setBatch}
+                      maxLength={15_000}
+                      rows={4}
+                      placeholder={
+                        pasteKind === "both"
+                          ? "007А\t5\n12\t4\n—\t3"
+                          : pasteKind === "tickets"
+                            ? "007А\n12\n—"
+                            : sheet.type === "credit"
+                              ? "зачтено\nне зачтено\nн/я"
+                              : "5\n4\n3"
+                      }
                     />
-                  )}
-                  <Textarea
-                    label="Данные по порядку списка"
-                    value={batch}
-                    onChange={setBatch}
-                    maxLength={15_000}
-                    rows={4}
-                    placeholder={
-                      pasteKind === "both"
-                        ? "007А\t5\n12\t4\n—\t3"
-                        : pasteKind === "tickets"
-                          ? "007А\n12\n—"
-                          : sheet.type === "credit"
-                            ? "зачтено\nне зачтено\nн/я"
-                            : "5\n4\n3"
-                    }
-                  />
-                  <p>
-                    Одна строка на студента, в порядке списка. Пустая ячейка или
-                    тире очистят соответствующее поле.
-                    {pasteKind === "both" &&
-                      " Вставьте две колонки из Excel или введите пары вроде «007А 5»."}
-                  </p>
-                  <Button disabled={!batch.trim()} onClick={applyBatch}>
-                    Применить к списку
-                  </Button>
-                  {newStudent === null && rowError && (
-                    <p role="alert" className="error">
-                      {rowError}
+                    <p>
+                      Одна строка на студента, в порядке списка. Пустая ячейка
+                      или тире очистят соответствующее поле.
+                      {pasteKind === "both" &&
+                        " Вставьте две колонки из Excel или введите пары вроде «007А 5»."}
                     </p>
-                  )}
-                </details>
+                    <Button disabled={!batch.trim()} onClick={applyBatch}>
+                      Применить к списку
+                    </Button>
+                    {newStudent === null && rowError && (
+                      <p role="alert" className="error">
+                        {rowError}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="sheet-grid">
                   <table>
                     <thead>
@@ -885,10 +1061,7 @@ export default function GradeSheets({
                 вставьте полный список группы.
               </p>
             )}
-            <details
-              open={!sheet.rows.length || needsFullNames}
-              className="sheet-import"
-            >
+            <details open={needsFullNames} className="sheet-import">
               <summary>
                 {moduleExam
                   ? "Вставить список с полными ФИО"
@@ -915,151 +1088,6 @@ export default function GradeSheets({
               <Button disabled={!roster.trim()} onClick={() => reviewRoster()}>
                 Разобрать список
               </Button>
-            </details>
-            <div className="sheets-form">
-              <div className="sheets-full">
-                {catalogError && <p role="status">{catalogError}</p>}
-                {!sourceAvailable && (
-                  <p className="sheet-help">
-                    Укажите профессиональный модуль с кодом ПМ, чтобы открыть
-                    протокол экзаменационной комиссии.
-                  </p>
-                )}
-                {plan && (
-                  <p className="sheet-specialty">
-                    <span className="sheet-program-label">
-                      Специальность / профессия
-                    </span>
-                    {plan.specialty} · {catalog?.academicYear}
-                  </p>
-                )}
-                {plan && !plan.entries.length && (
-                  <p className="sheet-help">
-                    Для этой группы учебный план пока недоступен в справочнике.
-                    Подставлена специальность. Дисциплину можно внести вручную.
-                  </p>
-                )}
-                {catalog && group.trim() && !plan && (
-                  <p className="sheet-help">
-                    Группа не найдена в учебных планах {catalog.academicYear}.
-                    Проверьте номер группы или заполните реквизиты вручную.
-                  </p>
-                )}
-                {catalogMode && (
-                  <AssessmentPicker
-                    key={plan.groups[0] + ":" + sheet.type}
-                    plan={plan}
-                    type={sheet.type}
-                    value={sheet.assessmentKey || ""}
-                    onSelect={(assessmentKey, subjects) =>
-                      edit({
-                        assessmentKey,
-                        subjects,
-                        specialty: plan.specialty,
-                      })
-                    }
-                  />
-                )}
-                {!!plan?.entries.length && !catalogMode && (
-                  <Button
-                    kind="secondary"
-                    onClick={() => {
-                      setManual(false);
-                      edit({
-                        specialty: plan.specialty,
-                        subjects: [""],
-                        assessmentKey: "",
-                      });
-                    }}
-                  >
-                    Выбрать дисциплину из плана
-                  </Button>
-                )}
-              </div>
-              {moduleExam && (
-                <>
-                  <Input
-                    label="Председатель комиссии"
-                    value={sheet.chair}
-                    maxLength={240}
-                    onChange={(chair: string) => edit({ chair })}
-                  />
-                  <Input
-                    label="Заместитель председателя"
-                    value={sheet.deputy}
-                    maxLength={240}
-                    onChange={(deputy: string) => edit({ deputy })}
-                  />
-                </>
-              )}
-              <Textarea
-                label={
-                  moduleExam
-                    ? "Члены комиссии, каждый с новой строки"
-                    : "ФИО преподавателя или преподавателей"
-                }
-                rows={2}
-                value={sheet.teachers.join("\n")}
-                onChange={(text: string) =>
-                  edit({ teachers: text.split("\n") })
-                }
-              />
-              <Input
-                label={
-                  moduleExam ? "Первая дата аттестации" : "Дата аттестации"
-                }
-                type="date"
-                value={sheet.date}
-                onChange={(date: string) => edit({ date })}
-              />
-              {moduleExam && (
-                <Input
-                  label="Вторая дата аттестации (если есть)"
-                  type="date"
-                  value={sheet.secondDate}
-                  onChange={(secondDate: string) => edit({ secondDate })}
-                />
-              )}
-            </div>
-            <details
-              className="sheet-import"
-              open={!catalogMode && !!sheet.group}
-            >
-              <summary>Реквизиты бланка</summary>
-              <div className="sheets-form">
-                {catalogMode ? (
-                  <Button
-                    kind="secondary"
-                    onClick={() => {
-                      setManual(true);
-                      edit({ assessmentKey: "" });
-                    }}
-                  >
-                    Ввести дисциплину вручную
-                  </Button>
-                ) : (
-                  <>
-                    <Input
-                      label="Специальность / профессия"
-                      value={sheet.specialty}
-                      maxLength={240}
-                      onChange={(specialty: string) => edit({ specialty })}
-                    />
-                    <Textarea
-                      label={
-                        sheet.type === "qualification"
-                          ? "Профессиональный модуль с кодом (ПМ)"
-                          : "Дисциплины / МДК, каждая с новой строки"
-                      }
-                      rows={3}
-                      value={sheet.subjects.join("\n")}
-                      onChange={(text: string) =>
-                        edit({ subjects: text.split("\n") })
-                      }
-                    />
-                  </>
-                )}
-              </div>
             </details>
             <div className="sheets-actions">
               <Button
