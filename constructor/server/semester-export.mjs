@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import {
+  SEMESTER_MARKS,
   SEMESTER_ABSENCE_HEADERS,
   SEMESTER_GRADE_TOTALS as markKinds,
   semesterLabel,
@@ -114,7 +115,7 @@ export async function exportSemesterWorkbook(sheet) {
     Math.max(4.5, 2.45 * lines.length + 0.8),
   );
 
-  report.views = [{ state: "frozen", xSplit: 2, ySplit: 7 }];
+  report.views = [{ state: "frozen", xSplit: 2, ySplit: 0 }];
   report.pageSetup = {
     orientation: "landscape",
     paperSize: 9,
@@ -257,6 +258,17 @@ export async function exportSemesterWorkbook(sheet) {
         /^[2-5]$/u.test(mark) ? Number(mark) : mark || null,
       ),
     ];
+    // Keep dropdowns on grade cells only. Printed headings repeat via pageSetup.
+    for (let column = 3; column <= fixed; column++) {
+      report.getCell(r, column).dataValidation = {
+        type: "list",
+        allowBlank: true,
+        formulae: ['"' + SEMESTER_MARKS.filter(Boolean).join(",") + '"'],
+        showErrorMessage: true,
+        errorTitle: "Проверьте оценку",
+        error: "Введите число от 2 до 5 или выберите статус из списка.",
+      };
+    }
     for (const [j, mark] of markKinds.entries())
       formula(cell(j + 1), `COUNTIF(${range},${mark})`, stats.counts[mark]);
     const numericCells = `${letter(1)}${r}:${letter(4)}${r}`;
@@ -495,7 +507,7 @@ export async function exportSemesterWorkbook(sheet) {
     sheet.subjects.map((title) => (title.length > 55 ? 40 : 25)),
     15,
   );
-  summary.views = [{ state: "frozen", xSplit: 1, ySplit: 14 }];
+  summary.views = [{ state: "frozen", xSplit: 1, ySplit: 0 }];
   summary.pageSetup = {
     paperSize: 9,
     orientation: "landscape",

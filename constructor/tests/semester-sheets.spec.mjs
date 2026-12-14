@@ -92,6 +92,11 @@ test("Excel export uses a printable register and leaves both attendance columns 
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer);
   const sheet = book.getWorksheet("Ведомость");
+  assert.equal(sheet.views[0].xSplit, 2);
+  assert.equal(sheet.views[0].ySplit || 0, 0);
+  assert.equal(sheet.getCell("C8").dataValidation.type, "list");
+  assert.ok(sheet.getCell("E10").dataValidation.formulae[0].includes("н/зач."));
+  assert.equal(sheet.getCell("F8").dataValidation, undefined);
   assert.equal(sheet.getCell("C8").value, 5);
   assert.equal(sheet.getCell("F8").formula, "COUNTIF(C8:E8,5)");
   assert.equal(sheet.getCell("F8").result, 1);
@@ -114,6 +119,7 @@ test("Excel export uses a printable register and leaves both attendance columns 
   assert.ok(sheet.getColumn("N").hidden);
   assert.equal(sheet.getCell("A12").value, "Количество «5»");
   const totals = book.getWorksheet("Показатели");
+  assert.equal(totals.views[0].ySplit || 0, 0);
   assert.equal(totals.getCell("B4").result, 2 / 3);
   assert.match(totals.getCell("B4").formula, /COUNTBLANK/u);
   assert.equal(totals.getCell("B7").result, undefined);

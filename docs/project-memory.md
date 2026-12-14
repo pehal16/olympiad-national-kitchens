@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-14
 
+## Semester register entry and Excel navigation (2026-12-14)
+
+- «Ведомости → Семестровые» uses the full available width. Saved registers are in the top selector. Roster and subject editing, group metrics and attendance are separate from normal grade entry. The teacher can expand the grid, select a discipline to reach its first blank mark, and choose to advance down or across. The header scrolls by default and can be pinned. The name column stays visible horizontally.
+- Saving, preview and Excel export are above the grid. Excel keeps the name columns visible and allows vertical scrolling from the first row on both sheets. The printable A4 register still repeats its headings and leaves absence cells empty. Grade cells offer the same status list as the cabinet.
+
 ## Assessment editor and large-group printing (2026-12-14)
 
 - Group, assessment type, subject, teacher and dates precede the editable student table. The curriculum reference is under «Реквизиты бланка». Batch entry sits beside the student count and closes after applying the data.

@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ClipboardEvent } from "react";
 import {
   ChevronDown,
+  Maximize2,
+  Minimize2,
+  Pin,
+  ArrowDown,
+  ArrowRight,
   ClipboardList,
   Download,
   Eye,
@@ -112,6 +117,11 @@ const formLabels: Record<string, string> = {
   qualification: "Квалификационный экзамен",
 };
 
+const markOptions = SEMESTER_MARKS.map((mark) => (
+  <option key={mark} value={mark}>
+    {mark || "—"}
+  </option>
+));
 const route = "/semester-sheets";
 const pct = new Intl.NumberFormat("ru", {
   style: "percent",
@@ -331,6 +341,11 @@ export default function SemesterSheets({
   const [template, setTemplate] = useState<Template | null>(null);
   const [groupText, setGroupText] = useState("");
   const [customGroup, setCustomGroup] = useState(false);
+  const grid = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [across, setAcross] = useState(false);
+  const [column, setColumn] = useState(0);
   const [showAttendance, setShowAttendance] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -351,6 +366,22 @@ export default function SemesterSheets({
   const refresh = async () => setList(await api(route));
   const reportFailure = (cause: unknown) => setError((cause as Error).message);
 
+  useEffect(() => {
+    if (!expanded && !showPreview) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showPreview) setShowPreview(false);
+      else setExpanded(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [expanded, showPreview]);
+
+  function resetGrid() {
+    setColumn(0);
+    setShowAttendance(false);
+    grid.current?.scrollTo(0, 0);
+  }
   function replace(next: Sheet, isDirty: boolean) {
     current.current = next;
     changed.current = isDirty;
@@ -378,7 +409,7 @@ export default function SemesterSheets({
             true,
           );
       }
-      setNotice("Ведомость сохранена");
+      setNotice("");
       await refresh();
     })();
     try {
@@ -431,7 +462,7 @@ export default function SemesterSheets({
     setShowImport(false);
     setGuided(fromPlan);
     setTemplate(null);
-    setShowAttendance(false);
+    resetGrid();
     setCustomGroup(false);
     setGroupText("");
   }
@@ -501,6 +532,7 @@ export default function SemesterSheets({
                 ...result.draft,
                 curator: !snapshot.group || sameGroup ? snapshot.curator : "",
               };
+        resetGrid();
         replace(target, !target.id);
         setCustomGroup(false);
         setGroupText("");
@@ -512,7 +544,7 @@ export default function SemesterSheets({
         setSubject("");
         if (candidates.length > 1)
           setNotice(
-            "Для группы есть несколько сохранённых ведомостей. Их можно открыть слева.",
+            "Для группы есть несколько сохранённых ведомостей. Выберите нужную в списке «Сохранённые ведомости».",
           );
       } finally {
         choosing.current = false;
@@ -602,6 +634,7 @@ export default function SemesterSheets({
         !window.confirm("Удалить дисциплину и все результаты по ней?"))
     )
       return;
+    setColumn(0);
     edit({
       subjects: sheet.subjects.filter((_, i) => i !== index),
       students: sheet.students.map((row) => ({
@@ -662,13 +695,34 @@ export default function SemesterSheets({
       marks: student.marks.map((value, i) => (i === column ? mark : value)),
     });
   }
-  function nextMark(input: HTMLInputElement, row: number, column: number) {
-    input
-      .closest("table")
-      ?.querySelector<HTMLInputElement>(
-        `[data-semester-row="${row + 1}"][data-semester-col="${column}"]`,
-      )
-      ?.focus();
+  function focusMark(row: number, col: number) {
+    const target = grid.current?.querySelector<HTMLInputElement>(
+      '[data-semester-row="' + row + '"][data-semester-col="' + col + '"]',
+    );
+    if (!target) return false;
+    target.focus({ preventScroll: true });
+    target.select();
+    // Keep the dropdown visible as well as the input when moving horizontally.
+    (target.closest("td") ?? target).scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+    if (row === 0 && grid.current) grid.current.scrollTop = 0;
+    return true;
+  }
+  function advance(row: number, col: number, horizontal = across, step = 1) {
+    const width = sheet.subjects.length,
+      height = sheet.students.length;
+    const index = (horizontal ? row * width + col : col * height + row) + step;
+    if (index < 0 || index >= width * height) return false;
+    return horizontal
+      ? focusMark(Math.floor(index / width), index % width)
+      : focusMark(index % height, Math.floor(index / height));
+  }
+  function jumpToSubject(c: number) {
+    setColumn(c);
+    const first = sheet.students.findIndex((student) => !student.marks[c]);
+    focusMark(Math.max(first, 0), c);
   }
   function pasteMarks(
     event: ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
@@ -746,36 +800,36 @@ export default function SemesterSheets({
       ? [sheet.group, ...options.groups]
       : options.groups;
   const personHours = semesterPersonHours(sheet);
+  const cellCount = sheet.subjects.length * sheet.students.length;
   return (
-    <div className="semester-layout">
-      <aside
-        className="panel semester-list"
-        aria-label="Сохранённые семестровые ведомости"
-      >
-        <Button onClick={() => run(begin)} disabled={busy}>
-          <Plus size={17} /> Новая ведомость
-        </Button>
-        {list.map((item) => (
-          <button
-            key={item.id}
-            className={"sheet-link" + (item.id === sheet?.id ? " active" : "")}
-            disabled={busy}
-            onClick={() => run(() => open(item.id))}
-          >
-            <strong>{item.group || "Черновик"}</strong>
-            <small>
-              {semesterLabel(item)}
-              {item.year && " · " + item.year}
-            </small>
-          </button>
-        ))}
-      </aside>
+    <div className={"semester-layout" + (expanded ? " semester-expanded" : "")}>
       <section className="panel semester-editor" aria-busy={busy}>
         <header className="semester-heading">
-          <div>
-            <h1>Семестровые ведомости</h1>
-            <p>Оценки по дисциплинам, посещаемость и свод по группе.</p>
-          </div>
+          <h1>Семестровые ведомости</h1>
+          {list.length > 0 && (
+            <select
+              aria-label="Сохранённые ведомости"
+              disabled={busy}
+              value={sheet.id || ""}
+              onChange={(event) => {
+                const id = event.target.value;
+                if (id) void run(() => open(id));
+              }}
+            >
+              <option disabled value="">
+                Сохранённые ведомости ({list.length})
+              </option>
+              {list.map((item, index) => (
+                <option key={item.id} value={item.id}>
+                  {item.group || "Черновик"} · {semesterLabel(item)} ·{" "}
+                  {item.year} · № {index + 1}
+                </option>
+              ))}
+            </select>
+          )}
+          <Button onClick={() => run(begin)} disabled={busy}>
+            <Plus size={16} /> Новая ведомость
+          </Button>
           <Button
             kind="secondary"
             disabled={busy}
@@ -785,16 +839,6 @@ export default function SemesterSheets({
             <FileUp size={17} /> Разобрать Excel
           </Button>
         </header>
-        {error && !showPreview && (
-          <p className="error semester-message" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className="semester-message" role="status">
-            {notice}
-          </p>
-        )}
         {showImport && (
           <section className="semester-section">
             <h2>Разбор ведомости Excel</h2>
@@ -863,8 +907,7 @@ export default function SemesterSheets({
           </div>
         ) : (
           <fieldset className="semester-fieldset" disabled={busy}>
-            <section className="semester-section">
-              <h2>Реквизиты</h2>
+            <section className="semester-meta" aria-label="Реквизиты">
               {checks.length > 0 && (
                 <details className="semester-import-checks">
                   <summary>
@@ -877,7 +920,7 @@ export default function SemesterSheets({
                   </ul>
                 </details>
               )}
-              <div className="semester-form">
+              <div className="semester-form semester-basic">
                 <div className="semester-group-picker">
                   <Select
                     label="Группа"
@@ -944,31 +987,32 @@ export default function SemesterSheets({
                 {sheet.year && <span>{sheet.year} учебный год</span>}
                 {sheet.course && <span>{sheet.course}-й курс</span>}
                 {sheet.specialty && <span>{sheet.specialty}</span>}
-              </p>
-              {sheet.plannedHours !== null && (
-                <p className="semester-identity" aria-label="Плановая нагрузка">
+                {sheet.plannedHours !== null && (
+                  <>
+                    <span>
+                      {integer.format(sheet.plannedHours)} ч на студента
+                    </span>
+                    {personHours !== null && sheet.students.length > 0 && (
+                      <span>
+                        {integer.format(personHours)} чел.-ч по группе
+                      </span>
+                    )}
+                  </>
+                )}
+                {template?.source && (
                   <span>
-                    {integer.format(sheet.plannedHours)} акад. ч. на студента по
-                    плану
+                    <a
+                      href={template.source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {template.source.title}
+                    </a>
+                    {template.source.coverage === "confirmed-scan" &&
+                      " · Из скана взяты подтверждённые графы. Сверьте полный перечень."}
                   </span>
-                  {personHours !== null && sheet.students.length > 0 && (
-                    <span>{integer.format(personHours)} чел.-ч по группе</span>
-                  )}
-                </p>
-              )}
-              {template?.source && (
-                <p className="semester-help">
-                  <a
-                    href={template.source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {template.source.title}
-                  </a>
-                  {template.source.coverage === "confirmed-scan" &&
-                    " · Из скана взяты подтверждённые графы. Сверьте полный перечень."}
-                </p>
-              )}
+                )}
+              </p>
               {guided && template && !template.source && (
                 <p className="semester-help">
                   Для этой группы на выбранный год нет подтверждённого учебного
@@ -981,186 +1025,393 @@ export default function SemesterSheets({
                   ниже.
                 </p>
               )}
-              <details className="semester-extra">
-                <summary>Дополнительные реквизиты</summary>
-                <div className="semester-form">
-                  <Input
-                    label="Учебный год"
-                    value={sheet.year}
-                    maxLength={12}
-                    onChange={(year: string) => {
-                      if (year === sheet.year) return;
-                      setTemplate(null);
-                      setGuided(false);
-                      edit({
-                        year,
-                        course:
-                          semesterCourse(sheet.group, year) || sheet.course,
-                        plannedHours: null,
-                      });
-                    }}
-                    placeholder="2026/27"
-                  />
-                  <Select
-                    label="Курс"
-                    value={sheet.course}
-                    options={[
-                      ["", "—"],
-                      ...[1, 2, 3, 4, 5, 6].map((n) => [String(n), String(n)]),
-                    ]}
-                    onChange={(course: string) => edit({ course })}
-                    disabled={
-                      sheet.year === options.year && sheet.plannedHours !== null
-                    }
-                  />
-                  <Input
-                    label="Начало периода"
-                    type="date"
-                    value={sheet.start}
-                    onChange={(start: string) => edit({ start })}
-                  />
-                  <Input
-                    label="Конец периода"
-                    type="date"
-                    value={sheet.end}
-                    onChange={(end: string) => edit({ end })}
-                  />
-                  <Input
-                    label="Специальность / профессия"
-                    value={sheet.specialty}
-                    onChange={(specialty: string) => edit({ specialty })}
-                    maxLength={200}
-                  />
-                  <label className="field">
-                    <span>Проведено часов на студента</span>
-                    <input
-                      type="number"
-                      value={sheet.hours ?? ""}
-                      min={0}
-                      max={10000}
-                      step={1}
-                      onChange={(event) =>
-                        edit({ hours: hours(event.currentTarget.value) })
+              <div className="semester-options">
+                <details className="semester-extra">
+                  <summary>Дополнительные реквизиты</summary>
+                  <div className="semester-form">
+                    <Input
+                      label="Учебный год"
+                      value={sheet.year}
+                      maxLength={12}
+                      onChange={(year: string) => {
+                        if (year === sheet.year) return;
+                        setTemplate(null);
+                        setGuided(false);
+                        edit({
+                          year,
+                          course:
+                            semesterCourse(sheet.group, year) || sheet.course,
+                          plannedHours: null,
+                        });
+                      }}
+                      placeholder="2026/27"
+                    />
+                    <Select
+                      label="Курс"
+                      value={sheet.course}
+                      options={[
+                        ["", "—"],
+                        ...[1, 2, 3, 4, 5, 6].map((n) => [
+                          String(n),
+                          String(n),
+                        ]),
+                      ]}
+                      onChange={(course: string) => edit({ course })}
+                      disabled={
+                        sheet.year === options.year &&
+                        sheet.plannedHours !== null
                       }
                     />
-                  </label>
-                </div>
-              </details>
-            </section>
-            <section className="semester-section">
-              <div className="semester-section-title">
-                <h2>Дисциплины и студенты</h2>
-                {!guided && (
-                  <Button
-                    kind="secondary"
-                    disabled={!sheet.group}
-                    onClick={() => run(addPlan)}
-                  >
-                    Добавить по учебному плану
-                  </Button>
-                )}
-              </div>
-              <details
-                className="semester-extra"
-                open={
-                  sheet.group &&
-                  (!sheet.students.length || !sheet.subjects.length)
-                    ? true
-                    : undefined
-                }
-              >
-                <summary>Изменить список или дисциплины</summary>
-                <div className="semester-entry">
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      appendSubjects([subject]);
-                    }}
-                  >
                     <Input
-                      label="Дисциплина, МДК или модуль"
-                      value={subject}
-                      onChange={setSubject}
-                      maxLength={MAX_SEMESTER_SUBJECT_TITLE}
+                      label="Начало периода"
+                      type="date"
+                      value={sheet.start}
+                      onChange={(start: string) => edit({ start })}
                     />
-                    <Button
-                      kind="secondary"
-                      type="submit"
-                      disabled={!subject.trim()}
-                    >
-                      <Plus size={16} /> Дисциплина
-                    </Button>
-                  </form>
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      appendStudents([student]);
-                    }}
-                  >
                     <Input
-                      label="Фамилия и инициалы студента"
-                      value={student}
-                      onChange={setStudent}
-                      maxLength={160}
+                      label="Конец периода"
+                      type="date"
+                      value={sheet.end}
+                      onChange={(end: string) => edit({ end })}
                     />
-                    <Button
-                      kind="secondary"
-                      type="submit"
-                      disabled={!student.trim()}
-                    >
-                      <Plus size={16} /> Студент
-                    </Button>
-                  </form>
-                </div>
-                {!sheet.students.length && !!sheet.group && (
-                  <Button
-                    kind="secondary"
-                    onClick={() =>
-                      run(async () => {
-                        await loadGroupRoster();
-                      })
-                    }
-                  >
-                    Подставить список группы
-                  </Button>
-                )}
-                <details className="sheet-import">
-                  <summary>Вставить список студентов</summary>
-                  <Textarea
-                    label="Список студентов"
-                    value={rosterPaste}
-                    onChange={setRosterPaste}
-                    rows={4}
-                    maxLength={45000}
-                  />
-                  <Button
-                    kind="secondary"
-                    disabled={!rosterPaste.trim()}
-                    onClick={() => {
-                      try {
-                        const parsed = inspectRoster(rosterPaste);
-                        if (parsed.skipped.length || parsed.duplicates.length)
-                          throw Error(
-                            "Проверьте строки и повторы в списке перед добавлением.",
-                          );
-                        appendStudents(parsed.names);
-                      } catch (cause) {
-                        reportFailure(cause);
-                      }
-                    }}
-                  >
-                    Добавить список
-                  </Button>
+                    <Input
+                      label="Специальность / профессия"
+                      value={sheet.specialty}
+                      onChange={(specialty: string) => edit({ specialty })}
+                      maxLength={200}
+                    />
+                    <label className="field">
+                      <span>Проведено часов на студента</span>
+                      <input
+                        type="number"
+                        value={sheet.hours ?? ""}
+                        min={0}
+                        max={10000}
+                        step={1}
+                        onChange={(event) =>
+                          edit({ hours: hours(event.currentTarget.value) })
+                        }
+                      />
+                    </label>
+                  </div>
                 </details>
-              </details>
-              <p className="semester-help">
-                Для вставки оценок из Excel выберите верхнюю левую ячейку
-                нужного диапазона. Клавиши 2–5 вводят оценку и переводят к
-                следующему студенту.
-              </p>
-              {sheet.students.length > 0 && (
+                <details
+                  className="semester-extra"
+                  open={
+                    sheet.group &&
+                    (!sheet.students.length || !sheet.subjects.length)
+                      ? true
+                      : undefined
+                  }
+                >
+                  <summary>Изменить список или дисциплины</summary>
+                  <div className="semester-section-title">
+                    {!guided && (
+                      <Button
+                        kind="secondary"
+                        disabled={!sheet.group}
+                        onClick={() => run(addPlan)}
+                      >
+                        Добавить по учебному плану
+                      </Button>
+                    )}
+                  </div>
+                  <div className="semester-entry">
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        appendSubjects([subject]);
+                      }}
+                    >
+                      <Input
+                        label="Дисциплина, МДК или модуль"
+                        value={subject}
+                        onChange={setSubject}
+                        maxLength={MAX_SEMESTER_SUBJECT_TITLE}
+                      />
+                      <Button
+                        kind="secondary"
+                        type="submit"
+                        disabled={!subject.trim()}
+                      >
+                        <Plus size={16} /> Дисциплина
+                      </Button>
+                    </form>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        appendStudents([student]);
+                      }}
+                    >
+                      <Input
+                        label="Фамилия и инициалы студента"
+                        value={student}
+                        onChange={setStudent}
+                        maxLength={160}
+                      />
+                      <Button
+                        kind="secondary"
+                        type="submit"
+                        disabled={!student.trim()}
+                      >
+                        <Plus size={16} /> Студент
+                      </Button>
+                    </form>
+                  </div>
+                  {!sheet.students.length && !!sheet.group && (
+                    <Button
+                      kind="secondary"
+                      onClick={() =>
+                        run(async () => {
+                          await loadGroupRoster();
+                        })
+                      }
+                    >
+                      Подставить список группы
+                    </Button>
+                  )}
+                  <div className="semester-roster-tools">
+                    <div>
+                      {sheet.subjects.map((title, i) => (
+                        <div key={i}>
+                          {" "}
+                          <div className="semester-column">
+                            <textarea
+                              aria-label={`Дисциплина ${i + 1}`}
+                              key={title}
+                              defaultValue={title}
+                              maxLength={MAX_SEMESTER_SUBJECT_TITLE}
+                              rows={2}
+                              onBlur={(event) => {
+                                const value =
+                                  event.currentTarget.value.trim() || title;
+                                if (value !== title)
+                                  edit({
+                                    subjects: sheet.subjects.map((entry, j) =>
+                                      i === j ? value : entry,
+                                    ),
+                                  });
+                                event.currentTarget.value = value;
+                              }}
+                            />
+                            <IconButton
+                              title={"Удалить дисциплину " + (i + 1)}
+                              onClick={() => removeSubject(i)}
+                            >
+                              <Trash2 size={14} />
+                            </IconButton>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      {sheet.students.map((row, r) => (
+                        <div key={r}>
+                          {" "}
+                          <div className="semester-person">
+                            <input
+                              aria-label={"Ф.И.О. студента " + (r + 1)}
+                              key={row.name}
+                              defaultValue={row.name}
+                              maxLength={160}
+                              onBlur={(event) => {
+                                const value = event.currentTarget.value.trim();
+                                if (/\p{L}/u.test(value) && value !== row.name)
+                                  editStudent(r, { name: value });
+                                else event.currentTarget.value = row.name;
+                              }}
+                            />
+                            <IconButton
+                              title={"Удалить студента " + (r + 1)}
+                              onClick={() => {
+                                if (
+                                  (row.marks.some(Boolean) ||
+                                    row.excused !== null ||
+                                    row.unexcused !== null) &&
+                                  !window.confirm(
+                                    "Удалить студента и внесённые результаты?",
+                                  )
+                                )
+                                  return;
+                                edit({
+                                  students: sheet.students.filter(
+                                    (_, i) => i !== r,
+                                  ),
+                                });
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </IconButton>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <details className="sheet-import">
+                    <summary>Вставить список студентов</summary>
+                    <Textarea
+                      label="Список студентов"
+                      value={rosterPaste}
+                      onChange={setRosterPaste}
+                      rows={4}
+                      maxLength={45000}
+                    />
+                    <Button
+                      kind="secondary"
+                      disabled={!rosterPaste.trim()}
+                      onClick={() => {
+                        try {
+                          const parsed = inspectRoster(rosterPaste);
+                          if (parsed.skipped.length || parsed.duplicates.length)
+                            throw Error(
+                              "Проверьте строки и повторы в списке перед добавлением.",
+                            );
+                          appendStudents(parsed.names);
+                        } catch (cause) {
+                          reportFailure(cause);
+                        }
+                      }}
+                    >
+                      Добавить список
+                    </Button>
+                  </details>
+                </details>
+              </div>
+            </section>
+            <section className="semester-workspace" aria-label="Ввод оценок">
+              <div className="semester-command">
+                <div className="semester-progress">
+                  {expanded && (
+                    <strong>
+                      {sheet.group} · {semesterLabel(sheet)}
+                    </strong>
+                  )}
+                  {sheet.students.length && sheet.subjects.length ? (
+                    <>
+                      <strong>
+                        Заполнено {cellCount - stats.grades.counts[""]} из{" "}
+                        {cellCount}
+                      </strong>
+                      <progress
+                        aria-label="Заполнено оценок"
+                        value={cellCount - stats.grades.counts[""]}
+                        max={cellCount}
+                      />
+                    </>
+                  ) : (
+                    <span>
+                      Выберите группу или добавьте список и дисциплины
+                    </span>
+                  )}
+                </div>
+                <footer className="semester-actions semester-quick">
+                  <Button
+                    kind="secondary"
+                    disabled={!canExport}
+                    onClick={() => {
+                      setError("");
+                      setShowPreview(true);
+                    }}
+                  >
+                    <Eye size={16} /> Предпросмотр
+                  </Button>
+                  <Button disabled={!dirty} onClick={() => run(save)}>
+                    <Save size={16} /> Сохранить
+                  </Button>
+                  <Button
+                    kind="primary"
+                    disabled={!canExport}
+                    onClick={() => run(exportWorkbook)}
+                  >
+                    <Download size={16} /> Скачать Excel
+                  </Button>
+                  <small role="status">
+                    {dirty
+                      ? "Не сохранено"
+                      : sheet.id
+                        ? "Сохранено"
+                        : "Новый черновик"}
+                  </small>
+                </footer>
+              </div>
+              {error && !showPreview && (
+                <p className="error semester-message" role="alert">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p className="semester-message" role="status">
+                  {notice}
+                </p>
+              )}
+
+              {cellCount > 0 && (
+                <div className="semester-tools">
+                  <select
+                    aria-label="Перейти к дисциплине"
+                    title={sheet.subjects[column]}
+                    value={String(column)}
+                    onChange={(e) => jumpToSubject(Number(e.target.value))}
+                  >
+                    {sheet.subjects.map((title, i) => (
+                      <option key={i} value={i}>
+                        {i + 1}. {title}
+                      </option>
+                    ))}
+                  </select>
+                  <div
+                    className="semester-directions"
+                    role="group"
+                    aria-label="Переход после ввода оценки"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={!across}
+                      onClick={() => setAcross(false)}
+                      title="К следующему студенту"
+                    >
+                      <ArrowDown size={16} />
+                      Вниз
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={across}
+                      onClick={() => setAcross(true)}
+                      title="К следующей дисциплине"
+                    >
+                      <ArrowRight size={16} />
+                      Вправо
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={pinned}
+                    onClick={() => setPinned(!pinned)}
+                  >
+                    <Pin size={15} />
+                    {pinned ? "Открепить шапку" : "Закрепить шапку"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={expanded}
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    {expanded ? (
+                      <Minimize2 size={16} />
+                    ) : (
+                      <Maximize2 size={16} />
+                    )}
+                    {expanded ? "Свернуть" : "На весь экран"}
+                  </button>
+                </div>
+              )}
+              {cellCount > 0 && (
                 <div
-                  className="semester-table-region semester-grade-grid"
+                  ref={grid}
+                  className={
+                    "semester-table-region semester-grade-grid" +
+                    (pinned ? " is-pinned" : "")
+                  }
                   tabIndex={0}
                   role="region"
                   aria-label="Таблица оценок и пропусков"
@@ -1170,33 +1421,19 @@ export default function SemesterSheets({
                       <tr>
                         <th scope="col">Студент</th>
                         {sheet.subjects.map((title, i) => (
-                          <th key={i} scope="col">
-                            <div className="semester-column">
-                              <textarea
-                                aria-label={`Дисциплина ${i + 1}`}
-                                key={title}
-                                defaultValue={title}
-                                maxLength={MAX_SEMESTER_SUBJECT_TITLE}
-                                rows={2}
-                                onBlur={(event) => {
-                                  const value =
-                                    event.currentTarget.value.trim() || title;
-                                  if (value !== title)
-                                    edit({
-                                      subjects: sheet.subjects.map(
-                                        (entry, j) => (i === j ? value : entry),
-                                      ),
-                                    });
-                                  event.currentTarget.value = value;
-                                }}
-                              />
-                              <IconButton
-                                title={"Удалить дисциплину " + (i + 1)}
-                                onClick={() => removeSubject(i)}
-                              >
-                                <Trash2 size={14} />
-                              </IconButton>
-                            </div>
+                          <th
+                            key={i}
+                            scope="col"
+                            className={column === i ? "is-current" : ""}
+                          >
+                            <button
+                              type="button"
+                              className="semester-subject"
+                              title={title}
+                              onClick={() => jumpToSubject(i)}
+                            >
+                              {title}
+                            </button>
                             {formLabels[subjectForms.get(title) || ""] && (
                               <small className="semester-form-note">
                                 {formLabels[subjectForms.get(title) || ""]}
@@ -1218,44 +1455,9 @@ export default function SemesterSheets({
                       {sheet.students.map((row, r) => (
                         <tr key={r}>
                           <th scope="row">
-                            <div className="semester-person">
-                              <input
-                                aria-label={"Ф.И.О. студента " + (r + 1)}
-                                key={row.name}
-                                defaultValue={row.name}
-                                maxLength={160}
-                                onBlur={(event) => {
-                                  const value =
-                                    event.currentTarget.value.trim();
-                                  if (
-                                    /\p{L}/u.test(value) &&
-                                    value !== row.name
-                                  )
-                                    editStudent(r, { name: value });
-                                  else event.currentTarget.value = row.name;
-                                }}
-                              />
-                              <IconButton
-                                title={"Удалить студента " + (r + 1)}
-                                onClick={() => {
-                                  if (
-                                    (row.marks.some(Boolean) ||
-                                      row.excused !== null ||
-                                      row.unexcused !== null) &&
-                                    !window.confirm(
-                                      "Удалить студента и внесённые результаты?",
-                                    )
-                                  )
-                                    return;
-                                  edit({
-                                    students: sheet.students.filter(
-                                      (_, i) => i !== r,
-                                    ),
-                                  });
-                                }}
-                              >
-                                <Trash2 size={14} />
-                              </IconButton>
+                            <div className="semester-name" title={row.name}>
+                              <span>{r + 1}</span>
+                              {row.name}
                             </div>
                           </th>
                           {row.marks.map((value, c) => (
@@ -1275,18 +1477,33 @@ export default function SemesterSheets({
                                   inputMode="numeric"
                                   placeholder="—"
                                   value={value}
-                                  onFocus={(event) =>
-                                    event.currentTarget.select()
-                                  }
+                                  onFocus={(event) => {
+                                    setColumn(c);
+                                    event.currentTarget.select();
+                                  }}
                                   onChange={(event) => {
                                     const mark = event.currentTarget.value;
                                     if (!/^[2-5]?$/u.test(mark)) return;
                                     editMark(r, c, mark);
-                                    if (mark)
-                                      nextMark(event.currentTarget, r, c);
+                                    if (mark) advance(r, c);
                                   }}
                                   onPaste={(event) => pasteMarks(event, r, c)}
                                   onKeyDown={(event) => {
+                                    if (
+                                      event.altKey &&
+                                      event.key === "ArrowDown"
+                                    ) {
+                                      const menu =
+                                        event.currentTarget.parentElement?.querySelector(
+                                          "select",
+                                        );
+                                      if (menu) {
+                                        event.preventDefault();
+                                        menu.focus();
+                                        menu.showPicker?.();
+                                      }
+                                      return;
+                                    }
                                     if (
                                       event.ctrlKey ||
                                       event.metaKey ||
@@ -1300,7 +1517,45 @@ export default function SemesterSheets({
                                     ) {
                                       event.preventDefault();
                                       if (key !== "Enter") editMark(r, c, key);
-                                      nextMark(event.currentTarget, r, c);
+                                      advance(
+                                        r,
+                                        c,
+                                        across,
+                                        event.shiftKey ? -1 : 1,
+                                      );
+                                    } else if (
+                                      key === "Delete" ||
+                                      key === "Backspace"
+                                    ) {
+                                      event.preventDefault();
+                                      editMark(r, c, "");
+                                    } else if (key === "Tab") {
+                                      if (
+                                        advance(
+                                          r,
+                                          c,
+                                          true,
+                                          event.shiftKey ? -1 : 1,
+                                        )
+                                      )
+                                        event.preventDefault();
+                                    } else if (
+                                      [
+                                        "ArrowUp",
+                                        "ArrowDown",
+                                        "ArrowLeft",
+                                        "ArrowRight",
+                                      ].includes(key)
+                                    ) {
+                                      event.preventDefault();
+                                      focusMark(
+                                        r +
+                                          Number(key === "ArrowDown") -
+                                          Number(key === "ArrowUp"),
+                                        c +
+                                          Number(key === "ArrowRight") -
+                                          Number(key === "ArrowLeft"),
+                                      );
                                     }
                                   }}
                                 />
@@ -1312,16 +1567,14 @@ export default function SemesterSheets({
                                   <select
                                     aria-label={`Выбрать оценку, студент ${r + 1}, дисциплина ${c + 1}`}
                                     value={value}
-                                    onChange={(event) =>
-                                      editMark(r, c, event.currentTarget.value)
-                                    }
+                                    onFocus={() => setColumn(c)}
+                                    onChange={(event) => {
+                                      editMark(r, c, event.currentTarget.value);
+                                      advance(r, c);
+                                    }}
                                     onPaste={(event) => pasteMarks(event, r, c)}
                                   >
-                                    {SEMESTER_MARKS.map((mark) => (
-                                      <option key={mark} value={mark}>
-                                        {mark || "—"}
-                                      </option>
-                                    ))}
+                                    {markOptions}
                                   </select>
                                 </span>
                               </div>
@@ -1366,164 +1619,155 @@ export default function SemesterSheets({
                   </table>
                 </div>
               )}
-              {sheet.students.length > 0 && (
-                <Button
-                  kind="secondary"
-                  aria-expanded={showAttendance}
-                  onClick={() => setShowAttendance(!showAttendance)}
-                >
-                  {showAttendance
-                    ? "Скрыть графы пропусков"
-                    : "Показать графы пропусков"}
-                </Button>
-              )}
               {sheet.subjects.length > 0 && !sheet.students.length && (
                 <p className="semester-help">
                   Графы: {sheet.subjects.join(" · ")}
                 </p>
               )}
-            </section>
-            <section className="semester-section">
-              <h2>Показатели группы</h2>
-              <dl className="semester-metrics">
-                <div>
-                  <dt>Студентов</dt>
-                  <dd>{stats.total}</dd>
-                </div>
-                <div>
-                  <dt>Средний балл</dt>
-                  <dd>{mean(stats.grades.average)}</dd>
-                </div>
-                <div>
-                  <dt>Успеваемость</dt>
-                  <dd>{percent(stats.groupPassRate)}</dd>
-                </div>
-                <div>
-                  <dt>Качество знаний</dt>
-                  <dd>{percent(stats.groupQualityRate)}</dd>
-                </div>
-                {showAttendance && (
-                  <div>
-                    <dt>Посещаемость</dt>
-                    <dd>{percent(stats.attendanceRate)}</dd>
-                  </div>
+              <div className="semester-hints">
+                {cellCount > 0 && (
+                  <small>
+                    2–5 или выбор из списка · Стрелки для перехода · Ctrl+V для
+                    вставки из Excel
+                  </small>
                 )}
-              </dl>
-              <p className="semester-help">
-                Пустых оценок: {stats.grades.counts[""]}. Студентов с «2» или
-                «н/зач.»: {stats.failingStudents}. С пропусками оценок или
-                статусами для проверки: {stats.reviewStudents}.
-              </p>
-              {sheet.subjects.length > 0 && (
-                <details className="semester-breakdown">
-                  <summary>По дисциплинам</summary>
-                  <div
-                    className="semester-table-region"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Показатели по дисциплинам"
+                {sheet.students.length > 0 && (
+                  <Button
+                    kind="secondary"
+                    aria-expanded={showAttendance}
+                    onClick={() => {
+                      if (!showAttendance)
+                        requestAnimationFrame(() => {
+                          const table = grid.current;
+                          if (table) table.scrollLeft = table.scrollWidth;
+                        });
+                      setShowAttendance(!showAttendance);
+                    }}
                   >
-                    <table className="semester-table semester-analysis-table">
-                      <thead>
-                        <tr>
-                          {[
-                            "Дисциплина",
-                            "5",
-                            "4",
-                            "3",
-                            "2",
-                            "Пусто",
-                            "Средний балл",
-                            "Успеваемость",
-                            "Доля «4» и «5»",
-                          ].map((label) => (
-                            <th key={label} scope="col">
-                              {label}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sheet.subjects.map((title, i) => {
-                          const result = stats.subjects[i];
-                          return (
-                            <tr key={i}>
-                              <th scope="row">{title}</th>
-                              {["5", "4", "3", "2", ""].map((mark) => (
-                                <td key={mark}>{result.counts[mark]}</td>
-                              ))}
-                              <td>{mean(result.average)}</td>
-                              <td>{percent(result.passRate)}</td>
-                              <td>{percent(result.qualityRate)}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              )}
-              <details className="semester-breakdown">
-                <summary>Как считаются показатели</summary>
-                <p>
-                  Средний балл считается по оценкам от 2 до 5. Успеваемость
-                  группы — доля студентов, сдавших все дисциплины. Качество
-                  знаний — доля студентов, сдавших всё без «3» и получивших хотя
-                  бы одну «4» или «5». Оба процента появляются после заполнения
-                  всех оценок.
-                </p>
-                <p>
-                  По дисциплине успеваемость считается по заполненным
-                  результатам без «осв.». Доля «4» и «5» считается среди
-                  числовых оценок. Для процента посещаемости нужны проведённые
-                  часы и пропуски каждого студента.
-                </p>
-                <p>
-                  Оценки переносятся из журнала. Поля «н/а», «зачт.» и «осв.»
-                  предусмотрены правилами колледжа. Поля пропусков ведутся в
-                  часах.{" "}
-                  <a
-                    href={
-                      documents +
-                      "polozhenie-o-vedenii-zhurnala-ucheta-uchebnyh-zanyatiy.html"
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Положение о ведении журнала
-                  </a>
-                </p>
-              </details>
+                    {showAttendance
+                      ? "Скрыть графы пропусков"
+                      : "Показать графы пропусков"}
+                  </Button>
+                )}
+              </div>
             </section>
-            <footer className="semester-actions">
-              <Button
-                kind="secondary"
-                disabled={!canExport}
-                onClick={() => {
-                  setError("");
-                  setShowPreview(true);
-                }}
-              >
-                <Eye size={16} /> Предпросмотр
-              </Button>
-              <Button disabled={!dirty} onClick={() => run(save)}>
-                <Save size={16} /> Сохранить
-              </Button>
-              <Button
-                kind="secondary"
-                disabled={!canExport}
-                onClick={() => run(exportWorkbook)}
-              >
-                <Download size={16} /> Скачать Excel
-              </Button>
-              <small>
-                {dirty
-                  ? "Есть несохранённые изменения"
-                  : sheet.id
-                    ? "Сохранено"
-                    : "Новый черновик"}
-              </small>
-            </footer>
+            {cellCount > 0 && (
+              <details className="semester-section semester-results">
+                <summary>
+                  Показатели группы · Средний балл {mean(stats.grades.average)}{" "}
+                  · Успеваемость {percent(stats.groupPassRate)}
+                </summary>
+                <dl className="semester-metrics">
+                  <div>
+                    <dt>Студентов</dt>
+                    <dd>{stats.total}</dd>
+                  </div>
+                  <div>
+                    <dt>Средний балл</dt>
+                    <dd>{mean(stats.grades.average)}</dd>
+                  </div>
+                  <div>
+                    <dt>Успеваемость</dt>
+                    <dd>{percent(stats.groupPassRate)}</dd>
+                  </div>
+                  <div>
+                    <dt>Качество знаний</dt>
+                    <dd>{percent(stats.groupQualityRate)}</dd>
+                  </div>
+                  {showAttendance && (
+                    <div>
+                      <dt>Посещаемость</dt>
+                      <dd>{percent(stats.attendanceRate)}</dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="semester-help">
+                  Пустых оценок: {stats.grades.counts[""]}. Студентов с «2» или
+                  «н/зач.»: {stats.failingStudents}. С пропусками оценок или
+                  статусами для проверки: {stats.reviewStudents}.
+                </p>
+                {sheet.subjects.length > 0 && (
+                  <details className="semester-breakdown">
+                    <summary>По дисциплинам</summary>
+                    <div
+                      className="semester-table-region"
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Показатели по дисциплинам"
+                    >
+                      <table className="semester-table semester-analysis-table">
+                        <thead>
+                          <tr>
+                            {[
+                              "Дисциплина",
+                              "5",
+                              "4",
+                              "3",
+                              "2",
+                              "Пусто",
+                              "Средний балл",
+                              "Успеваемость",
+                              "Доля «4» и «5»",
+                            ].map((label) => (
+                              <th key={label} scope="col">
+                                {label}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sheet.subjects.map((title, i) => {
+                            const result = stats.subjects[i];
+                            return (
+                              <tr key={i}>
+                                <th scope="row">{title}</th>
+                                {["5", "4", "3", "2", ""].map((mark) => (
+                                  <td key={mark}>{result.counts[mark]}</td>
+                                ))}
+                                <td>{mean(result.average)}</td>
+                                <td>{percent(result.passRate)}</td>
+                                <td>{percent(result.qualityRate)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+                <details className="semester-breakdown">
+                  <summary>Как считаются показатели</summary>
+                  <p>
+                    Средний балл считается по оценкам от 2 до 5. Успеваемость
+                    группы — доля студентов, сдавших все дисциплины. Качество
+                    знаний — доля студентов, сдавших всё без «3» и получивших
+                    хотя бы одну «4» или «5». Оба процента появляются после
+                    заполнения всех оценок.
+                  </p>
+                  <p>
+                    По дисциплине успеваемость считается по заполненным
+                    результатам без «осв.». Доля «4» и «5» считается среди
+                    числовых оценок. Для процента посещаемости нужны проведённые
+                    часы и пропуски каждого студента.
+                  </p>
+                  <p>
+                    Оценки переносятся из журнала. Поля «н/а», «зачт.» и «осв.»
+                    предусмотрены правилами колледжа. Поля пропусков ведутся в
+                    часах.{" "}
+                    <a
+                      href={
+                        documents +
+                        "polozhenie-o-vedenii-zhurnala-ucheta-uchebnyh-zanyatiy.html"
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Положение о ведении журнала
+                    </a>
+                  </p>
+                </details>
+              </details>
+            )}
           </fieldset>
         )}
       </section>
