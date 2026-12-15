@@ -122,6 +122,7 @@ test("bank rejects wrong, unreviewed, ambiguous, unsupported and repeated items 
   for (const field of ["clear", "unique", "grounded"])
     assert.ok(!check({ ...question, check: { ...correct, [field]: false } }));
   assert.ok(!check({ ...question, check: null }));
+  assert.ok(!check({ ...question, prompt: "В каком приборе измеряют температуру воды?" }));
   assert.ok(!check({ ...question, correct: 2 }));
   assert.ok(
     !check({ ...question, quote: "Придуманное подтверждение для ответа." }),
@@ -165,7 +166,7 @@ test("a failed independent check triggers replacement with a new blind review", 
       setStage() {},
     },
     async (stage, system, payload) => {
-      if (stage === "study") return { notes };
+      if (stage === "study") return { notes: [{ ...notes[0], usable: false }] };
       if (stage === "draft") return { questions: [question] };
       assert.equal(stage, "verify");
       assert.ok(!Object.hasOwn(payload, "correct"));
@@ -178,6 +179,7 @@ test("a failed independent check triggers replacement with a new blind review", 
     },
   );
   assert.equal(checks, 2);
+  assert.equal(result.notes[0].usable, true);
   assert.equal(
     readBank(result, documents, 1).work.groups[0].questions.length,
     1,
