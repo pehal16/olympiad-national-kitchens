@@ -86,7 +86,7 @@ function summaryOfWork(work, planned = []) {
       const block = planned[index];
       const types = [...new Set(group.questions.map(({ type }) => type))];
       const tests = types.filter(
-        (type) => type === "single_choice" || type === "multiple_choice",
+        (type) => type === "single_choice" || type === "multiple_choice" || type === "long_text",
       );
       return {
         title: compactContext(group.title, 160),
@@ -749,7 +749,7 @@ export function registerAssistantChat(
           /тест|задани|черновик|эту работу/iu.test(text));
         if (currentWork || useProject) {
           const material = currentWork || assignmentFromWork(target,true);
-          fail(material,"Для выгрузки нужна работа с 1–40 заданиями на выбор ответа, порядок, соответствие или классификацию.",422);
+          fail(material,"Для выгрузки нужна работа с 1–40 заданиями на выбор ответа, порядок, соответствие, классификацию или с развёрнутым ответом.",422);
           const messages = [...thread.messages, {id:id("turn"),role:"user",text}];
           const updated = await append(thread,"assistant",
             "Подготовил файлы из тех же заданий. Формулировки и ключи сохранены.",
@@ -810,9 +810,14 @@ export function registerAssistantChat(
         : incoming.length
           ? incoming
           : thread.materials || [];
+      const repeatBank = !incoming.length && lastResponse?.study &&
+        /^(?:пожалуйста[,\s]+)?(?:повтори|попробуй (?:ещ[её] раз|снова)|переделай|сделай заново)(?: (?:запрос|задание|тест|вс[её]|банк))?[.! ]*$/iu.test(text)
+        ? thread.messages.slice(Math.max(0,thread.messages.findLastIndex(t=>t.role==="user" && t.sources?.length))).findLast(t=>t.role==="user" && bankRequest(t.text,true,true,false,documents)?.count)?.text
+        : null;
       const bank = !imageSearch && !illustrate &&
-        bankRequest(text, documents.length > 0, Boolean(incoming.length), Boolean(lastResponse?.study));
-      fail(!bank?.invalid, "Укажите от 1 до 40 заданий для банка.");
+        bankRequest(repeatBank || text, documents.length > 0, Boolean(incoming.length || repeatBank || (text === thread.messages.findLast(t=>t.role==="user" && t.sources?.length)?.text)), Boolean(lastResponse?.study),documents);
+      fail(!(bank?.minutes > 600), "Время работы не должно превышать 600 минут.");
+      fail(!bank?.invalid, "Проверьте количество заданий. Можно подготовить от 1 до 40 заданий за раз.");
       const reconciliation = !bank && reconciliationMode(text, documents.filter(({ sourceId }) => sourceId).length,
         previousReport, Boolean(incoming.length), Boolean(lastResponse?.comparison));
       const normalizedMessage = normalize(text);
@@ -901,7 +906,7 @@ export function registerAssistantChat(
             ? { imageScope: { owner: user.id, thread: thread.id } }
             : {}),
           mathEnabled: true,
-          message: taskMessage,
+          message: repeatBank || taskMessage,
           ...(clarification
             ? {
                 clarification,
@@ -1104,12 +1109,11 @@ export function registerAssistantChat(
       const user = ownerOf(job);
       if (!thread || !user) return false;
       if (job.input.bank) {
-        const { count } = job.input.bank;
         if (value?.action !== "bank") {
           await settle(job, "Не удалось завершить разбор файлов на компьютере колледжа. Повторите запрос.", {}, { retry: job.input.message });
           return false;
         }
-        const { text, work, study } = readBank(value, job.documents, count);
+        const { text, work, study } = readBank(value, job.documents, job.input.bank);
         const format = artifactIntent(job.input);
         const file = format === "md" && work ? {artifact:artifactFromWork(work,"md",{includeKeys:assignmentIntent(job.input.message).keys})}
           : assignmentFile(assignmentFromWork(work), assignmentIntent(job.input.message),format);
@@ -1117,7 +1121,7 @@ export function registerAssistantChat(
           proposal: { id: id("proposal"), action: "create", work },
           lastWork: { ...summaryOfWork(work), state: "draft", turnId: job.replyId,
             action: "create", instruction: job.input.message },
-        } : {}, { study, ...file });
+        } : {}, { study, ...file, ...(!work && job.input.bank.count ? {retry:job.input.message} : {}) });
         return false;
       }
       if (job.input.imageSearch) {

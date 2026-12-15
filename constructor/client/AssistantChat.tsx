@@ -544,6 +544,10 @@ export default function AssistantChat({
       ? [thread.target, ...projects]
       : projects;
   const progress = thread?.pending?.progress;
+  const sourceTurn = thread?.messages.slice().reverse().find(turn => turn.role === "user" && turn.sources?.length);
+  const originalTask = !files.length && thread?.materials?.length && sourceTurn &&
+    thread.messages.some(turn => turn.study?.outline.length) &&
+    /вопрос|задани|тест|банк/iu.test(sourceTurn.text) ? sourceTurn.text : "";
   const latestDocument = thread?.messages.slice().reverse().find((turn) => turn.artifact)?.id;
   const suggestion = (text: string) => {
     setMessage(text);
@@ -1073,7 +1077,12 @@ export default function AssistantChat({
             {(files.length > 0 || Boolean(thread?.materials?.length)) && !message.trim() && !isWorking && (
               <Button disabled={busy || loading}
                 onClick={() => suggestion("Составь банк из 10 заданий по всем загруженным материалам. Перепроверь каждое задание.")}>
-                Банк заданий
+                Банк из 10 заданий
+              </Button>
+            )}
+            {originalTask && !message.trim() && !isWorking && (
+              <Button disabled={busy || loading} onClick={() => suggestion(originalTask)}>
+                Повторить исходное задание
               </Button>
             )}
             {qwenOnline && (

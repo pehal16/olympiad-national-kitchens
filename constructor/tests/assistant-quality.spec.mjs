@@ -551,3 +551,23 @@ test("HTML embeds provider PNG only and HTML and Word render bounded formulas", 
   const body = strFromU8(unzipSync(word.bytes)["word/document.xml"]);
   assert.match(body, /<m:oMath>.*<m:f>/);
 });
+
+test("editing a previous reply preserves the middle through both context windows", () => {
+  const request = "Сократи этот текст и оставь все цифры.";
+  const previous = "Вступление. ".repeat(110) + "Из 76 работ принято 68." + " Заключение.".repeat(130);
+  const history = historyContext([{role:"user", text:"Подготовь отчёт."},{role:"assistant", text:previous}], request);
+  const prompt = qwenChatRequest({message:request,history});
+  assert.equal(prompt.messages.at(-2).content, previous);
+  assert.equal(prompt.messages.at(-1).content, request);
+});
+
+test("general answers keep every part and retry a promise instead of returning it",async()=>{
+ const message="Что такое метафора? Приведи три примера и объясни каждый.";
+ const prompt=qwenChatRequest({message});
+ assert.doesNotMatch(prompt.messages[0].content,/Ответь одним абзацем/);
+ const answer="Подробный пример. ".repeat(310)+"Последний пример.";
+ let calls=0;
+ const reply=await recoverChatAnswer({message},{signal:new AbortController().signal,setStage(){}},{},{qwen:async()=>++calls===1?"Конечно, сейчас сделаю!":answer});
+ assert.equal(calls,2);
+ assert.equal(reply.text,answer);
+});

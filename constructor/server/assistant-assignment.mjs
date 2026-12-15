@@ -11,6 +11,7 @@ import { quizHtml } from "./assistant-quiz-html.mjs";
 
 const letters = "АБВГДЕЖЗ";
 const types = [
+  "long_text",
   "single_choice",
   "multiple_choice",
   "matching",
@@ -151,6 +152,8 @@ function choices(items) {
 
 function fromProject(question) {
   const { config, key, type, title, maxScore } = question;
+  if (type === "long_text")
+    return { type, prompt: title, maxScore, explanation: question.explanation };
   const rows = config?.options ?? config?.items;
   if (!Array.isArray(rows) || !key) return null;
   const index = (id) => rows.findIndex((entry) => entry.id === id);
@@ -188,8 +191,25 @@ export function assignmentFromWork(work, project = false) {
     for (const item of group.questions) {
       const q = project ? fromProject(item) : item;
       if (!q || !types.includes(q.type) || questions.length >= 40) return null;
-      const prompt = clean(q.prompt, 2000),
-        items = choices(q.items);
+      const score = q.maxScore ?? q.points ?? 2;
+      if (!Number.isFinite(score) || score <= 0 || score > 10000) return null;
+      const prompt = clean(q.prompt, 2000);
+      if (q.type === "long_text") {
+        if (!prompt) return null;
+        questions.push({
+          type: q.type,
+          heading,
+          instructions,
+          prompt,
+          score,
+          items: [],
+          targets: [],
+          answer: [],
+          modelAnswer: clean(q.explanation, 2000),
+        });
+        continue;
+      }
+      const items = choices(q.items);
       const map = ["matching", "classification"].includes(q.type);
       const targets = map ? choices(q.targets) : [];
       const answer = q.answer;
@@ -211,8 +231,6 @@ export function assignmentFromWork(work, project = false) {
         (q.type !== "classification" && new Set(answer).size !== answer.length)
       )
         return null;
-      const score = q.maxScore ?? q.points ?? 2;
-      if (!Number.isFinite(score) || score <= 0 || score > 10000) return null;
       const order = printedPositions(items.length, answer);
       const reorder = q.type === "ordering" || q.type === "matching";
       questions.push({
@@ -231,18 +249,25 @@ export function assignmentFromWork(work, project = false) {
       });
     }
   }
-  return questions.length ? { title, questions } : null;
+  const minutes =
+    project && groups.length === 1 ? groups[0].seconds / 60 : work.minutes;
+  const timed = Number.isInteger(minutes) && minutes > 0 && minutes <= 600;
+  return questions.length
+    ? { title, questions, ...(timed ? { minutes } : {}) }
+    : null;
 }
 
 function letter(index) {
   return (letters + "ИКЛМ")[index];
 }
 export function keyText(q) {
+  if (q.type === "long_text") return q.modelAnswer || "Оценивает преподаватель";
   if (q.targets.length)
     return q.answer.map((n, i) => letter(i) + " → " + (n + 1)).join(", ");
   return q.answer.map(letter).join(q.type === "ordering" ? " → " : ", ");
 }
 export const directions = {
+  long_text: "Дайте развёрнутый ответ. Его проверит преподаватель",
   single_choice: "Выберите один ответ",
   multiple_choice: "Выберите все верные ответы",
   ordering: "Укажите правильную последовательность",
@@ -266,6 +291,8 @@ function worksheet(data, keys, formula) {
         Number(data.questions.reduce((n, q) => n + q.score, 0).toFixed(2)),
       keep,
     );
+  if (data.minutes)
+    body += p("Время выполнения — " + data.minutes + " мин.", keep);
   const keyRows = [];
   for (const [index, q] of data.questions.entries()) {
     const last = data.questions[index - 1];
@@ -297,13 +324,17 @@ function worksheet(data, keys, formula) {
     }
     if (q.targets.length)
       body += p(q.targets.map((t, i) => i + 1 + ") " + t).join("     "), keep);
-    body += p(
-      "Ответ  " +
-        (q.targets.length
-          ? q.items.map((_, i) => letter(i) + " ____").join("  ")
-          : "_______________________________"),
-      '<w:keepLines/><w:spacing w:before="45" w:after="65"/>',
-    );
+    if (q.type === "long_text") {
+      for (let line = 0; line < 5; line++)
+        body += p("_".repeat(62), line < 4 ? keep : "");
+    } else
+      body += p(
+        "Ответ  " +
+          (q.targets.length
+            ? q.items.map((_, i) => letter(i) + " ____").join("  ")
+            : "_______________________________"),
+        '<w:keepLines/><w:spacing w:before="45" w:after="65"/>',
+      );
     keyRows.push(
       p(
         num +

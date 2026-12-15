@@ -32,6 +32,9 @@ h3{font-size:1.12rem}
 .group{margin:0 0 10px;font-weight:600}
 .intro{margin:0 0 16px}
 .hint{margin:10px 0 20px}
+textarea{font:inherit;width:100%;padding:14px;resize:vertical;border-radius:12px;border:1px solid #76938a;color:inherit}
+#timer{font-weight:700;font-variant-numeric:tabular-nums}
+#review article p:last-of-type{white-space:pre-wrap}
 button,input,select{font:inherit;accent-color:var(--accent)}
 button,select{min-height:44px;background:white;color:var(--text);border:1px solid var(--line);border-radius:11px;padding:10px 18px;font-weight:600;cursor:pointer}
 button:disabled{opacity:.42;cursor:default}
@@ -75,8 +78,26 @@ const byId=id=>document.getElementById(id);
 const cards=[...document.querySelectorAll("[data-task]")];
 const buttons=[...byId("numbers").children];
 const total=cards.length;
-let current=0;
+let current=0,interval,deadline;
+const start=byId("start");
+function begin(){
+  if(!start)return;
+  start.hidden=true;
+  byId("layout").hidden=false;
+  deadline=Date.now()+Number(start.dataset.minutes)*60000;
+  function tick(){
+    const remaining=Math.ceil((deadline-Date.now())/1000);
+    if(remaining<=0){finish(true);return;}
+    byId("timer").textContent="Осталось "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");
+  }
+  interval=setInterval(tick,250);
+  tick();
+  show(0);
+}
+if(start)start.addEventListener("click",begin);
 function selections(card){
+  const text=card.querySelector("textarea");
+  if(text)return text.value.trim()?[text.value.trim()]:[];
   const selects=[...card.querySelectorAll("select")];
   if(selects.length)return selects.map(node=>node.value===""?-1:Number(node.value));
   return [...card.querySelectorAll("input:checked")].map(node=>Number(node.value));
@@ -115,6 +136,8 @@ function show(index,focus=true){
   }
 }
 function format(card,a){
+  if(!a.length||a.includes(-1))return "Нет полного ответа";
+  if(card.dataset.type==="long_text")return a[0];
   const labels="АБВГДЕЖЗИКЛМ";
   const values=[...card.querySelectorAll("label span:nth-child(2)")].map(el=>el.innerText);
   if(card.dataset.type==="ordering")
@@ -122,26 +145,29 @@ function format(card,a){
   if(card.querySelector("select"))return a.map((n,i)=>values[i]+" → "+card.querySelector("select").options[n+1].text.replace(/^[0-9]+[.] /,"")).join(", ");
   return a.map(index=>labels[index]+") "+values[index]).join(", ");
 }
-function finish(){
+function finish(expired=false){
   const skip=cards.findIndex(card=>issue(card));
-  if(skip>=0){
+  if(skip>=0&&!expired){
     show(skip);
     byId("notice").textContent="Задание "+(skip+1)+". "+issue(cards[skip]);
     byId("notice").scrollIntoView({block:"nearest"});
     return;
   }
-  let earned=0, possible=0, correct=0;
+  clearInterval(interval);
+  if(start)byId("timer").textContent="";
+  let earned=0, possible=0, correct=0, manual=0;
   byId("review").replaceChildren();
   cards.forEach((card,i)=>{
     const a=selections(card);
-    const ok=JSON.stringify(a)===card.dataset.answer;
+    const written=card.dataset.type==="long_text";
+    const ok=!written&&JSON.stringify(a)===card.dataset.answer;
     const points=Number(card.dataset.score);
-    possible+=points;
+    if(written)manual++;else possible+=points;
     if(ok){earned+=points;correct++;}
     const row=document.createElement("article");
     const status=document.createElement("strong");
-    status.className=ok?"right":"wrong";
-    status.textContent=(i+1)+". "+(ok?"Верно":"Ошибка");
+    status.className=written?"":ok?"right":"wrong";
+    status.textContent=(i+1)+". "+(written?(a.length?"Проверит преподаватель":"Нет ответа"):ok?"Верно":"Ошибка");
     const prompt=document.createElement("p");
     prompt.append(...[...card.querySelector("h2").childNodes].map(n=>n.cloneNode(true)));
     const reply=document.createElement("p");
@@ -152,26 +178,27 @@ function finish(){
     byId("review").append(row);
   });
   const decimal=n=>Number(n.toFixed(2)).toLocaleString("ru-RU");
-  byId("percent").textContent=Math.round(earned*100/possible)+"%";
-  byId("result").textContent="Верных ответов — "+correct+" из "+total+". Баллы — "+decimal(earned)+" из "+decimal(possible)+".";
+  byId("percent").textContent=possible?Math.round(earned*100/possible)+"%":"";
+  byId("result").textContent=(possible?"Верных ответов — "+correct+" из "+(total-manual)+". Баллы — "+decimal(earned)+" из "+decimal(possible)+".":"")+(manual?" Заданий с ручной проверкой — "+manual+". Передайте результат преподавателю.":"");
   byId("layout").hidden=true;
   byId("summary").hidden=false;
-  byId("stat").textContent="Тест завершён";
+  byId("stat").textContent=expired?"Время вышло. Тест завершён":"Тест завершён";
   byId("resultTitle").focus({preventScroll:true});
   window.scrollTo(0,0);
 }
-byId("sheet").addEventListener("change",()=>{byId("notice").textContent="";update();});
+byId("sheet").addEventListener("input",()=>{byId("notice").textContent="";update();});
 buttons.forEach((button,i)=>button.addEventListener("click",()=>show(i)));
 byId("back").addEventListener("click",()=>show(Math.max(0,current-1)));
 byId("next").addEventListener("click",()=>current===total-1?finish():show(current+1));
 byId("print").addEventListener("click",()=>window.print());
 byId("retry").addEventListener("click",()=>{
+  document.querySelectorAll("textarea").forEach(t=>t.value="");
   document.querySelectorAll("input").forEach(i=>i.checked=false);
   document.querySelectorAll("select").forEach(i=>i.selectedIndex=0);
   byId("summary").hidden=true;
   byId("layout").hidden=false;
   byId("review").replaceChildren();
-  show(0);
+  if(start)begin();else show(0);
   window.scrollTo(0,0);
 });
 show(0,false);
@@ -183,50 +210,53 @@ export function quizHtml(data, formula, showKeys, directions) {
   const html = data.questions
     .map((q, i) => {
       const ordering = q.type === "ordering";
-      const choices = q.items
-        .map((item, k) => {
-          const label =
-            '<span class="letter">' +
-            "АБВГДЕЖЗИКЛМ"[k] +
-            "</span><span>" +
-            render(item) +
-            "</span>";
-          if (ordering || q.targets.length) {
-            const targets = ordering
-              ? q.items.map((_, j) => "Место " + (j + 1))
-              : q.targets;
-            const options = targets
-              .map(
-                (value, j) =>
-                  '<option value="' +
-                  j +
-                  '">' +
-                  (ordering ? "" : j + 1 + ". ") +
-                  escapeMarkup(value) +
-                  "</option>",
-              )
+      const choices =
+        q.type === "long_text"
+          ? '<textarea rows="7" maxlength="5000" aria-label="Ваш развёрнутый ответ" placeholder="Напишите ответ здесь"></textarea>'
+          : q.items
+              .map((item, k) => {
+                const label =
+                  '<span class="letter">' +
+                  "АБВГДЕЖЗИКЛМ"[k] +
+                  "</span><span>" +
+                  render(item) +
+                  "</span>";
+                if (ordering || q.targets.length) {
+                  const targets = ordering
+                    ? q.items.map((_, j) => "Место " + (j + 1))
+                    : q.targets;
+                  const options = targets
+                    .map(
+                      (value, j) =>
+                        '<option value="' +
+                        j +
+                        '">' +
+                        (ordering ? "" : j + 1 + ". ") +
+                        escapeMarkup(value) +
+                        "</option>",
+                    )
+                    .join("");
+                  return (
+                    '<label class="pair">' +
+                    label +
+                    '<select required><option value="">Выберите…</option>' +
+                    options +
+                    "</select></label>"
+                  );
+                }
+                return (
+                  '<label class="choice">' +
+                  label +
+                  '<input autocomplete="off" type="' +
+                  (q.type === "multiple_choice" ? "checkbox" : "radio") +
+                  '" name="q' +
+                  i +
+                  '" value="' +
+                  k +
+                  '"></label>'
+                );
+              })
               .join("");
-            return (
-              '<label class="pair">' +
-              label +
-              '<select required><option value="">Выберите…</option>' +
-              options +
-              "</select></label>"
-            );
-          }
-          return (
-            '<label class="choice">' +
-            label +
-            '<input autocomplete="off" type="' +
-            (q.type === "multiple_choice" ? "checkbox" : "radio") +
-            '" name="q' +
-            i +
-            '" value="' +
-            k +
-            '"></label>'
-          );
-        })
-        .join("");
       const answer = ordering
         ? q.items.map((_, k) => q.answer.indexOf(k))
         : q.answer;
@@ -270,7 +300,7 @@ export function quizHtml(data, formula, showKeys, directions) {
         '">' +
         choices +
         "</div>" +
-        (showKeys
+        (showKeys && q.type !== "long_text"
           ? '<template><p class="right">Верный ответ — ' +
             render(correct) +
             "</p></template>"
@@ -279,14 +309,16 @@ export function quizHtml(data, formula, showKeys, directions) {
       );
     })
     .join("");
+  const timed =
+    Number.isInteger(data.minutes) && data.minutes > 0 && data.minutes <= 600;
   const hash = createHash("sha256").update(script).digest("base64");
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>${escapeMarkup(data.title)}</title><style>${css}</style></head>
-<body><main><header><h1>${render(data.title)}</h1><p id="stat" role="status">Выполнено 0 из ${count}</p><progress id="progress" value="0" max="${count}" aria-label="Выполненные задания"></progress></header>
+<body><main><header><h1>${render(data.title)}</h1><p id="stat" role="status">Выполнено 0 из ${count}</p><progress id="progress" value="0" max="${count}" aria-label="Выполненные задания"></progress>${timed ? `<p id="timer" role="timer">Время на работу — ${data.minutes} мин.</p><button id="start" data-minutes="${data.minutes}">Начать тест</button>` : ""}</header>
 <noscript>Для прохождения теста откройте файл в браузере с включённым JavaScript.</noscript>
-<div id="layout"><section id="sheet" aria-label="Задание">${html}
+<div id="layout"${timed ? " hidden" : ""}><section id="sheet" aria-label="Задание">${html}
 <p id="notice" role="alert"></p><div class="actions"><button id="back">← Назад</button><button class="primary" id="next">Далее →</button></div></section>
 <aside aria-label="Навигация по заданиям"><h3>Задания</h3><nav id="numbers">${data.questions.map((_, i) => "<button>" + (i + 1) + "</button>").join("")}</nav>
 <div class="legend"><i></i>Ответ дан</div></aside></div>

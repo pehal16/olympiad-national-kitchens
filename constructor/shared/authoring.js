@@ -63,6 +63,7 @@ export function assistantQuestions(draft) {
 export function assistantRounds(groups) {
   return groups.map((group) => ({
     ...round(group.title),
+    seconds: group.seconds || 0,
     instructions: group.instructions || "",
     questions: group.questions.map((item) => {
       const q = blankQuestion(item.type);
@@ -86,6 +87,10 @@ export function assistantRounds(groups) {
             .join("\n"),
         )
         .join("\n\n");
+      if (item.type === "long_text") {
+        q.rubric[0].maxScore = q.maxScore;
+        return q;
+      }
       if (item.type === "single_choice") {
         q.config.options = items;
         q.key = { optionId: items[item.answer[0]].id };

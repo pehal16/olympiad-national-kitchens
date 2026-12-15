@@ -1,5 +1,5 @@
 import { clips } from "./assistant-documents.mjs";
-import { conversationExcerpt } from "../shared/assistant-chat.mjs";
+import { conversationExcerpt, followupLimit } from "../shared/assistant-chat.mjs";
 
 const stop = new Set([
   "укажи",
@@ -130,7 +130,7 @@ export function retrieveExcerpts(
 
 export function historyContext(messages, request = "") {
   return messages.slice(-40).map(({ role, text }, i, all) => {
-    const limit = i >= all.length - 12 ? 1350 : 340;
+    const limit = followupLimit(request, all.length - i) || (i >= all.length - 12 ? 1350 : 340);
     return { role, text: conversationExcerpt(text, limit, request) };
   });
 }

@@ -122,7 +122,12 @@ test("bank rejects wrong, unreviewed, ambiguous, unsupported and repeated items 
   for (const field of ["clear", "unique", "grounded"])
     assert.ok(!check({ ...question, check: { ...correct, [field]: false } }));
   assert.ok(!check({ ...question, check: null }));
-  assert.ok(!check({ ...question, prompt: "В каком приборе измеряют температуру воды?" }));
+  assert.ok(
+    !check({
+      ...question,
+      prompt: "В каком приборе измеряют температуру воды?",
+    }),
+  );
   assert.ok(!check({ ...question, correct: 2 }));
   assert.ok(
     !check({ ...question, quote: "Придуманное подтверждение для ответа." }),
@@ -184,4 +189,143 @@ test("a failed independent check triggers replacement with a new blind review", 
     readBank(result, documents, 1).work.groups[0].questions.length,
     1,
   );
+});
+
+import { priorStudy } from "../shared/assistant-bank.mjs";
+import { assistantRounds } from "../shared/authoring.js";
+
+test("retain student level, language, duration and the requested mix, without counting options or time", () => {
+  const en = [
+    {
+      title: "English.pdf",
+      pages: [
+        {
+          locator: "1",
+          text: "English for learners. Workers exchange information with their colleagues.",
+        },
+      ],
+    },
+  ];
+  const plan = bankRequest(
+    "Сделай 40 тестов с 4 вариантами ответа, время выполнения 30 минут, уровень языка А-2-В1",
+    true,
+    true,
+    false,
+    en,
+  );
+  assert.deepEqual(plan, {
+    count: 40,
+    minutes: 30,
+    level: "A2–B1",
+    english: true,
+    invalid: false,
+  });
+  assert.equal(
+    bankRequest("Сделай на русском 4 теста по документу", true, true, false, en)
+      .english,
+    undefined,
+  );
+  for (const command of [
+    "Сделай 5 тестовых заданий, и 5 вопросов с развёрнутым ответом по лекциям",
+    "10 вопросов, из них 5 открытых",
+    "5 с выбором и 5 с развёрнутым",
+    "Составь 5 тестов и пять открытых вопорсов",
+  ]) {
+    assert.deepEqual(
+      bankRequest(command, true, true),
+      { count: 10, invalid: false, written: 5 },
+      command,
+    );
+  }
+  assert.equal(
+    bankRequest("Сколько из них содержат 5 вопросов?", true, true),
+    null,
+  );
+  assert.ok(
+    bankRequest("Сделай 39 тестов и 3 открытых вопроса", true, true).invalid,
+  );
+  assert.ok(
+    bankRequest("Сделай 5 вопросов, из них 7 открытых", true, true).invalid,
+  );
+});
+
+test("repeat uses only the same file IDs and new prompts still undergo a second review", async () => {
+  const text =
+    "Термометр устанавливают в тени, чтобы солнце не нагревало прибор.";
+  const docs = [
+    {
+      ...documents[0],
+      sourceId: "file-a",
+      pages: [{ ...page, text: quote + " " + text }],
+    },
+  ];
+  const outline = [
+    { file: 0, locator: "с. 1", topic: "Наблюдения за погодой", usable: true },
+  ];
+  const thread = {
+    messages: [{ sources: [{ id: "file-a" }] }, { study: { outline } }],
+  };
+  assert.equal(priorStudy(thread, [{ ...docs[0], sourceId: "other" }]), null);
+  const bank = { count: 2, written: 1, minutes: 30 };
+  const runtime = {
+    signal: new AbortController().signal,
+    deadline: Date.now() + 60000,
+    setStage() {},
+    priorStudy: priorStudy(thread, docs),
+  };
+  const calls = [];
+  const result = await buildBank(
+    { bank, message: "Тест и развёрнутый вопрос" },
+    docs,
+    [],
+    runtime,
+    async (name, system, data, schema) => {
+      calls.push(name);
+      if (name === "draft") {
+        assert.equal(schema.properties.questions.maxItems, 1);
+        if (calls.length === 1)
+          return {
+            questions: [
+              {
+                source: 1,
+                prompt: question.prompt,
+                options: question.options,
+                correct: 1,
+              },
+            ],
+          };
+        return {
+          questions: [
+            {
+              source: data.sources.find((s) => s.text === text).source,
+              prompt: "Объясните, почему термометр устанавливают в тени.",
+              modelAnswer: "Солнце нагревает прибор и влияет на показания.",
+            },
+          ],
+        };
+      }
+      assert.equal(name, "verify");
+      assert.equal(data.questions[0].correct, undefined);
+      return {
+        checks: [
+          { index: 1, ...correct, correct: data.questions[0].options ? 4 : 0 },
+        ],
+      };
+    },
+  );
+  assert.deepEqual(calls, ["draft", "verify", "draft", "verify"]);
+  const { work } = readBank(result, docs, bank);
+  const [round] = assistantRounds(work.groups);
+  assert.equal(round.seconds, 1800);
+  assert.deepEqual(
+    round.questions.map((q) => q.grading),
+    ["automatic", "manual"],
+  );
+  assert.equal(
+    round.questions[1].rubric[0].maxScore,
+    round.questions[1].maxScore,
+  );
+  assert.match(round.questions[1].source, /с\. 1/);
+  result.questions[1].check.grounded = false;
+  assert.equal(readBank(result, docs, bank).work.groups[0].questions.length, 1);
 });

@@ -263,6 +263,14 @@ export function printedPositions(size, answer) {
 }
 
 function questionExport(question, number) {
+  if (question?.type === "long_text") {
+    const prompt = content(question.prompt, 650);
+    const example = content(question.explanation, 500);
+    return prompt ? {
+      input: [number + ". " + prompt, "Дайте развёрнутый ответ."],
+      key: number + ". " + (example || "Оценивает преподаватель"),
+    } : null;
+  }
   if (
     !["single_choice", "ordering", "matching", "classification"].includes(
       question?.type,

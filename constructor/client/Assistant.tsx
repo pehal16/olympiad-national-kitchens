@@ -17,7 +17,7 @@ type Source = {
 type Item = {
   title: string;
   prompt: string;
-  type: "single_choice" | "matching" | "ordering" | "classification";
+  type: "long_text" | "single_choice" | "matching" | "ordering" | "classification";
   items: string[];
   targets: string[];
   answer: number[];
@@ -39,6 +39,7 @@ type Group = {
   issues?: { index: number; message: string }[];
 };
 export type Work = {
+  minutes?: number;
   title: string;
   placement: Placement;
   groups: Group[];
@@ -94,6 +95,7 @@ const sourceKinds: Record<string, string> = {
   catalog: "Каталог или ссылка для поиска",
 };
 const types = {
+  long_text: "Развёрнутый ответ",
   single_choice: "Один ответ",
   matching: "Соответствие",
   ordering: "Последовательность",
@@ -129,6 +131,7 @@ function SourceQuote({ source }: { source: Source }) {
 }
 
 function Answer({ item }: { item: Item }) {
+  if (item.type === "long_text") return <p className="muted">Пример ответа для преподавателя</p>;
   if (item.type === "ordering") {
     return (
       <ol>
@@ -171,6 +174,7 @@ export function AssistantPreview({ work }: { work: Work }) {
   return (
     <>
       <h3>{work.title}</h3>
+      {work.minutes ? <p>Время на всю работу — {work.minutes} мин.</p> : null}
       <p className="muted">Посмотрите ключи и источники перед сохранением.</p>
       {work.warnings?.length ? (
         <ul className="muted">

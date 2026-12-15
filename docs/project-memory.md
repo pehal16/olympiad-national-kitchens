@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-15
 
+## Chat follow-ups and mixed assessments (2026-12-15)
+
+- The cabinet and iRU share the assignment plan. Separate counts for choice and written questions are added, while «из них» indicates a subset. Minutes, option counts and CEFR levels are separate. A timed assignment has one round for all files, with a single deadline. New drafts can be incomplete when items fail review. Compare the delivered counts before issuing the work.
+- Long, English and mixed requests use numbered source passages. Each batch has a bounded output schema. A second model call solves questions with rotated options and no key, or reviews the proposed written answer against the quotation. The cabinet checks evidence and answer mapping again. A repeated request can reuse the outline only for the same source IDs in order and matching locations. This is automated review, not pedagogical approval.
+- Written responses require manual grading. Student Word and offline HTML exclude sample answers. The timed HTML starts on a click and reports automatic points separately. It is an offline practice file, not a protected exam. «Повторить исходное задание» puts the original attachment request back in the composer for editing.
+- Chat revision requests retain more of the preceding exchange through both history windows. A bare promise triggers a retry. Complete conversational replies have a 16,000-character transport limit. Update the iRU worker together with shared assistant-bank, assistant-chat and assistant-artifact modules. Keep source documents and history local.
+
 ## Shared teacher registration and cabinet domain (2026-12-15)
 
 - «Педагоги» and delegated «Приглашения» support a single account or 10–20 separate registrations within 72 hours. Group members enter their own name, login and password. Invitations store a hashed token, issuer and limit. The existing used integer counts completed registrations. Older records default to one use. The transaction rechecks availability after password hashing. Issuers can refresh counts and close registration without disabling existing accounts.

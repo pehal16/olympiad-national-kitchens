@@ -240,3 +240,77 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+const timed = assignmentFromWork({
+  title: "Проверочная работа",
+  minutes: 30,
+  groups: [
+    {
+      questions: [
+        work.groups[0].questions[0],
+        {
+          type: "long_text",
+          prompt: "Почему выбрали эту единицу длины?",
+          explanation: "Эталон для проверяющего",
+        },
+      ],
+    },
+  ],
+});
+
+test("timed worksheet reserves space for written answers and keeps samples out of student files", async () => {
+  const xml = async (variant) =>
+    strFromU8(
+      unzipSync((await assignmentDownload(timed, variant)).bytes)[
+        "word/document.xml"
+      ],
+    );
+  const student = await xml("student");
+  assert.match(student, /30 мин/);
+  assert.match(student, /_{60}/);
+  assert.doesNotMatch(student, /Эталон для проверяющего/);
+  assert.match(await xml("teacher"), /Эталон для проверяющего/);
+  for (const variant of ["quiz", "score"])
+    assert.doesNotMatch(
+      (await assignmentDownload(timed, variant)).bytes.toString(),
+      /Эталон для проверяющего/,
+    );
+});
+test(
+  "timed offline test starts on demand, grades only objective questions, handles timeouts and retry",
+  { skip: !executablePath || !existsSync(executablePath) },
+  async (t) => {
+    const browser = await chromium.launch({ executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({
+      offline: true,
+      viewport: { width: 360, height: 800 },
+    });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.clock.install();
+    await page.setContent(
+      (await assignmentDownload(timed, "quiz")).bytes.toString(),
+    );
+    assert.equal(await page.locator("#layout").isVisible(), false);
+    await page.locator("#start").click();
+    await page.locator("input").nth(1).check();
+    await page.locator("#next").click();
+    await page.locator("textarea").fill("<b>Мой ответ</b>");
+    await page.locator("#next").click();
+    assert.equal(await page.locator("#percent").innerText(), "100%");
+    assert.match(await page.locator("#result").innerText(), /1 из 1/);
+    assert.match(
+      await page.locator("#review").innerText(),
+      /Проверит преподаватель/,
+    );
+    assert.equal(await page.locator("#review b").count(), 0);
+    await page.locator("#retry").click();
+    assert.equal(await page.locator("textarea").inputValue(), "");
+    await page.clock.fastForward(1801000);
+    assert.match(await page.locator("#stat").innerText(), /Время вышло/);
+    assert.equal(await page.locator("#percent").innerText(), "0%");
+    assert.deepEqual(errors, []);
+  },
+);

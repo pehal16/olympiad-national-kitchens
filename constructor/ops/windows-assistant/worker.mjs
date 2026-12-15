@@ -34,7 +34,7 @@ import {
   verificationRequest,
   wantsEvidence,
 } from "../../shared/assistant-evidence.mjs";
-import { buildBank } from "../../shared/assistant-bank.mjs";
+import { buildBank, priorStudy } from "../../shared/assistant-bank.mjs";
 import { assistantReason } from "../../shared/assistant-jobs.mjs";
 import {
   chatMathRequest,
@@ -43,6 +43,7 @@ import {
   isCalculationRequest,
   qwenChatRequest,
   readConversationText,
+  maxChatAnswer,
   readChatDecision,
 } from "../../shared/assistant-chat.mjs";
 import {
@@ -221,10 +222,10 @@ export async function recoverChatAnswer(
       attempt.body, runtime.signal, Math.min(remaining, attempt.timeout),
     ).catch(() => "");
     const answer = readConversationText(raw, input.message);
-    if (answer)
+    if (answer && answer.length + note.length + 2 <= maxChatAnswer)
       return {
         action: "answer",
-        text: [answer.slice(0, 5000), note].filter(Boolean).join("\n\n"),
+        text: [answer, note].filter(Boolean).join("\n\n"),
         backend: attempt.backend,
       };
   }
@@ -957,7 +958,7 @@ async function studyMaterials(input, runtime) {
       options: { temperature, num_ctx: 12288, num_predict: maxTokens },
     }, Math.min(90_000, budget()), runtime.signal).catch(() => null);
   };
-  return buildBank(input, saved.materials, scans, runtime, infer);
+  return buildBank(input, saved.materials, scans, {...runtime,priorStudy:priorStudy(saved,saved.materials)}, infer);
 }
 
 async function generateIntentChat(input, runtime) {
@@ -1049,7 +1050,7 @@ async function generateIntentChat(input, runtime) {
     if (!artifact) {
       const reply = await recoverChatAnswer(context, runtime, { draft: true });
       return reply?.action === "answer"
-        ? { ...reply, text: "Черновик документа\n\n" + reply.text.slice(0, 5000) }
+        ? { ...reply, text: "Черновик документа\n\n" + reply.text.slice(0, maxChatAnswer - 30) }
         : reply;
     }
     const result = { action: "artifact", intent: decision, artifact };
