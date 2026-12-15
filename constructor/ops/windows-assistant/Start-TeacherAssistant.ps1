@@ -194,6 +194,7 @@ if ($Mode -eq 'Install') {
         (Join-Path $PSScriptRoot 'assistant-scan.mjs') = (Join-Path $installedScripts 'assistant-scan.mjs')
         (Join-Path $PSScriptRoot 'Read-AssistantScan.ps1') = (Join-Path $installedScripts 'Read-AssistantScan.ps1')
         (Join-Path $PSScriptRoot '..\..\shared\assistant.mjs') = (Join-Path $app 'shared\assistant.mjs')
+        (Join-Path $PSScriptRoot '..\..\shared\assistant-bank.mjs') = (Join-Path $app 'shared\assistant-bank.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-work.mjs') = (Join-Path $app 'shared\assistant-work.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-chat.mjs') = (Join-Path $app 'shared\assistant-chat.mjs')
         (Join-Path $PSScriptRoot '..\..\shared\assistant-artifact.mjs') = (Join-Path $app 'shared\assistant-artifact.mjs')

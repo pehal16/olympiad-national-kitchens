@@ -177,7 +177,12 @@ export function registerAssistant(
         safeEqual(req.body?.lease || "", job.lease),
       );
       const stage = req.body?.stage;
-      if (active && Object.hasOwn(assistantStages, stage)) job.stage = stage;
+      if (active && Object.hasOwn(assistantStages, stage)) {
+        job.stage = stage;
+        const { block, total } = req.body?.detail || {};
+        if (job.input.bank && Number.isInteger(block) && Number.isInteger(total) &&
+            block >= 1 && block <= total && total <= 5000) job.progress = { block, total };
+      }
       send(res, { active });
     }),
   );
@@ -215,7 +220,7 @@ export function registerAssistant(
         409,
       );
       const input = job.input;
-      job.webImageTask ||= searchAssistantImages(input.imageSearch, req.body?.translation)
+      job.webImageTask ||= searchAssistantImages(input.imageSearch, req.body?.translation, job.excludedImages)
         .catch(() => ({ images: [], unavailable: [], checked: 0 }));
       const result = await job.webImageTask;
       if (job.input === input && job.state === "running") input.webImages = result;
@@ -318,7 +323,7 @@ export function registerAssistant(
       job.chatWorker = supportsChat;
       job.expires =
         Date.now() +
-        (job.work
+        (job.input.bank ? 25 * 60_000 : job.work
           ? workRunMs
           : job.test
             ? testRunMs

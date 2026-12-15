@@ -51,7 +51,8 @@ import {
   mathSource,
 } from "../shared/assistant-math.mjs";
 import { historyContext, priorPublicSources, retrieveExcerpts } from "./assistant-retrieval.mjs";
-import { imageSearchLinks, webImageRequest } from "./assistant-web-images.mjs";
+import { bankRequest, readBank } from "../shared/assistant-bank.mjs";
+import { imageSearchLinks, webImageRequest, nextImageRequest } from "./assistant-web-images.mjs";
 import { fail, id } from "./util.mjs";
 
 const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
@@ -639,7 +640,7 @@ export function registerAssistantChat(
       const text =
         original?.trim() ||
         (incoming.length
-          ? "Составь учебную работу по приложенным лекциям."
+          ? "Изучи приложенные материалы полностью."
           : "");
       fail(text, "Напишите сообщение или прикрепите лекцию.");
       const effort = req.body?.effort;
@@ -736,7 +737,11 @@ export function registerAssistantChat(
         previousPicture,
         history: thread.messages,
       });
-      const imageSearch = !artifactFormat && !illustrate ? webImageRequest(text) : null;
+      const imageSearch = !artifactFormat && !illustrate
+        ? (!incoming.length && nextImageRequest(text, lastResponse)) || webImageRequest(text) : null;
+      const excludedImages = imageSearch?.more ? thread.messages.flatMap((turn) =>
+        turn.imageSearchLinks?.[0]?.url === imageSearchLinks(imageSearch.query)[0]?.url
+          ? (turn.webImages || []).flatMap(({ page, preview }) => [page, preview]) : []) : [];
       const wantsImage = !imageSearch && !artifactFormat && imageIntent({ message: text });
       const unanswered = thread.clarification;
       const choosesFormat =
@@ -758,7 +763,10 @@ export function registerAssistantChat(
         : incoming.length
           ? incoming
           : thread.materials || [];
-      const reconciliation = reconciliationMode(text, documents.filter(({ sourceId }) => sourceId).length,
+      const bank = !imageSearch && !illustrate &&
+        bankRequest(text, documents.length > 0, Boolean(incoming.length), Boolean(lastResponse?.study));
+      fail(!bank?.invalid, "Укажите от 1 до 40 заданий для банка.");
+      const reconciliation = !bank && reconciliationMode(text, documents.filter(({ sourceId }) => sourceId).length,
         previousReport, Boolean(incoming.length), Boolean(lastResponse?.comparison));
       const normalizedMessage = normalize(text);
       const materialContext = Boolean(incoming.length) || referencesChatMaterial(text) ||
@@ -784,6 +792,7 @@ export function registerAssistantChat(
       const searchText = followupSearch(thread, text, clarification);
       if (
         clarification?.kind === "work" &&
+        !bank &&
         !reconciliation &&
         !artifactFormat &&
         !wantsImage &&
@@ -806,6 +815,7 @@ export function registerAssistantChat(
       const recentMessages = historyContext(thread.messages, text);
       const job = enqueue({
         actor: user.id,
+        excludedImages,
         documents,
         chat: {
           threadId: thread.id,
@@ -822,7 +832,8 @@ export function registerAssistantChat(
           intentV2: true,
           ...(effort ? { effort } : {}),
           ...(imageSearch ? { imageSearch } : {}),
-          ...(webSearch && !reconciliation && !imageSearch ? { webSearch: true, webPriorSources: priorPublicSources(lastResponse, text) } : {}),
+          ...(bank ? { bank } : {}),
+          ...(webSearch && !bank && !reconciliation && !imageSearch ? { webSearch: true, webPriorSources: priorPublicSources(lastResponse, text) } : {}),
           ...(reconciliation ? { reconciliation, previousReport } : {}),
           materialContext,
           ...(lastResponse ? { recentCabinetWork: Boolean(
@@ -1041,19 +1052,39 @@ export function registerAssistantChat(
       const thread = await jobThread(job);
       const user = ownerOf(job);
       if (!thread || !user) return false;
+      if (job.input.bank) {
+        const { count } = job.input.bank;
+        if (value?.action !== "bank") {
+          await settle(job, "Не удалось завершить разбор файлов на компьютере колледжа. Повторите запрос.", {}, { retry: job.input.message });
+          return false;
+        }
+        const { text, work, study } = readBank(value, job.documents, count);
+        const format = artifactIntent(job.input);
+        const artifact = work && format && artifactFromWork(work, format, {
+          includeKeys: !/без (?:ответ|ключ)|для (?:студент|ученик)/iu.test(job.input.message),
+        });
+        await settle(job, text + (work && format && !artifact ? "\nЧерновик превысил размер экспорта." : ""), work ? {
+          proposal: { id: id("proposal"), action: "create", work },
+          lastWork: { ...summaryOfWork(work), state: "draft", turnId: job.replyId,
+            action: "create", instruction: job.input.message },
+        } : {}, { study, ...(artifact ? { artifact } : {}) });
+        return false;
+      }
       if (job.input.imageSearch) {
-        const { query } = job.input.imageSearch;
+        const { query, count, more } = job.input.imageSearch;
         const { images = [], unavailable = [], checked = 0 } = job.input.webImages || {};
         const text = images.length
-          ? 'Изображения по запросу «' + query + '».'
+          ? 'По запросу «' + query + '» найдено ' + (more ? 'ещё ' : '') + images.length + ' из ' + count + '.'
           : !query
             ? 'Укажите тему поиска. Например, «Найди фотографии слоёного теста».'
+            : more && checked
+              ? "Пока нет новых изображений по этой теме. Можно продолжить поиск в Яндексе или Google."
             : checked
               ? 'По запросу «' + query + '» подходящих изображений не нашлось. Уточните тему или размер.'
               : 'Сейчас не удалось получить результаты поиска изображений.';
         await settle(job, [text, unavailable.length ? "Площадки без ответа · " + unavailable.join(", ") + "." : ""].filter(Boolean).join("\n\n"),
           {}, {
-            ...(query ? { imageSearchLinks: imageSearchLinks(query) } : {}),
+            ...(query ? { imageSearchLinks: imageSearchLinks(query), imageRequest: job.input.imageSearch } : {}),
             ...(images.length ? { webImages: images } : query && !checked ? { retry: job.input.message } : {}),
           });
         return false;

@@ -53,6 +53,7 @@ type Turn = {
   artifact?: { title: string; format: "html" | "docx" | "md"; reconciliation?: boolean };
   picture?: Picture;
   pictures?: Picture[];
+  study?: { files: string[]; outline: { file: number; locator: string; topic: string }[] };
   webImages?: WebPicture[];
   imageSearchLinks?: { title: string; url: string }[];
   retry?: string;
@@ -375,20 +376,20 @@ export default function AssistantChat({
     ]);
   }
 
-  async function submit() {
+  async function submit(instruction = message) {
     if (
       busy ||
       loading ||
       isWorking ||
       !status ||
-      (!message.trim() && !files.length)
+      (!instruction.trim() && !files.length)
     )
       return;
     setBusy(true);
     setError("");
     const target = thread?.id;
     const form = new FormData();
-    form.set("instruction", message);
+    form.set("instruction", instruction);
     form.set("projectId", selected);
     if (qwenOnline) {
       form.set("effort", effort);
@@ -734,6 +735,21 @@ export default function AssistantChat({
                 <p>
                   <MathText text={turn.text} />
                 </p>
+                {turn.study?.outline.length ? (
+                  <details className="chat-evidence">
+                    <summary>Разбор материалов по фрагментам · {turn.study.outline.length}</summary>
+                    {turn.study.files.map((file, index) => (
+                      <div key={index}>
+                        <strong>{file}</strong>
+                        <ul>
+                          {turn.study!.outline.filter((part) => part.file === index).map(({ locator, topic }, n) => (
+                            <li key={n}>{locator} · {topic}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </details>
+                ) : null}
                 {turn.imageSearchLinks?.length ? (
                   <nav className="chat-image-search-links" aria-label="Открыть поиск изображений">
                     {turn.imageSearchLinks.map(({ title, url }) => (
@@ -741,6 +757,11 @@ export default function AssistantChat({
                         {title} <ArrowUpRight size={14} />
                       </a>
                     ))}
+                    {turn.id === lastMessage && turn.webImages?.length && !message.trim() && !files.length ? (
+                      <Button disabled={busy || isWorking || !status} onClick={() => void submit("Покажи ещё фотографии")}>
+                        Показать ещё
+                      </Button>
+                    ) : null}
                   </nav>
                 ) : null}
                 {turn.attachments?.length ? (
@@ -916,7 +937,7 @@ export default function AssistantChat({
           {isWorking && (
             <div className="chat-activity" role="status">
               {progress
-                ? `Готовлю и проверяю блок ${progress.block} из ${progress.total}…`
+                ? `${thread?.pending?.stage && ["study", "draft_bank", "check_bank"].includes(thread.pending.stage) ? assistantStages[thread.pending.stage] : "Готовлю и проверяю блок"} ${progress.block} из ${progress.total}…`
                 : thread?.pending?.state === "queued"
                   ? "Запрос в очереди…"
                   : thread?.pending?.stage
@@ -1028,6 +1049,12 @@ export default function AssistantChat({
             >
               <Paperclip size={17} /> Прикрепить файлы
             </Button>
+            {(files.length > 0 || Boolean(thread?.materials?.length)) && !message.trim() && !isWorking && (
+              <Button disabled={busy || loading}
+                onClick={() => suggestion("Составь банк из 10 заданий по всем загруженным материалам. Перепроверь каждое задание.")}>
+                Банк заданий
+              </Button>
+            )}
             {qwenOnline && (
               <>
                 <select

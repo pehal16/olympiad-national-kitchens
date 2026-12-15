@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   imageSearchLinks,
+  nextImageRequest,
   searchAssistantImages,
   webImageRequest,
 } from "../server/assistant-web-images.mjs";
@@ -86,4 +87,40 @@ test("image lookup combines relevant catalogues, applies size and usage constrai
   assert.match(output.images[0].attribution, /CC BY-SA 4\.0/u);
   assert.ok(output.images[0].attribution.includes(output.images[0].page));
   assert.equal(output.images[1].license, "CC0 1.0");
+});
+
+test("photo searches recognize direct requests and a follow-up preserves the selected filters", () => {
+  const request = webImageRequest("Покажи 12 фотографий слоёного теста с источниками");
+  assert.equal(request.query, "слоёного теста");
+  assert.equal(request.count,12);
+  assert.equal(webImageRequest("Нужны фото Луны").query,"Луны");
+  assert.equal(webImageRequest("Найди фотографии в моём файле"),null);
+  const last = {imageRequest:request,imageSearchLinks:imageSearchLinks(request.query)};
+  assert.deepEqual(nextImageRequest("Покажи ещё 4 фотографии",last),{...request,count:4,more:true});
+  assert.equal(nextImageRequest("Ещё",{}),null);
+  assert.equal(nextImageRequest("Найди ещё фотографии Луны",last),null);
+});
+
+test("HTTP 200 busy is retried and an incorrect alternate cut is not returned",async(t)=>{
+  let attempts=0;
+  const file=(name)=>({title:"File:"+name+".jpg",imageinfo:[{
+    mime:"image/jpeg", width:2400,height:1800,descriptionurl:"https://commons.wikimedia.org/wiki/File:"+name+".jpg",
+    thumburl:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/"+name+".jpg/640px-"+name+".jpg",
+    extmetadata:{LicenseShortName:{value:"CC0"}},
+  }]});
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    if(url.hostname==="commons.wikimedia.org"){
+      if(!attempts++) return Response.json({error:{code:"cirrussearch-too-busy-error"}});
+      return Response.json({query:{pages:[file("Strip steak plate"),file("Ribeye steak"),file("New York Strip Steak")]}});
+    }
+    return Response.json({});
+  });
+  const request=webImageRequest("Найди 1 фото стейк стриплойн");
+  const one=await searchAssistantImages(request,"strip steak|ribeye steak");
+  assert.equal(attempts,2);
+  assert.equal(one.images.length,1);
+  const two=await searchAssistantImages({...request,more:true},"strip steak",[one.images[0].page,one.images[0].preview]);
+  assert.equal(two.images.length,1);
+  assert.notEqual(one.images[0].page,two.images[0].page);
+  assert.ok([...one.images,...two.images].every(p=>/strip steak/iu.test(p.title)));
 });

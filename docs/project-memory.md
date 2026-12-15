@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-14
 
+## Source-backed question banks and image lookup recovery
+
+- Uploading files alone in the teacher chat now requests a reading pass. The local worker reads the pending chat's saved materials by owner, thread and pending job. It batches the full extracted text including late pages and OCR, labels each fragment, and reports missing pages instead of treating partial extraction as complete. PDF references are pages, DOCX references are paragraph ranges, and workbooks refer to visible rows. Embedded diagrams and formulas unsupported by the existing parsers still need teacher review.
+- «Банк заданий» prepares a draft of 1–40 single-answer questions (10 by default) on request. The worker samples across usable documents and sections, independently solves each item with reordered choices and no proposed key, and retries rejected candidates. The cabinet checks coverage, the review decision, distinct choices, duplicates, the source quote and support for the answer. Only accepted questions reach the preview and optional Word export. Teacher review and saving remain separate.
+- Image lookup now recognizes additional direct requests, retries busy Commons responses (including HTTP 200 errors), and can resolve Commons images through an article. Search can return up to 24 cards per request. «Показать ещё» reuses the public topic and filters while excluding earlier URLs in the chat. The Yandex and Google links still open external searches.
+
 ## Teacher hours and performance reports (2026-12-14)
 
 - «Ведомости → Отчёты» opens one private, revision-checked teacher_report per teacher and academic year. Semester and annual teaching hours use the same entries. September through December are in the first hours form and January through June are in the second. Actual hours include replacement teaching. The variance compares actual hours with allocated hours less removed hours plus replacements. The annual summary groups by full subject title or activity type and the second table breaks down actual hours by group and month.

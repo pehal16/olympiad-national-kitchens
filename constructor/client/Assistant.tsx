@@ -31,6 +31,7 @@ type Group = {
   workTitle: string;
   questions: Item[];
   reviewed: boolean;
+  bank?: boolean;
   standard?: Source;
   standardStatus: string;
   sources: Source[];
@@ -99,6 +100,7 @@ const types = {
   classification: "Классификация",
 };
 const standardStatus: Record<string, string> = {
+  bank: "Проверка выполнена по приложенным материалам. Соответствие ФГОС отдельно не оценивалось.",
   no_program:
     "Для сверки ФГОС укажите код специальности или приложите ссылку на приказ.",
   ambiguous:
@@ -184,7 +186,7 @@ export function AssistantPreview({ work }: { work: Work }) {
             <p className="muted">{group.workTitle}</p>
           )}
           <p className="muted">
-            {group.reviewed
+            {group.bank ? "Формулировка и ключ каждого вопроса проверены отдельным запросом к модели." : group.reviewed
               ? "Ответы перепроверены моделью."
               : "Повторная проверка моделью не завершилась."}{" "}
             Опора найдена для{" "}
