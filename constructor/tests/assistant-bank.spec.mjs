@@ -493,3 +493,55 @@ test("drafting ignores duplicate passages despite spacing and different question
     [a, b],
   );
 });
+
+test("a direct English item needs both a student-only solution and an independent source check", async () => {
+  const quote = "An architect designs buildings.";
+  const docs = [
+    { title: "English.pdf", pages: [{ locator: "1", text: quote }] },
+  ];
+  const bank = { count: 1, english: true };
+  for (const blindKey of [0, 1, 3]) {
+    let sourceChecks = 0;
+    const result = await buildBank(
+      { bank, message: "Prepare a test" },
+      docs,
+      [],
+      {
+        signal: new AbortController().signal,
+        deadline: Date.now() + 60000,
+        setStage() {},
+      },
+      async (name, system, data) => {
+        if (name === "study") return { notes };
+        if (name === "draft")
+          return {
+            questions: [
+              {
+                source: 1,
+                prompt: "Who designs buildings?",
+                options: ["An architect", "A waiter", "A doctor", "A musician"],
+                correct: 1,
+              },
+            ],
+          };
+        const item = data.questions[0];
+        assert.equal(item.correct, undefined);
+        if (!item.quote) {
+          assert.equal(item.options[2], "An architect");
+          return {
+            checks: [
+              { index: 1, correct: blindKey, reason: "Independent answer." },
+            ],
+          };
+        }
+        sourceChecks++;
+        assert.equal(item.options[3], "An architect");
+        return {
+          checks: [{ ...correct, correct: 4, index: 1, reason: quote }],
+        };
+      },
+    );
+    assert.equal(sourceChecks, blindKey === 3 ? 1 : 0);
+    assert.equal(result.questions.length, sourceChecks);
+  }
+});
