@@ -254,7 +254,7 @@ export function applyArtifactRepair(raw, repair, format) {
 
 const labels = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З"];
 
-function printedPositions(size, answer) {
+export function printedPositions(size, answer) {
   const original = Array.from({ length: size }, (_, index) => index);
   const shifted = [...original.slice(1), original[0]];
   return shifted.every((position, index) => position === answer[index])
@@ -402,12 +402,12 @@ const entities = {
   '"': "&quot;",
   "'": "&apos;",
 };
-const escapeMarkup = (value) =>
+export const escapeMarkup = (value) =>
   value.replace(/[&<>"']/gu, (character) => entities[character]);
 const formulaPattern =
   /\\\(([\s\S]{1,900}?)\\\)|\\\[([\s\S]{1,900}?)\\\]|\$\$([\s\S]{1,900}?)\$\$/gu;
 
-function withFormulas(value, literal, formula) {
+export function withFormulas(value, literal, formula) {
   if (!formula) return literal(value);
   let offset = 0;
   let result = "";
@@ -556,9 +556,9 @@ const wordRels =
 const wordMime =
   "application/vnd.openxmlformats-officedocument.wordprocessingml";
 
-function wordParagraph(value, style = "", list = false, bold = false, formula) {
+export function wordParagraph(value, style = "", list = false, bold = false, formula, extra = "") {
   const properties =
-    (style ? '<w:pStyle w:val="' + style + '"/>' : "") +
+    (style ? '<w:pStyle w:val="' + style + '"/>' : "") + extra +
     (list ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : "");
   const run = (text) =>
     "<w:r>" +
@@ -609,7 +609,7 @@ function wordTable({ headers, rows }, formula) {
   );
 }
 
-function wordParts({ title, summary, sections }, formula, references) {
+export function wordParts({ title, summary, sections }, formula, references, worksheetBody) {
   const links = references.map(({ title, url }, index) => ({
     id: "source" + (index + 1),
     label: "[" + (index + 1) + "] " + title,
@@ -621,7 +621,7 @@ function wordParts({ title, summary, sections }, formula, references) {
       '<w:t xml:space="preserve">' + escapeMarkup(label) + "</w:t></w:r></w:hyperlink></w:p>",
     ).join("")
     : "";
-  const body =
+  const body = worksheetBody ?? (
     wordParagraph(title, "Title", false, false, formula) +
     (summary ? wordParagraph(summary, "Subtitle", false, false, formula) : "") +
     sections
@@ -638,7 +638,7 @@ function wordParts({ title, summary, sections }, formula, references) {
             .join("") +
           (table ? wordTable(table, formula) : ""),
       )
-      .join("") + sources;
+      .join("") + sources);
   return {
     "[Content_Types].xml":
       xml +
@@ -772,7 +772,7 @@ function officeFormula(root, $) {
   );
 }
 
-async function formulaRenderer(artifact) {
+export async function formulaRenderer(artifact) {
   if (!JSON.stringify(artifact).match(/\\\\[([]|\$\$/u)) return undefined;
   const { default: katex } = await import("katex");
   const parser = artifact.format === "docx" ? await import("cheerio") : null;

@@ -51,6 +51,7 @@ import {
   mathSource,
 } from "../shared/assistant-math.mjs";
 import { historyContext, priorPublicSources, retrieveExcerpts } from "./assistant-retrieval.mjs";
+import { assignmentDownload, assignmentFromWork, assignmentIntent, creationText, variants } from "./assistant-assignment.mjs";
 import { bankRequest, readBank } from "../shared/assistant-bank.mjs";
 import { imageSearchLinks, webImageRequest, nextImageRequest } from "./assistant-web-images.mjs";
 import { fail, id } from "./util.mjs";
@@ -343,14 +344,25 @@ export function registerAssistantChat(
     return thread?.pendingId === job.id ? thread : null;
   }
 
+  function assignmentFile(data, request, format) {
+    if (!data) return {};
+    const primary = request.formats.length ? request.primary :
+      format === "docx" && request.keys ? "teacher" : format === "html" ? (request.keys ? "quiz" : "score") : "student";
+    return { assignment: { data, primary, reveal:request.keys } };
+  }
+
   function detail(thread) {
     const job = jobs.get(thread.pendingId);
     return {
       id: thread.id,
       title: thread.title,
       target: thread.target,
-      messages: thread.messages.map(({ artifact, comparison, ...message }) =>
-        artifact
+      messages: thread.messages.map(({ artifact, comparison, assignment, ...message }) =>
+        assignment ? {
+          ...message,
+          assignment: { primary: assignment.primary, reveal:assignment.reveal },
+          artifact: { title: assignment.data.title, format:["quiz","score"].includes(assignment.primary) ? "html" : "docx" },
+        } : artifact
           ? {
               ...message,
               artifact: { title: artifact.title, format: artifact.format, ...(comparison ? { reconciliation: true } : {}) },
@@ -449,6 +461,18 @@ export function registerAssistantChat(
     privateRoute(async (req, res) => {
       const thread = await current(req.user, req.params.threadId);
       const turn = thread.messages.find(({ id }) => id === req.params.turnId);
+      if (turn?.assignment) {
+        const { data, primary } = turn.assignment;
+        const variant = req.query.variant ?? primary;
+        fail(variants.includes(variant), "Неизвестный формат задания.", 400);
+        const file = await assignmentDownload(data,variant);
+        res.set("Cache-Control", "private, no-store");
+        res.set("X-Content-Type-Options", "nosniff");
+        res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+        res.attachment("document." + file.extension);
+        res.set("Content-Type", file.contentType);
+        return res.send(file.bytes);
+      }
       const artifact = readArtifact(turn?.artifact);
       fail(artifact, "Документ не найден.", 404);
       const illustration = turn.illustrationId
@@ -711,6 +735,26 @@ export function registerAssistantChat(
         (item) => item.artifact,
       );
       const lastResponse = thread.messages.findLast(({ role }) => role === "assistant");
+      const exportRequest = assignmentIntent(text);
+      if (exportRequest.existing && !incoming.length && !illustrate && !pending) {
+        const wantsProject = changedTarget || /выбранн|текущую работу|из проекта/iu.test(text);
+        const previous = lastResponse?.assignment?.data;
+        const currentWork = !wantsProject && (previous || (thread.proposal?.work &&
+          (thread.lastWork?.turnId === lastResponse?.id || /тест|задани|банк|черновик|эту работу/iu.test(text)) &&
+          assignmentFromWork(thread.proposal.work)));
+        const useProject = target && (wantsProject || lastResponse?.applied ||
+          /тест|задани|черновик|эту работу/iu.test(text));
+        if (currentWork || useProject) {
+          const material = currentWork || assignmentFromWork(target,true);
+          fail(material,"Для выгрузки нужна работа с 1–40 заданиями на выбор ответа, порядок, соответствие или классификацию.",422);
+          const messages = [...thread.messages, {id:id("turn"),role:"user",text}];
+          const updated = await append(thread,"assistant",
+            "Подготовил файлы из тех же заданий. Формулировки и ключи сохранены.",
+            {messages, title, target:target ? links([target])[0] : null, clarification:null},
+            assignmentFile(material,exportRequest));
+          return send(res.status(202),detail(updated));
+        }
+      }
       const explicitDocument = referencesChatMaterial(text) ||
         /(?<!\p{L})(?:эт\p{L}*|предыдущ\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:документ|файл|отч[её]т)\p{L}*/iu.test(text);
       const previousArtifact = lastResponse?.id === previousDocument?.id || explicitDocument
@@ -789,6 +833,9 @@ export function registerAssistantChat(
           "Суммарный текст превышает 240 000 символов. Разделите материалы.",
         );
       }
+      const taskMessage = exportRequest.create && !bank && !clarification &&
+        !/та же тема|тема прежняя|такой же|добавь|исправь|переделай|сократи/iu.test(text)
+        ? creationText(exportRequest.request) : exportRequest.request;
       const searchText = followupSearch(thread, text, clarification);
       if (
         clarification?.kind === "work" &&
@@ -821,6 +868,7 @@ export function registerAssistantChat(
           threadId: thread.id,
           ...(illustrate ? { illustrate: illustrate.id } : {}),
           original: clarification?.instruction || text,
+          ...(taskMessage !== text ? { taskMessage } : {}),
           replies: clarification ? [...clarification.replies, text] : [],
           ...(thread.proposal?.work ? { proposalId: thread.proposal.id } : {}),
           revisions: Object.fromEntries(
@@ -850,7 +898,7 @@ export function registerAssistantChat(
             ? { imageScope: { owner: user.id, thread: thread.id } }
             : {}),
           mathEnabled: true,
-          message: text,
+          message: taskMessage,
           ...(clarification
             ? {
                 clarification,
@@ -1060,14 +1108,13 @@ export function registerAssistantChat(
         }
         const { text, work, study } = readBank(value, job.documents, count);
         const format = artifactIntent(job.input);
-        const artifact = work && format && artifactFromWork(work, format, {
-          includeKeys: !/без (?:ответ|ключ)|для (?:студент|ученик)/iu.test(job.input.message),
-        });
-        await settle(job, text + (work && format && !artifact ? "\nЧерновик превысил размер экспорта." : ""), work ? {
+        const file = format === "md" && work ? {artifact:artifactFromWork(work,"md",{includeKeys:assignmentIntent(job.input.message).keys})}
+          : assignmentFile(assignmentFromWork(work), assignmentIntent(job.input.message),format);
+        await settle(job, text, work ? {
           proposal: { id: id("proposal"), action: "create", work },
           lastWork: { ...summaryOfWork(work), state: "draft", turnId: job.replyId,
             action: "create", instruction: job.input.message },
-        } : {}, { study, ...(artifact ? { artifact } : {}) });
+        } : {}, { study, ...file });
         return false;
       }
       if (job.input.imageSearch) {
@@ -1389,6 +1436,7 @@ export function registerAssistantChat(
           : null;
       job.input = {
         kind: "work",
+        checkChoiceWording: true,
         profile:
           continuation?.profile ||
           workProfile(job.input.message) ||
@@ -1396,7 +1444,7 @@ export function registerAssistantChat(
           workBrief?.profile ||
           workProfile(instruction),
         teacherRules: job.input.teacherRules,
-        instruction: job.chat.original.slice(0, maxWorkInstruction),
+        instruction: (job.chat.taskMessage || job.chat.original).slice(0, maxWorkInstruction),
         contextInstruction: [
           instruction === job.chat.original ? "" : instruction,
           previousWork?.instruction,
@@ -1506,14 +1554,15 @@ export function registerAssistantChat(
           );
           return;
         }
-        const artifact = exportFormat
-          ? artifactFromWork(work, exportFormat, { includeKeys })
-          : null;
+        const wanted = assignmentIntent([job.chat.original, ...job.chat.replies].join("\n"));
+        const file = exportFormat === "md" ? {artifact:artifactFromWork(work, "md", { includeKeys })}
+          : assignmentFile(assignmentFromWork(work),wanted,exportFormat);
         const remembered = prior ? earlierWork(thread, null) : null;
         await settle(
           job,
           `Подготовил заданий — ${total}. Проверьте работу, ключи и источники перед сохранением.` +
-            (exportFormat && !artifact
+            (work.groups.some(group => !group.reviewed) ? " Повторная проверка части вопросов не завершилась. Сверьте формулировки и ответы перед выдачей." : "") +
+            (exportFormat && !file.artifact && !file.assignment
               ? " Черновик превысил размер экспорта."
               : ""),
           {
@@ -1543,7 +1592,7 @@ export function registerAssistantChat(
             },
             ...(target ? { target } : {}),
           },
-          artifact ? { artifact } : {},
+          file,
         );
       } else if (state === "failed" || state === "cancelled") {
         await settle(

@@ -112,6 +112,9 @@
   border-radius: 8px;
   background: #f6f9f7;
 }
+.chat-assignment strong,.chat-assignment small { flex: 1 1 100%; overflow-wrap: anywhere; }
+.chat-assignment strong svg { vertical-align: text-bottom; }
+.chat-assignment small { color: #435d56; line-height: 1.45; }
 .chat-artifact button {
   margin: 0;
 }

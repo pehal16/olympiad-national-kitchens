@@ -43,6 +43,10 @@ type WebPicture = {
   attribution: string;
 };
 type Feedback = { note: string; choice: "note" | "example" | "rule" };
+type AssignmentVariant = "student" | "teacher" | "quiz" | "score";
+const assignmentLabels = {
+  student: "Word для студентов", teacher: "Word с ключами", quiz: "HTML-тест", score: "HTML-тест без разбора",
+};
 type Turn = {
   id: string;
   role: "user" | "assistant";
@@ -50,6 +54,7 @@ type Turn = {
   attachments?: string[];
   sources?: Link[];
   projects?: Link[];
+  assignment?: { primary: AssignmentVariant; reveal: boolean };
   artifact?: { title: string; format: "html" | "docx" | "md"; reconciliation?: boolean };
   picture?: Picture;
   pictures?: Picture[];
@@ -469,18 +474,20 @@ export default function AssistantChat({
     }
   }
 
-  async function downloadArtifact(turn: Turn) {
+  async function downloadArtifact(turn: Turn, variant?: AssignmentVariant) {
     if (!thread || !turn.artifact || downloading) return;
-    setDownloading(turn.id);
+    setDownloading(turn.id + (variant || ""));
     setError("");
     try {
       const file = await blobRequest(
-        route + "/" + thread.id + "/turns/" + turn.id + "/document",
+        route + "/" + thread.id + "/turns/" + turn.id + "/document" + (variant ? "?variant=" + variant : ""),
       );
       const name = turn.artifact.title
         .replace(/[\\/:*?"<>|]/gu, "-")
         .slice(0, 110);
-      download(file, name + "." + turn.artifact.format);
+      const suffix = variant === "teacher" ? " — ключи.docx" : variant === "student" ? " — бланк.docx"
+        : variant ? " — тест.html" : "." + turn.artifact.format;
+      download(file, name + suffix);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -790,7 +797,21 @@ export default function AssistantChat({
                     {project.title} <ArrowUpRight size={16} />
                   </Button>
                 ))}
-                {turn.artifact && (
+                {turn.assignment && turn.artifact ? (
+                  <div className="chat-artifact chat-assignment">
+                    <strong><FileText aria-hidden="true" size={18} /> {turn.artifact.title}</strong>
+                    {([turn.assignment.primary, "student", "teacher", turn.assignment.reveal ? "quiz" : "score"] as AssignmentVariant[])
+                      .filter((variant,index,all) => all.indexOf(variant) === index)
+                      .map((variant) => (
+                        <Button key={variant} disabled={Boolean(downloading)} kind={variant === turn.assignment?.primary ? "primary" : undefined}
+                          onClick={() => void downloadArtifact(turn, variant)}>
+                          <Download aria-hidden="true" size={16} />
+                          {downloading === turn.id + variant ? "Загружаю…" : "Скачать " + assignmentLabels[variant]}
+                        </Button>
+                      ))}
+                    <small>Откройте HTML в браузере. Ответы проверяются на устройстве, оценка в кабинет не отправляется. Ключи доступны в коде файла.</small>
+                  </div>
+                ) : turn.artifact && (
                   <div className="chat-artifact">
                     <FileText aria-hidden="true" size={18} />
                     <strong>{turn.artifact.title}</strong>

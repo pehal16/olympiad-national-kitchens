@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-14
 
+## Downloadable worksheets and offline tests in teacher chat
+
+- Generated assignments retain a compact snapshot of the prompts, options, grade mapping and scores in the teacher's local chat history. Student Word, Word with a separate answer page, and interactive HTML downloads use that same snapshot. A follow-up asking for another format can reuse the preview or an accessible selected project. The download checks chat ownership. General documents and spreadsheet reconciliation use their existing paths.
+- The student Word copy contains no answer key. The offline HTML file contains grading information in its source even when correct answers are hidden from the results screen. Its fixed script is hash-allowlisted and practice results stay in the current window. For recorded attempts use the platform's normal participant flow. Supported tasks include single or multiple choice, ordering, matching and classification. Each fully correct question earns its stated score.
+- The worker also asks the local editor to solve unsourced generated choice questions without the draft key, checking the wording against the available choices. A conflicting key leaves the original in place for manual review and shows an incomplete review warning.
+
 ## Source-backed question banks and image lookup recovery
 
 - Uploading files alone in the teacher chat now requests a reading pass. The local worker reads the pending chat's saved materials by owner, thread and pending job. It batches the full extracted text including late pages and OCR, labels each fragment, and reports missing pages instead of treating partial extraction as complete. PDF references are pages, DOCX references are paragraph ranges, and workbooks refer to visible rows. Embedded diagrams and formulas unsupported by the existing parsers still need teacher review.

@@ -135,7 +135,7 @@ function formatOf(value) {
   return "md";
 }
 
-function mentionedFormats(message) {
+export function mentionedFormats(message) {
   const wanted = new Set();
   const rejected = new Set();
   const exports = new Set();

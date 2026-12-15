@@ -714,6 +714,20 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     revisionFile.headers.get("content-disposition"),
     /document\.docx/u,
   );
+  const htmlReply = await ask(restartedRoute, "Теперь сделай красивый хтмл для прохождения этого теста.");
+  const quizTurn = htmlReply.messages.at(-1);
+  assert.equal(quizTurn.artifact.format,"html");
+  assert.equal(htmlReply.proposal.id,revised.proposal.id);
+  assert.equal(quizTurn.assignment.data,undefined);
+  const filesRoute=restartedRoute + "/turns/" + quizTurn.id + "/document";
+  const quizResponse=await download(filesRoute);
+  assert.match(quizResponse.headers.get("content-type"),/text\/html/u);
+  const quizText=await quizResponse.text();
+  assert.ok(quizText.includes(firstPrompt) && quizText.includes("Завершить тест"));
+  assert.equal((await download(filesRoute+"?variant=teacher",reader)).status,404);
+  assert.equal((await download(filesRoute+"?variant=unknown")).status,400);
+  const printCopy=await download(filesRoute+"?variant=student");
+  assert.match(printCopy.headers.get("content-disposition"),/document\.docx/u);
   await ask(restartedRoute, "Добавь ещё 1 вопрос.");
   const addition = await claim();
   assert.equal(addition.input.previousWork.state, "draft");
