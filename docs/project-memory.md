@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
+
+## Editable teaching hours from semester plans (2026-12-15)
+
+- The 2026/27 curriculum snapshot now includes 869 hours entries across the 37 source plans. Source hashes were matched before extraction. The selected semester columns supply suggested hours by discipline. Where the plan splits out contact hours, the contact column alone is used. A total of 46 additional subjects, placements and exams with teaching loads are confined to reportOnly so the grade register stays unchanged. There are 33 assessment rows without a separate teaching load in that term.
+- «Ведомости → Отчёты → Часы за семестр» fills the tariff for direct entry and imports, using the chosen academic year, group and term. A code and the matching full name resolve to the same year-end title. Existing amounts, manual overrides, zeros and deliberate clears survive saving and export. «Вернуть … ч» reapplies the plan. Missing or ambiguous matches remain manual. Actual hours and substitutions are independent.
 
 ## Downloadable worksheets and offline tests in teacher chat
 

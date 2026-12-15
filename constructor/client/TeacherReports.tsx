@@ -15,7 +15,6 @@ import { api, blobRequest, download } from "./api";
 import {
   annualTotal,
   gradesLine,
-  hoursLine,
   display,
   formats,
   fullYear,
@@ -29,7 +28,13 @@ import {
 } from "../shared/teacher-reports.mjs";
 import { currentSemesterPeriod } from "../shared/semester-sheet.mjs";
 import { groupKey } from "../shared/grade-roster.mjs";
-import curriculum from "../shared/semester-curriculum.json";
+import {
+  newReportHours,
+  reportPlan,
+  tariffHint,
+  rowTariff,
+  withPlanTariff,
+} from "../shared/report-tariff.mjs";
 import "./teacher-reports.css";
 
 type Mode = keyof typeof formats;
@@ -38,6 +43,7 @@ type Hours = Common & {
   title: string;
   category: string;
   tariff: number | null;
+  tariffSource?: "plan" | "manual";
   removed: string;
   replacement: string;
   months: (number | null)[][];
@@ -72,6 +78,48 @@ const same = (a: Common, b: Common) =>
   a.term === b.term &&
   groupKey(a.group) === groupKey(b.group) &&
   a.subject.trim().toUpperCase() === b.subject.trim().toUpperCase();
+function tariffLabel(year: number, group: string, term: number, title: string) {
+  const hint = tariffHint(year, group, term, title);
+  return hint ? hint.hours + " ч по плану" : undefined;
+}
+function TariffCell({
+  year,
+  row,
+  index,
+  update,
+}: {
+  year: number;
+  row: Hours;
+  index: number;
+  update: (i: number, patch: Partial<Hours>) => void;
+}) {
+  const hint = rowTariff(year, row);
+  const original = hint
+    ? hint.semester + "-й семестр · " + hint.title + " · " + hint.hours + " ч"
+    : "Нет отдельных часов по плану за этот семестр";
+  return (
+    <div className="tr-tariff" title={original}>
+      <Numeric
+        label={"Тарификация " + (index + 1)}
+        value={row.tariff}
+        change={(v) => update(index, { tariff: v, tariffSource: "manual" })}
+      />
+      {hint && row.tariffSource === "manual" ? (
+        <button
+          type="button"
+          aria-label={
+            "Вернуть " + hint.hours + " ч по плану, строка " + (index + 1)
+          }
+          onClick={() => update(index, { tariffSource: "plan" })}
+        >
+          Вернуть {hint.hours} ч
+        </button>
+      ) : (
+        <small>{hint ? "По плану" : "Вручную"}</small>
+      )}
+    </div>
+  );
+}
 function Numeric({
   value,
   label,
@@ -336,13 +384,11 @@ export default function TeacherReports({
   const problemsList = problems(book, mode, term);
   const monthly = reportTables(book, "term", term)[0];
   const footer = "footer" in monthly ? monthly.footer : [];
-  const plan =
-    year === Number(curriculum.academicYear.slice(0, 4))
-      ? curriculum.plans.find((p) =>
-          p.groups.some((g) => groupKey(g) === groupKey(group)),
-        )
-      : undefined;
-  const titles = plan?.semesters[term - 1].map((c) => c.title) ?? [];
+  const plan = reportPlan(year, group, term);
+  const titles =
+    (graded ? plan?.rows : plan?.all)?.map((c: { title: string }) => c.title) ??
+    [];
+  const selectedTariff = tariffHint(year, group, term, subject);
   const choices = sources
     .map((s, i) => ({ ...s, i }))
     .filter((s) => s.data.term === term);
@@ -364,7 +410,9 @@ export default function TeacherReports({
     else
       apply({
         ...original,
-        hours: original.hours.map((r, j) => (j === i ? { ...r, ...patch } : r)),
+        hours: original.hours.map((r, j) =>
+          j === i ? withPlanTariff(year, { ...r, ...patch }) : r,
+        ),
       });
   }
   function add(selected: Source[], manual = false) {
@@ -373,7 +421,7 @@ export default function TeacherReports({
     const entries = selected.map((s) =>
       graded
         ? { ...s.data }
-        : (hoursLine(term, s.data.group, s.title) as Hours),
+        : (newReportHours(year, term, s.data.group, s.title) as Hours),
     );
     const next = [...existing];
     for (const row of entries) {
@@ -637,8 +685,17 @@ export default function TeacherReports({
                 ))}
               </datalist>
               <label>
-                Дисциплина или вид работы
+                <span className="tr-plan-label">
+                  Дисциплина или вид работы
+                  {!graded && selectedTariff && (
+                    <span>
+                      {selectedTariff.semester}-й семестр ·{" "}
+                      {selectedTariff.hours} ч
+                    </span>
+                  )}
+                </span>
                 <input
+                  aria-label="Дисциплина или вид работы"
                   list="report-subjects"
                   onFocus={(e) => e.target.select()}
                   maxLength={400}
@@ -649,7 +706,13 @@ export default function TeacherReports({
               </label>
               <datalist id="report-subjects">
                 {[...new Set([...titles, ...special])].map((s) => (
-                  <option key={s} value={s} />
+                  <option
+                    key={s}
+                    value={s}
+                    label={
+                      graded ? undefined : tariffLabel(year, group, term, s)
+                    }
+                  />
                 ))}
               </datalist>
               <Button type="submit" disabled={!group.trim() || !subject.trim()}>
@@ -812,10 +875,11 @@ export default function TeacherReports({
                           ) : (
                             <>
                               <td>
-                                <Numeric
-                                  label={"Тарификация " + (i + 1)}
-                                  value={r.tariff}
-                                  change={(v) => update(i, { tariff: v })}
+                                <TariffCell
+                                  row={r}
+                                  index={i}
+                                  year={year}
+                                  update={update}
                                 />
                               </td>
                               {r.months.flatMap((values, m) =>
@@ -944,7 +1008,7 @@ export default function TeacherReports({
             {fullYear(year)} · {term} семестр.{" "}
             {graded
               ? "Проверьте результаты без числовой оценки. Фамилии для «4» и «5» и Н/А переносятся из ведомости."
-              : "Будут добавлены группы и дисциплины. Тарификацию и фактические часы укажите отдельно."}
+              : "Тариф подставится из учебного плана, если в нём указаны часы за этот семестр. Значение можно изменить в таблице."}
           </p>
           {choices.length === 0 ? (
             <p>
@@ -972,7 +1036,13 @@ export default function TeacherReports({
                       {s.label}
                       {graded
                         ? " · требуют проверки — " + results(s.data).missing
-                        : ""}
+                        : " · " +
+                          (tariffLabel(
+                            year,
+                            s.data.group,
+                            term,
+                            s.data.subject,
+                          ) || "тариф вручную")}
                     </small>
                   </span>
                 </label>

@@ -15,39 +15,55 @@
         [
           {
             "title": "ОП.04 Основы технологии отделочных строительных работ",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 22
           },
           {
             "title": "МДК.01.01 Технология малярных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 106
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 64
           }
         ],
         [
           {
             "title": "МДК.01.01 Технология малярных работ",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 78
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 120
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 420
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 42
           }
         ]
       ],
       "plannedHours": [
         480,
         660
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 288
+          }
+        ],
+        []
       ]
     },
     {
@@ -63,99 +79,135 @@
         [
           {
             "title": "ОП.01 Основы материаловедения",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.02 Механизмы, оборудование и приспособления для малярных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.03 Основы строительного черчения",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.04 Основы технологии отделочных строительных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.05 Охрана труда",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.06 Безопасность жизнедеятельности и",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "МДК.01.01 Технология малярных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 85
           },
           {
             "title": "А.01 Адаптивные информационные и коммуникационные технологии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.04 Коммуникативный практикум",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 51
           }
         ],
         [
           {
             "title": "ОП.01 Основы материаловедения",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 23
           },
           {
             "title": "ОП.02 Механизмы, оборудование и приспособления для малярных работ",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.03 Основы строительного черчения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.04 Основы технологии отделочных строительных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.05 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.06 Безопасность жизнедеятельности и",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "МДК.01.01 Технология малярных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 107
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 69
           }
         ]
       ],
       "plannedHours": [
         510,
         690
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 204
+          }
+        ],
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 372
+          }
+        ]
       ]
     },
     {
@@ -171,33 +223,40 @@
         [
           {
             "title": "МДК.02.01 Текущий ремонт зданий с выполнением разных видов ремонтно-строительных работ",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 144
           },
           {
             "title": "УП Учебная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 288
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 48
           }
         ],
         [
           {
             "title": "МДК.02.02 Текущий ремонт и техническое обслуживание системы инженерно-технического обеспечение здания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 111
           },
           {
             "title": "УП Учебная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 96
           },
           {
             "title": "ПП Производственная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 420
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 33
           }
         ]
       ],
@@ -219,97 +278,120 @@
         [
           {
             "title": "ОП.01 Основы строительного черчения",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.02 Основы материаловедения",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.03 Механизмы, оборудование и приспособления для работ по комплексному обслуживанию и ремонту зданий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.04 Охрана труда",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.05 Безопасность жизнедеятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "МДК.01.01 Технология уборки зданий и прилегающих территорий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 51
           },
           {
             "title": "МДК.02.01 Текущий ремонт зданий с выполнением разных видов ремонтно-строительных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "УП Учебная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 204
           },
           {
             "title": "А.01 Адаптивные информационные и коммуникационные технологии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.04 Коммуникативный практикум",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 68
           }
         ],
         [
           {
             "title": "ОП.01 Основы строительного черчения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 23
           },
           {
             "title": "ОП.02 Основы материаловедения",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 23
           },
           {
             "title": "ОП.03 Механизмы, оборудование и приспособления для работ по комплексному обслуживанию и ремонту зданий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "ОП.04 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.05 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "МДК.02.01 Текущий ремонт зданий с выполнением разных видов ремонтно-строительных работ",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 109
           },
           {
             "title": "УП Учебная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 396
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 46
           }
         ]
       ],
@@ -331,39 +413,55 @@
         [
           {
             "title": "ОП.05 Основы агрономии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.02 Технология выращивания древесно-кустарниковых культур",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 150
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 48
           }
         ],
         [
           {
             "title": "МДК.01.03 Технология озеленения и благоустройства территорий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 62
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 120
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 420
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 58
           }
         ]
       ],
       "plannedHours": [
         480,
         660
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 246
+          }
+        ],
+        []
       ]
     },
     {
@@ -379,81 +477,100 @@
         [
           {
             "title": "ОП.01 Основы цветоводства и декоративного древоводства",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.02 Защита растений",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.03 Охрана труда",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.04 Ботаника",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "ОП.06 Безопасность жизнедеятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "МДК.01.01 Технология выращивания цветочно-декоративных культур",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "А.01 Адаптивные информационные и коммуникационные технологии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "А.04 Коммуникативный практикум",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 51
           }
         ],
         [
           {
             "title": "ОП.01 Основы цветоводства и декоративного древоводства",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.02 Защита растений",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 19
           },
           {
             "title": "ОП.03 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "ОП.06 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 15
           },
           {
             "title": "МДК.01.01 Технология выращивания цветочно-декоративных культур",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 94
           },
           {
             "title": "А.02 Психология личности и профессиональное самоопределение",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.03 Социальная адаптация и основы социально-правовых знаний",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "А.05 Физическая культура (адаптивная)",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 69
           },
           {
             "title": "ОП.04 Ботаника",
@@ -464,6 +581,20 @@
       "plannedHours": [
         510,
         690
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 204
+          }
+        ],
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 414
+          }
+        ]
       ]
     },
     {
@@ -484,15 +615,18 @@
           },
           {
             "title": "МДК.02.01 Предоставление маникюрных услуг",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 18
           },
           {
             "title": "МДК.02.02 Предоставление педикюрных услуг",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 10
           },
           {
             "title": "МДК.03.05 Моделирование классических и современных, коммерческих причесок с применением украшений и постижерных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 35
           },
           {
             "title": "УП.01 Учебная практика",
@@ -500,7 +634,8 @@
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "УП.03 Учебная практика",
@@ -508,33 +643,40 @@
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           }
         ],
         [
           {
             "title": "Экзамен по ПМ.01 Предоставление визажных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.02 Предоставление маникюрных и педикюрных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.03 Предоставление парикмахерских услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.04 Выполнение работ по профессии 16437 Парикмахер",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.05 Выполнение работ по профессии Мастер маникюра и профессии Мастер педикюра",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "ПП.01 Производственная практика",
@@ -554,13 +696,23 @@
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 12
           }
         ]
       ],
       "plannedHours": [
         502,
         828
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "МДК.03.04 Выполнение классических и современных, коммерческих укладок на волосах различной длины",
+            "hours": 16
+          }
+        ],
+        []
       ]
     },
     {
@@ -577,39 +729,60 @@
         [
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 19
           },
           {
             "title": "МДК.01.02 Выполнение химического воздействия на волосы",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 8
           },
           {
             "title": "МДК.02.01 Дизайн бровей и ресниц",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "МДК.02.02 Салонный и специфический макияж, художественное оформление лица и тела клиента",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 26
           }
         ],
         [
           {
             "title": "МДК.01.05 Моделирование классических и современных, коммерческих причесок с применением украшений и постижерных изделий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 19
           },
           {
             "title": "МДК.01.03 Выполнение простых и сложных видов окрашивания волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 21
           },
           {
             "title": "МДК.01.04 Выполнение классических и современных, коммерческих укладок на волосах различной длины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 16
           }
         ]
       ],
       "plannedHours": [
         486,
         500
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.02 Учебная практика",
+            "hours": 36
+          }
+        ],
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 72
+          }
+        ]
       ]
     },
     {
@@ -630,89 +803,110 @@
           },
           {
             "title": "МДК.02.02 Предоставление педикюрных услуг",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 30
           },
           {
             "title": "МДК.03.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 51
           },
           {
             "title": "МДК.03.03 Выполнение простых и сложных видов окрашивания волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 89
           },
           {
             "title": "МДК.03.05 Моделирование классических и современных, коммерческих причесок с применением украшений и постижерных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 26
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ],
         [
           {
             "title": "Экзамен по ПМ.01 Предоставление визажных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.02 Предоставление маникюрных и педикюрных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.03 Предоставление парикмахерских услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.04 Выполнение работ по профессии 16437 Парикмахер",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.05 Выполнение работ по профессии Мастер маникюра и профессии Мастер педикюра",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 144
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 144
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           }
         ]
       ],
@@ -735,111 +929,166 @@
         [
           {
             "title": "СГ.01 История России",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 80
           },
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.01 Информационное обеспечение профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОП.03 Санитария и гигиена в сфере услуг",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 17
           },
           {
             "title": "ОП.05 Организация и ведение коммерческой деятельности специалиста индустрии красоты",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.06 Деловые и профессиональные коммуникации",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 45
           },
           {
             "title": "ОП.04 Рисунок и живопись",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 100
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 46
           }
         ],
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 24
           },
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 70
           },
           {
             "title": "МДК.01.03 Выполнение простых и сложных видов окрашивания волос",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 91
           },
           {
             "title": "МДК.01.02 Выполнение химического воздействия на волосы",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 50
           },
           {
             "title": "МДК.01.04 Выполнение классических и современных, коммерческих укладок на волосах различной длины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 58
           },
           {
             "title": "МДК.02.01 Дизайн бровей и ресниц",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 63
           },
           {
             "title": "МДК.02.02 Салонный и специфический макияж, художественное оформление лица и тела клиента",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ОП.01 Информационное обеспечение профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "ОП.02 Анатомия и физиология человека",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 17
           },
           {
             "title": "ОП.03 Санитария и гигиена в сфере услуг",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 17
           },
           {
             "title": "ОП.05 Организация и ведение коммерческой деятельности специалиста индустрии красоты",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ОП.06 Деловые и профессиональные коммуникации",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 18
           },
           {
             "title": "СГ.01 История России",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 14
           },
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 48
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "ОП.02 Анатомия и физиология человека",
+            "hours": 17
+          },
+          {
+            "title": "МДК.02.01 Дизайн бровей и ресниц",
+            "hours": 31
+          },
+          {
+            "title": "МДК.02.02 Салонный и специфический макияж, художественное оформление лица и тела клиента",
+            "hours": 51
+          }
+        ],
+        [
+          {
+            "title": "МДК.01.05 Моделирование классических и современных причесок с применением украшений и постижерных изделий",
+            "hours": 69
+          },
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 48
+          },
+          {
+            "title": "МДК.03.01 Предоставление маникюрных услуг",
+            "hours": 66
+          }
+        ]
       ]
     },
     {
@@ -860,15 +1109,18 @@
           },
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 43
           },
           {
             "title": "МДК.01.03 Выполнение простых и сложных видов окрашивания волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 89
           },
           {
             "title": "МДК.01.05 Моделирование классических и современных, коммерческих причесок с применением украшений и постижерных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "МДК.03.01 Предоставление маникюрных услуг",
@@ -876,65 +1128,80 @@
           },
           {
             "title": "МДК.03.02 Предоставление педикюрных услуг",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 30
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 26
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           }
         ],
         [
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.01 Предоставление парикмахерских услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.02 Предоставление визажных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 18
           },
           {
             "title": "Экзамен по ПМ.03 Предоставление маникюрных и педикюрных услуг",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.04 Выполнение работ по профессии 16437 Парикмахер",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.05 Выполнение работ по профессии Мастер маникюра",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 12
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 180
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 216
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 24
           },
           {
             "title": "УП.02 Учебная практика",
@@ -957,6 +1224,31 @@
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 72
+          },
+          {
+            "title": "УП.02 Учебная практика",
+            "hours": 72
+          },
+          {
+            "title": "УП.03 Учебная практика",
+            "hours": 36
+          },
+          {
+            "title": "УП.04 Учебная практика",
+            "hours": 72
+          },
+          {
+            "title": "УП.05 Учебная практика",
+            "hours": 72
+          }
+        ],
+        []
       ]
     },
     {
@@ -972,105 +1264,130 @@
         [
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 30
           },
           {
             "title": "ОП.01 Материаловедение",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 64
           },
           {
             "title": "ОП.02 Спецрисунок",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 52
           },
           {
             "title": "ОП.03 Психология общения",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.01.01 Основы технологии изготовления швейных изделий",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 76
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "МДК.04.01 Расчет и построение чертежей базовых конструкций изделия",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 70
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ],
         [
           {
             "title": "СГ.01 История России",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 48
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "СГ.05 Основы финансовой грамотности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "СГ.06 Основы бережливого производства",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.02.01 Проведение примерки изделия на фигуре заказчика",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 44
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.03.01 Выполнение ремонта швейных изделий",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 50
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "МДК.05.01 Изготовление и ремонт изделий различного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 66
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "Э.01 Экзамен по модулю (комплексный) — ПМ.01 Изготовление швейных изделий по индивидуальным заказам",
@@ -1078,7 +1395,8 @@
           },
           {
             "title": "Э.04 Экзамен по модулю — ПМ.04 Разработка лекал и раскрой швейных изделий по индивидуальным заказам",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 6
           },
           {
             "title": "Э.02 Экзамен по модулю (комплексный) — ПМ.02 Дефектация швейных изделий",
@@ -1086,11 +1404,13 @@
           },
           {
             "title": "Э.03 Экзамен по модулю (комплексный) — ПМ.03 Выполнение ремонта и обновления швейных изделий по индивидуальным заказам",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 6
           },
           {
             "title": "Э.05 Экзамен по модулю (квалификационный) — ПМ.05 Выполнение работ по профессии 16909 Портной",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 6
           }
         ]
       ],
@@ -1114,109 +1434,135 @@
         [
           {
             "title": "ОД.01 Русский язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОД.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОД.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОД.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОД.07 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОД.08 Информатика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОД.09 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 34
           },
           {
             "title": "ОД.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОД.12 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОП.03 Санитария и гигиена в сфере услуг",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.04 Рисунок и живопись",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "МДК.02.01 Предоставление типовых парикмахерских услуг",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 44
           }
         ],
         [
           {
             "title": "ОД.01 Русский язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 38
           },
           {
             "title": "ОД.02 Литература",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 42
           },
           {
             "title": "ОД.03 История",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 42
           },
           {
             "title": "ОД.06 Иностранный язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 76
           },
           {
             "title": "ОД.07 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 94
           },
           {
             "title": "ОД.08 Информатика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 76
           },
           {
             "title": "ОД.09 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОД.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОД.12 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 76
           },
           {
             "title": "ОП.04 Рисунок и живопись",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 48
           },
           {
             "title": "МДК.01.01 Выполнение классических и современных, коммерческих стрижек волос",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 108
           },
           {
             "title": "МДК.02.01 Предоставление типовых парикмахерских услуг",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 84
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ОД.05 География",
@@ -1228,13 +1574,23 @@
           },
           {
             "title": "Э.02 Экзамен по модулю (квалификационный) — ПМ.02 Выполнение работ по профессии 16437 Парикмахер",
-            "kind": "qualification"
+            "kind": "qualification",
+            "hours": 6
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.02 Учебная практика",
+            "hours": 60
+          }
+        ],
+        []
       ]
     },
     {
@@ -1250,39 +1606,48 @@
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 18
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 20
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 34
           },
           {
             "title": "ОП.11 Технология приготовления блюд национальной кухни*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 36
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "МДК.08.01 Организация приготовления, подготовки к реализации кондитерских изделий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 32
           },
           {
             "title": "МДК.08.02 Процессы приготовления, подготовки к реализации кондитерских изделий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 96
           },
           {
             "title": "УП.08 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           },
           {
             "title": "ПП.08 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 144
           },
           {
             "title": "ОГСЭ.05 Психология общения",
@@ -1294,69 +1659,85 @@
           },
           {
             "title": "Экзамен по ПМ.05 Организация и ведения процессов приготовления, оформления и подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 8
           },
           {
             "title": "Экзамен по ПМ.08 Выполнение работ по профессии 12901 Кондитер*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 8
           }
         ],
         [
           {
             "title": "ОГСЭ.02 История",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 20
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 18
           },
           {
             "title": "ОГСЭ.05 Психология общения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ЕН.02 Экологические основы природопользования",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ЕН.03 Биохимия*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 54
           },
           {
             "title": "ОП.04 Организация обслуживания",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 64
           },
           {
             "title": "ОП.06 Правовые основы профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 96
           },
           {
             "title": "ОП.10 Эстетика и дизайн оформления кулинарных изделий*",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 48
           },
           {
             "title": "ОП.12Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.06.01 Оперативное управление текущей деятельности подчиненного персонала",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 96
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.06 Организация и контроль текущей деятельности подчиненного персонала",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 8
           }
         ]
       ],
@@ -1378,97 +1759,120 @@
         [
           {
             "title": "ОП.02 Основы товароведения продовольственных товаров",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 24
           },
           {
             "title": "ОП.04 Экономические и правовые основы профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.05 Основы калькуляции и учета*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 64
           },
           {
             "title": "ОП.07 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ОП.09 Физическая культура / Адаптационная физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 32
           },
           {
             "title": "ОП.10 Информационные технологии",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.12 Организация обслуживания в предприятиях общественного питания*",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 48
           },
           {
             "title": "ОП.13 Эстетика и дизайн оформления кулинарных и кондитерских изделий*",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 38
           },
           {
             "title": "ОП.15 Технология приготовления блюд национальных кухонь*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 42
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 50
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 78
           }
         ],
         [
           {
             "title": "ОП.02 Основы товароведения продовольственных товаров",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОП.04 Экономические и правовые основы профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.07 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.09 Физическая культура / Адаптационная физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.10 Информационные технологии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.12 Организация обслуживания в предприятиях общественного питания*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 22
           },
           {
             "title": "ОП.13 Эстетика и дизайн оформления кулинарных и кондитерских изделий*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.16Ц Современные цифровые технологии в професссиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 112
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 132
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 360
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
@@ -1479,6 +1883,20 @@
       "plannedHours": [
         612,
         828
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.05 Учебная практика",
+            "hours": 102
+          }
+        ],
+        [
+          {
+            "title": "Экзамен по ПМ.05",
+            "hours": 8
+          }
+        ]
       ]
     },
     {
@@ -1494,51 +1912,107 @@
         [
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОП.03 Автоматизация технологических процессов",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 90
           },
           {
             "title": "МДК.05.01 Выполнение работ по профессии 12901 Кондитер",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 190
           },
           {
             "title": "МДК.06.01* Технология приготовления и разделка теста",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           }
         ],
         [
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 52
           },
           {
             "title": "СГ.05 Основы бережливого производства",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 64
           },
           {
             "title": "ОП.09Ц* Цифровые технологии в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "МДК.06.01* Технология приготовления и разделка теста",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 76
           },
           {
             "title": "МДК.06.02* Термическая обработка теста и отделка поверхности хлебобулочных изделий",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "МДК.06.03* Укладка и упаковка готовой продукции",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "ПП.03 Производственная практика",
+            "hours": 144
+          },
+          {
+            "title": "Экзамен по ПМ.03",
+            "hours": 6
+          },
+          {
+            "title": "ПП.04 Производственная практика",
+            "hours": 36
+          },
+          {
+            "title": "Экзамен по ПМ.04",
+            "hours": 6
+          },
+          {
+            "title": "УП.05 Учебная практика",
+            "hours": 72
+          }
+        ],
+        [
+          {
+            "title": "ПП.05 Производственная практика",
+            "hours": 108
+          },
+          {
+            "title": "Экзамен по ПМ.05",
+            "hours": 12
+          },
+          {
+            "title": "УП.06 Учебная практика",
+            "hours": 72
+          },
+          {
+            "title": "ПП.06 Производственная практика",
+            "hours": 144
+          },
+          {
+            "title": "Экзамен по ПМ.06",
+            "hours": 12
+          }
+        ]
       ]
     },
     {
@@ -1554,105 +2028,130 @@
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "ОП.02 Организация хранения и контроль запасов и сырья",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "ОП.05 Основы экономики, менеджмента и маркетинга",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 56
           },
           {
             "title": "ОП.12 Технология приготовления блюд национальной кухни *",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 50
           },
           {
             "title": "МДК.08.01 Технология приготовления и разделка теста",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 118
           },
           {
             "title": "МДК.08.02 Термическая обработка теста и отделка поверхности хлебобулочных изделий",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.08.03 Укладка и упаковка готовой продукции",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "УП.08 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.08 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 144
           },
           {
             "title": "Экзамен по ПМ.08 Выполнение работ по профессии 16472 Пекарь",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОГСЭ.01 Основы философии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.05 Психология общения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ЕН.03 Биохимия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 60
           },
           {
             "title": "ОП.02 Организация хранения и контроль запасов и сырья",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 32
           },
           {
             "title": "ОП.04 Организация обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 64
           },
           {
             "title": "ОП.05 Основы экономики, менеджмента и маркетинга",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 28
           },
           {
             "title": "ОП.06 Правовые основы профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.10 Эстетика и дизайн оформления кулинарных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ОП.12 Технология приготовления блюд национальной кухни *",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 70
           },
           {
             "title": "ОП.13Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.06.01 Оперативное управление текущей деятельности подчиненного персонала",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 96
           },
           {
             "title": "УП.06 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.06 Организация и контроль текущей деятельности подчиненного персонала",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 6
           }
         ]
       ],
@@ -1674,111 +2173,150 @@
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 26
           },
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОП.03 Эксплуатация торгово-технологического оборудования и охрана труда",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 32
           },
           {
             "title": "ОП.04 Автоматизация торгово-технологических процессов",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ОП.08 Торговый менеджмент",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 60
           },
           {
             "title": "ОП.09 Логистика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 48
           },
           {
             "title": "ОП.10 Документационное обеспечение управления",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.03.01 Технология продаж потребительских товаров и координация работы с клиентами",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 200
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ],
         [
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 24
           },
           {
             "title": "ОП.01 Экономика и основы анализа финансово-хозяйственной деятельности торговой организации",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 44
           },
           {
             "title": "ОП.04 Автоматизация торгово-технологических процессов",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 20
           },
           {
             "title": "ОП.05 Основы предпринимательства",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 48
           },
           {
             "title": "ОП.06 Правовое обеспечение профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.07 Рекламная деятельность",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.08 Торговый менеджмент",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 62
           },
           {
             "title": "ОП.11 Маркетинг в торговле *",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 74
           },
           {
             "title": "ОП.12Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Организация торгово-сбытовой деятельности на внутреннем и внешнем рынках",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 54
           },
           {
             "title": "МДК.01.02 Организация и осуществление продаж",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 70
           },
           {
             "title": "МДК.01.03 Организация и осуществление закупок для государственных, муниципальных и корпоративных нужд",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 34
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "Экзамен по ПМ.03",
+            "hours": 6
+          }
+        ],
+        [
+          {
+            "title": "Экзамен по ПМ.01",
+            "hours": 6
+          }
+        ]
       ]
     },
     {
@@ -1794,137 +2332,170 @@
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 58
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 28
           },
           {
             "title": "МДК.03.01 Организация процессов приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 56
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "МДК.04.01 Организация приготовления, подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.04.02 Процессы приготовления, подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 40
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "Экзамен по ПМ.03 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.04 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОГСЭ.02 История",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 50
           },
           {
             "title": "ЕН.02 Экологические основы природопользования",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 70
           },
           {
             "title": "ОП.02 Организация хранения и контроль запасов и сырья",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 30
           },
           {
             "title": "ОП.05 Основы экономики, менеджмента и маркетинга",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОП.09 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "ОП.11 Калькуляция и учет",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 68
           },
           {
             "title": "ОП.12 Технология приготовления блюд национальной кухни *",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 74
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 76
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           },
           {
             "title": "Экзамен по ПМ.05 Организация и ведения процессов приготовления, оформления и подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -1948,93 +2519,115 @@
         [
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 20
           },
           {
             "title": "МДК.03.01 Организация приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 96
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           },
           {
             "title": "МДК.06.01 Организация, оформление и подготовка к реализации и презентации блюд блюд национальных кухонь мира и продукции быстрого питания",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.06.02 Процессы приготовления, подготовки к реализации и презентации блюд национальных кухонь мира и продукции быстрого питания",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 84
           },
           {
             "title": "УП.06 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.03 Приготовление, оформление и подготовка к реализации холодных блюд, кулинарных изделий, закусок разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.06 Приготовление, оформление и подготовка к реалиации и презентации блюд национальных кухонь мира и продукции быстрго питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 32
           },
           {
             "title": "МДК.04.01 Организация приготовления, подготовки к реализации холодных и горячих сладких блюд, десертов, напитков",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.04.02 Процессы приготовления, подготовки к реализации холодных и горячих сладких блюд, десертов, напитков",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 76
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 128
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 216
           },
           {
             "title": "Экзамен по ПМ.04 Приготовление, оформление и подготовка к реализации холодных и горячих сладких блюд, десертов, напитков разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.05 Приготовление, оформление и подготовка к реализации хлебобулочных, мучных кондитерских изделий разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -2057,81 +2650,100 @@
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОП.04 Прикладные компьютерные программы в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.02.01 Организационно-технологическое обеспечение производства хлеба, хлебобулочных изделий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 132
           },
           {
             "title": "МДК.02.02 Организационно-технологическое обеспечение производства макаронных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.02.03 Организационно-технологическое обеспечение производства мучных кондитерских изделий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 132
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 180
           }
         ],
         [
           {
             "title": "СГ.01 История России",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОП.08Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 180
           },
           {
             "title": "МДК.06.01 Технология приготовления и разделка теста",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 104
           },
           {
             "title": "МДК.06.02 Термическая обработка теста и отделка поверхности хлебобулочных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.06.03 Укладка и упаковка готовой продукции",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "УП.06 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 216
           },
           {
             "title": "Экзамен по ПМ.02 Организационно-технологическое обеспечение производства хлеба, хлебобулочных, макаронных и кондитерских изделий на автоматизированных технологических линиях",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 6
           },
           {
             "title": "Экзамен по ПМ.06 Выполнение работ по профессии 16472 Пекарь*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -2154,107 +2766,140 @@
         [
           {
             "title": "ОДБ.02 Литература",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 102
           },
           {
             "title": "ОП.01 Основы культуры профессионального общения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.02 Основы физиологии питания, санитарии и гигиены",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.06 Кейтеринговое обслуживание*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.02.01 Организация и технология обслуживания в барах, буфетах",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 70
           }
         ],
         [
           {
             "title": "ОДБ.03 История",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 34
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 38
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 42
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 38
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 86
           },
           {
             "title": "ОДБ.14 Индивидуальный проект",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "ОП.04 Правовые основы профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 40
           },
           {
             "title": "ОП.09Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.02.01 Организация и технология обслуживания в барах, буфетах",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 130
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 120
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 150
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.02 Учебная практика",
+            "hours": 78
+          }
+        ],
+        []
       ]
     },
     {
@@ -2271,117 +2916,145 @@
         [
           {
             "title": "ОГСЭ.01 Основы философии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 34
           },
           {
             "title": "ЕН.02 Экологические основы природопользования",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ОП.05 Правовые основы профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "ОП.09Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.04.01 Организация приготовления, подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.04.02 Процессы приготовления, подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 40
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 62
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.03 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.04 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных и горячих десертов, напитков сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 60
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "МДК.06.01 Оперативное управление текущей деятельности подчиненного персонала",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 64
           },
           {
             "title": "УП.06 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "МДК.07.01 Организация приготовления, подготовки к реализации блюд детского питания",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 36
           },
           {
             "title": "МДК.07.02 Процессы приготовления, подготовки к реализации блюд детского питания",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 62
           },
           {
             "title": "УП.07 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.07 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           },
           {
             "title": "Экзамен по ПМ.05 Организация и ведения процессов приготовления, оформления и подготовки к реализации хлебобулочных, мучных кондитерских изделий сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.06 Организация и контроль текущей деятельности подчиненного персонала",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 6
           },
           {
             "title": "Экзамен по ПМ.07 Выполнение работ по профессии 36677 Повар детского питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -2404,81 +3077,100 @@
         [
           {
             "title": "ОП.02 Основы товароведения продовольственных товаров",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.07 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.08 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.11Ц Современные цифровые технологии в професссиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 252
           },
           {
             "title": "МДК.06.01 Процессы приготовления, подготовки к реализации и презентации блюд национальных кухонь мира и продукции быстрого питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 84
           },
           {
             "title": "УП.06 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.06 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.02 Приготовление, оформление и подготовка к реализации горячих блюд, кулинарных изделий, закусок разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.06 Приготовление, оформление и подготовка к реалиации и презентации блюд национальных кухонь мира и продукции быстрго питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОП.04 Экономические и правовые основы профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.04.01 Организация приготовления, подготовки к реализации холодных и горячих сладких блюд, десертов, напитков",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.04.02 Процессы приготовления, подготовки к реализации холодных и горячих сладких блюд, десертов, напитков",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 72
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "МДК.05.01 Организация приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.05.02 Процессы приготовления, подготовки к реализации хлебобулочных, мучных кондитерских изделий",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 128
           },
           {
             "title": "УП.05 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "ПП.05 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 216
           },
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
@@ -2486,11 +3178,13 @@
           },
           {
             "title": "Экзамен по ПМ.04 Приготовление, оформление и подготовка к реализации холодных и горячих сладких блюд, десертов, напитков разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.05 Приготовление, оформление и подготовка к реализации хлебобулочных, мучных кондитерских изделий разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -2513,107 +3207,145 @@
         [
           {
             "title": "СГ.01 История России",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 14
           },
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОП.02 Прикладные компьютерные программы в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОП.04 Автоматизация торгово-технологических процессов",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 52
           },
           {
             "title": "ОП.08 Торговый менеджмент",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "ОП.09 Логистика*",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 48
           },
           {
             "title": "ОП.10 Документационное обеспечение управления",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.03.01 Технология продаж потребительских товаров и координация работы с клиентами",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 200
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ],
         [
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "ОП.02 Прикладные компьютерные программы в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 26
           },
           {
             "title": "ОП.05 Основы предпринимательства",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ОП.06 Правовое обеспечение профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.07 Рекламная деятельность",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.08 Торговый менеджмент",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 94
           },
           {
             "title": "ОП.11 Маркетинг в торговле*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 74
           },
           {
             "title": "ОП.13Ц Современные цифровые технологии в профессиональной деятельности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Организация торгово-сбытовой деятельности на внутреннем и внешнем рынках",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 54
           },
           {
             "title": "МДК.01.02 Организация и осуществление продаж",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 70
           },
           {
             "title": "МДК.01.03 Организация и осуществление закупок для государственных, муниципальных и корпоративных нужд",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 34
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "Экзамен по ПМ.03",
+            "hours": 6
+          }
+        ],
+        [
+          {
+            "title": "Экзамен по ПМ.01",
+            "hours": 6
+          }
+        ]
       ]
     },
     {
@@ -2630,105 +3362,130 @@
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 48
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 38
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "МДК.02.01 Организация процессов приготовления, подготовки к реализации горячих блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 34
           },
           {
             "title": "МДК.02.02 Процессы приготовления, подготовки к реализации горячих блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 174
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.03 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ЕН.03 Биохимия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 60
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 90
           },
           {
             "title": "ОП.04 Организация обслуживания",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 64
           },
           {
             "title": "ОП.05 Основы экономики, менеджмента и маркетинга",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 64
           },
           {
             "title": "ОП.12 Технология приготовления блюд национальной кухни *",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОП.13 Деловая этика*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.15 Кейтеринговое обслуживание*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "МДК.08.01 Организация и технология обслуживания в общественном питании",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 102
           },
           {
             "title": "УП.08 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.08 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.02 Организация и ведения процессов приготовления, оформления и подготовки к реализации горячих блюд, кулинарных изделий, закусок сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.08 Выполнение работ по профессии 16399 Официант*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "УП.04 Учебная практика",
@@ -2755,115 +3512,150 @@
         [
           {
             "title": "ОДБ.02 Литература",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 60
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.14 Экономика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 28
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "МДК.04.01 Технология организации работы кассира",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 156
           },
           {
             "title": "МДК.04.02 Эксплуатация контрольно-кассового оборудования",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 70
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 72
           }
         ],
         [
           {
             "title": "ОДБ.03 История",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 28
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 40
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 40
           },
           {
             "title": "ОДБ.08 Основы безопасности и защита Родины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 70
           },
           {
             "title": "ОДБ.15 Индивидуальный проект",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 32
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "СГ.05 Основы финансовой грамотности",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 46
           },
           {
             "title": "ОП.01 Экономика и основы анализа финансово-хозяйственной деятельности торговой организации",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 44
           },
           {
             "title": "ОП.03 Эксплуатация торгово-технологического оборудования и охрана труда",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 112
           },
           {
             "title": "ОП.04 Автоматизация торгово-технологических процессов",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 52
           },
           {
             "title": "ОП.11 Маркетинг в торговле *",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 74
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [],
+        [
+          {
+            "title": "Экзамен по ПМ.04",
+            "hours": 6
+          }
+        ]
       ]
     },
     {
@@ -2880,133 +3672,165 @@
         [
           {
             "title": "ОДБ.02 Литература",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 66
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 82
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 54
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 20
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "МДК.07.01 Организация приготовления, подготовки к реализации простых блюд",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 36
           },
           {
             "title": "МДК.07.02 Процессы приготовления, подготовки к реализации простых блюд",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 102
           },
           {
             "title": "УП.07 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           }
         ],
         [
           {
             "title": "ОДБ.03 История",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 40
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 52
           },
           {
             "title": "ОДБ.14 Индивидуальный проект",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОГСЭ.01 Основы философии",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.02 История",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.01 Микробиология, физиология питания, санитария и гигиена",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 38
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "ОП.10 Эстетика и дизайн оформления кулинарных изделий",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 48
           },
           {
             "title": "ОП.11 Калькуляция и учет",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 68
           },
           {
             "title": "МДК.03.01 Организация процессов приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 72
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 72
           },
           {
             "title": "ПП.07 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "Экзамен по ПМ.03 Организация и ведения процессов приготовления, оформления и подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента с учетом потребностей различных категорий потребителей, видов и форм обслуживания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.07 Выполнение работ по профессии 16675 Повар",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "ПП.02 Производственная практика",
@@ -3042,105 +3866,130 @@
         [
           {
             "title": "ОДБ.02 Литература",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 26
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 78
           },
           {
             "title": "ОП.05 Основы калькуляции и учёта",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.08 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.03.01 Организация приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 96
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 108
           },
           {
             "title": "Экзамен по ПМ.03 Приготовление, оформление и подготовка к реализации холодных блюд, кулинарных изделий, закусок разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОДБ.03 История",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 40
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 40
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 56
           },
           {
             "title": "ОДБ.14 Индивидуальный проект",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "МДК.02.01 Организация приготовления, подготовки к реализации и презентации горячих блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.02.02 Процессы приготовления, подготовки к реализации и презентации горячих блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 228
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "МДК.07.01 Организация и технология обслуживания в общественном питании",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 102
           },
           {
             "title": "УП.07 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.07 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.07 Выполнение работ по профессии 16399 Официант*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -3163,91 +4012,120 @@
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "СГ.05 Основы финансовой грамотности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 40
           },
           {
             "title": "СГ.06 Основы бережливого производства",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 40
           },
           {
             "title": "ОП.01 Микробиология, санитария и гигиена в пищевом производстве",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.02 Процессы и аппараты пищевых производств",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "ОП.05 Охрана труда*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Технологические процессы производства хлеба и хлебобулочных изделий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 168
           },
           {
             "title": "МДК.01.02 Технологические процессы производства макаронных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 94
           }
         ],
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "СГ.03 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "ОП.01 Микробиология, санитария и гигиена в пищевом производстве",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 72
           },
           {
             "title": "ОП.02 Процессы и аппараты пищевых производств",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 114
           },
           {
             "title": "ОП.06 Основы предпринимательства*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.07 Учет и отчетность",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "МДК.01.03 Технологические процессы производства мучных кондитерских изделий",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 168
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 180
           },
           {
             "title": "Экзамен по ПМ.01 Ведение технологического процесса производства хлеба, хлебобулочных, макаронных и кондитерских изделий на автоматизированных технологических линиях",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 6
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 96
+          }
+        ],
+        []
       ]
     },
     {
@@ -3264,131 +4142,170 @@
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 40
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.07 Кулинарная характеристика блюд и изделий *",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.08 Охрана труда*",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Организация и технология обслуживания в общественном питании",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 70
           }
         ],
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 38
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 38
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 38
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 72
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.03 Товароведение пищевых продуктов",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.05 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "МДК.01.01 Организация и технология обслуживания в общественном питании",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 80
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 120
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 150
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 90
+          }
+        ],
+        []
       ]
     },
     {
@@ -3405,101 +4322,125 @@
         [
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 54
           },
           {
             "title": "ОП.06 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.09 Физическая культура",
-            "kind": "credit"
+            "kind": "credit",
+            "hours": 26
           },
           {
             "title": "ОП.10 Информационные технологии",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Организация приготовления, подготовки к реализации и хранения кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.01.02 Процессы приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 72
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.03.01 Организация приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации и презентации холодных блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 96
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.01 Приготовление и подготовка к реализации полуфабрикатов для блюд, кулинарных изделий разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОП.01 Основы микробиологии, физиологии питания, санитарии и гигиены",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.05 Основы калькуляции и учёта",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.09 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 14
           },
           {
             "title": "МДК.02.01 Организация приготовления, подготовки к реализации и презентации горячих блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.02.02 Процессы приготовления, подготовки к реализации и презентации горячих блюд, кулинарных изделий, закусок",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 228
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 144
           },
           {
             "title": "ПП.03 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "МДК.07.01 Организация и технология обслуживания в общественном питании",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 98
           },
           {
             "title": "УП.07 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.07 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.03 Приготовление, оформление и подготовка к реализации холодных блюд, кулинарных изделий, закусок разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           },
           {
             "title": "Экзамен по ПМ.07 Выполнение работ по профессии 16399 Официант*",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -3522,81 +4463,100 @@
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 28
           },
           {
             "title": "МДК.02.01 Основы товароведения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "МДК.02.02 Товароведение потребительских товаров",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 218
           },
           {
             "title": "МДК.02.03 Оценка качества и основы экспертизы потребительских товаров",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 186
           },
           {
             "title": "МДК.02.04 Управление ассортиментом товаров",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           }
         ],
         [
           {
             "title": "СГ.01 История России",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 30
           },
           {
             "title": "СГ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "СГ.05 Основы финансовой грамотности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 46
           },
           {
             "title": "ОП.01 Экономика и основы анализа финансово-хозяйственной деятельности торговой организации",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 44
           },
           {
             "title": "ОП.03 Эксплуатация торгово-технологического оборудования и охрана труда",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 112
           },
           {
             "title": "ОП.12 Математика в профессиональной деятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.04.01 Технология организации работы продавца",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 156
           },
           {
             "title": "МДК.04.02 Эксплуатация контрольно-кассового оборудования",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 70
           },
           {
             "title": "УП.04 Учебная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 72
           },
           {
             "title": "ПП.04 Производственная практика",
-            "kind": "complex-credit"
+            "kind": "complex-credit",
+            "hours": 144
           },
           {
             "title": "МДК.02.02 Товароведение потребительских товаров",
@@ -3611,6 +4571,19 @@
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [],
+        [
+          {
+            "title": "Экзамен по ПМ.02",
+            "hours": 6
+          },
+          {
+            "title": "Экзамен по ПМ.04",
+            "hours": 6
+          }
+        ]
       ]
     },
     {
@@ -3627,113 +4600,140 @@
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 92
           },
           {
             "title": "ОДБ.14 Экономика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "МДК.02.01 Основы товароведения",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "МДК.02.02 Товароведение потребительских товаров",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 102
           },
           {
             "title": "МДК.02.03 Оценка качества и основы экспертизы потребительских товаров",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "МДК.02.04 Управление ассортиментом товаров",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           }
         ],
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 38
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 118
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.14 Экономика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "МДК.02.02 Товароведение потребительских товаров",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 116
           },
           {
             "title": "МДК.02.03 Оценка качества и основы экспертизы потребительских товаров",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 118
           },
           {
             "title": "УП.02 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.02 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ОДБ.08 Основы безопасности и защита Родины",
@@ -3744,6 +4744,15 @@
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [],
+        [
+          {
+            "title": "Экзамен по ПМ.02",
+            "hours": 6
+          }
+        ]
       ]
     },
     {
@@ -3761,67 +4770,83 @@
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 80
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.01 Основы микробилогии, физиологии питания, санитарии и гигиены",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОП.03 Техническое оснащение и организация рабочего места",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 54
           },
           {
             "title": "ОП.06 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.01 Организация приготовления, подготовки к реализации и хранения кулинарных полуфабрикатов",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 32
           },
           {
             "title": "ПП.01 Производственная практика",
@@ -3835,63 +4860,78 @@
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 38
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 44
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 44
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 86
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.02 Основы товароведения продовольственных товаров",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "МДК.01.02 Процессы приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 72
           },
           {
             "title": "МДК.01.01 Организация приготовления, подготовки к реализации и хранения кулинарных полуфабрикатов",
@@ -3899,13 +4939,27 @@
           },
           {
             "title": "Экзамен по ПМ.01 Приготовление и подготовка к реализации полуфабрикатов для блюд, кулинарных изделий разнообразного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
       "plannedHours": [
         612,
         864
+      ],
+      "reportOnly": [
+        [],
+        [
+          {
+            "title": "УП.01 Учебная практика",
+            "hours": 72
+          },
+          {
+            "title": "ПП.01 Производственная практика",
+            "hours": 72
+          }
+        ]
       ]
     },
     {
@@ -3922,117 +4976,145 @@
         [
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 62
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 90
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 30
           },
           {
             "title": "ОП.08 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           },
           {
             "title": "ОП.09 Безопасность жизнедеятельности",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "МДК.01.01 Организация процессов приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.01.02 Процессы приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 82
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.01 Организация и ведения процессов приготовления и подготовки к реализации полуфабрикатов для блюд, кулинарных изделий сложного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ],
         [
           {
             "title": "ОГСЭ.02 История",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 36
           },
           {
             "title": "ОГСЭ.03 Иностранный язык в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 40
           },
           {
             "title": "ОГСЭ.04 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 40
           },
           {
             "title": "ЕН.01 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 40
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 50
           },
           {
             "title": "ОП.07 Информационные технологии в профессиональной деятельности",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 36
           },
           {
             "title": "ОП.10 Эстетика и дизайн оформления кулинарных изделий",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 48
           },
           {
             "title": "ОП.11 Калькуляция и учет",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 68
           },
           {
             "title": "МДК.03.01 Организация процессов приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.03.02 Процессы приготовления, подготовки к реализации холодных блюд, кулинарных изделий, закусок сложного ассортимента",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 72
           },
           {
             "title": "УП.03 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "МДК.07.01 Организация приготовления, подготовки к реализации простых блюд",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 36
           },
           {
             "title": "МДК.07.02 Процессы приготовления, подготовки к реализации простых блюд",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 102
           },
           {
             "title": "УП.07 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.07 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 108
           },
           {
             "title": "Экзамен по ПМ.07 Выполнение работ по профессии 16675 Повар",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],
@@ -4055,137 +5137,170 @@
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.05 География",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 66
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 34
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 68
           },
           {
             "title": "ОП.08 Охрана труда",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 32
           }
         ],
         [
           {
             "title": "ОДБ.01 Русский язык",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 38
           },
           {
             "title": "ОДБ.02 Литература",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.03 История",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.04 Обществознание",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.06 Иностранный язык",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 44
           },
           {
             "title": "ОДБ.07 Физическая культура",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.08 Основы безопасности и защиты Родины",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 34
           },
           {
             "title": "ОДБ.09 Химия",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 44
           },
           {
             "title": "ОДБ.10 Биология",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 38
           },
           {
             "title": "ОДБ.11 Физика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 42
           },
           {
             "title": "ОДБ.12 Математика",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 100
           },
           {
             "title": "ОДБ.13 Информатика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 42
           },
           {
             "title": "ОП.03 Техническое оснащение организаций питания",
-            "kind": "semester"
+            "kind": "semester",
+            "hours": 52
           },
           {
             "title": "МДК.01.01 Организация процессов приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 32
           },
           {
             "title": "МДК.01.02 Процессы приготовления, подготовки к реализации кулинарных полуфабрикатов",
-            "kind": "complex-exam"
+            "kind": "complex-exam",
+            "hours": 82
           },
           {
             "title": "УП.01 Учебная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "ПП.01 Производственная практика",
-            "kind": "differentiated"
+            "kind": "differentiated",
+            "hours": 72
           },
           {
             "title": "Экзамен по ПМ.01 Организация и ведения процессов приготовления и подготовки к реализации полуфабрикатов для блюд, кулинарных изделий сложного ассортимента",
-            "kind": "exam"
+            "kind": "exam",
+            "hours": 12
           }
         ]
       ],

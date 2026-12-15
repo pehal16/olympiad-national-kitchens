@@ -361,3 +361,32 @@
     overflow-wrap: anywhere;
   }
 }
+.tr-plan-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem;
+}
+.tr-plan-label span {
+  color: var(--accent);
+}
+.tr-tariff {
+  display: grid;
+  justify-items: center;
+  gap: 0.12rem;
+}
+.tr-tariff small,
+.tr-tariff button {
+  font-size: 0.73rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: #45675b;
+}
+.tr-tariff button {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

@@ -1,4 +1,5 @@
 import { zipSync, unzipSync, strFromU8, strToU8 } from "fflate";
+import { withPlanTariff } from "../shared/report-tariff.mjs";
 import forms from "./teacher-report-forms.json" with { type: "json" };
 import { fail } from "./util.mjs";
 import { currentSemesterPeriod } from "../shared/semester-sheet.mjs";
@@ -65,8 +66,12 @@ export function validateReport(input) {
           Array.isArray(r.months) &&
           r.months.length === periodMonths(r.term).length,
       );
-      return {
+      check(
+        r.tariffSource == null || ["manual", "plan"].includes(r.tariffSource),
+      );
+      return withPlanTariff(input.year, {
         ...base,
+        tariffSource: r.tariffSource,
         title: text(r.title),
         category: r.category,
         tariff: number(r.tariff),
@@ -76,7 +81,7 @@ export function validateReport(input) {
           check(Array.isArray(m) && m.length === 3);
           return m.map(number);
         }),
-      };
+      });
     }),
     grades: input.grades.map((r) => {
       const base = common(r);
@@ -153,7 +158,14 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
   const respond = (res, v) =>
     send(res.set("Cache-Control", "private, no-store"), v);
   const key = (req, year) => kind + ":" + req.user.id + ":" + year;
-  const read = (req, year) => store.get(kind, key(req, year));
+  const read = (req, year) => {
+    const book = store.get(kind, key(req, year));
+    if (!book) return null;
+    return {
+      ...book,
+      hours: book.hours.map((row) => withPlanTariff(year, row)),
+    };
+  };
   const queryYear = (req) => {
     const n = Number(req.params.year);
     check(Number.isInteger(n) && n >= 2000 && n <= 2100);
