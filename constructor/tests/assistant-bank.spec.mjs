@@ -427,3 +427,69 @@ test("the English reviewer solves a gap without seeing the source sentence or th
   );
   assert.equal(readBank(result, docs, bank).work.groups[0].questions.length, 1);
 });
+
+test("drafting ignores duplicate passages despite spacing and different question instructions", async () => {
+  const a = "The customer buys goods at the supermarket.";
+  const b = "Distribution connects producers with consumers.";
+  const docs = [
+    {
+      title: "English.pdf",
+      pages: [{ locator: "1", text: [a, a.replace(".", " ."), b].join(" ") }],
+    },
+  ];
+  const bank = { count: 2, english: true };
+  let drafts = 0;
+  const result = await buildBank(
+    { bank, message: "Prepare a test" },
+    docs,
+    [],
+    {
+      signal: new AbortController().signal,
+      deadline: Date.now() + 60000,
+      setStage() {},
+    },
+    async (name, system, data) => {
+      if (name === "study") return { notes };
+      if (name === "draft") {
+        drafts++;
+        assert.deepEqual(
+          data.sources.map((s) => s.text),
+          drafts === 1 ? [a, b] : [b],
+        );
+        if (drafts === 1)
+          return {
+            questions: [
+              "Choose the correct word: ",
+              "Complete the sentence: ",
+            ].map((prefix) => ({
+              source: 1,
+              prompt: prefix + "The customer buys goods at the ____.",
+              options: ["supermarket", "air", "food", "water"],
+              correct: 1,
+            })),
+          };
+        return {
+          questions: [
+            {
+              source: 1,
+              prompt: "Distribution connects producers with ____.",
+              options: ["consumers", "weather", "prices", "robots"],
+              correct: 1,
+            },
+          ],
+        };
+      }
+      assert.equal(data.questions.length, 1);
+      return {
+        checks: [
+          { ...correct, correct: 4, index: 1, reason: drafts === 1 ? a : b },
+        ],
+      };
+    },
+  );
+  assert.equal(drafts, 2);
+  assert.deepEqual(
+    result.questions.map((q) => q.quote),
+    [a, b],
+  );
+});
