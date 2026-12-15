@@ -261,7 +261,7 @@ export function validBankQuestion(candidate, part, check, previous = []) {
     /^(?:в|на)\s+каком\s+(?:приборе|инструменте)\s+(?:измеряют|определяют|измерить)/iu.test(
       prompt,
     ) ||
-    !part.text.includes(quote) ||
+    !explanatoryText(part).includes(quote) ||
     quote.length < 18 ||
     quote.length > 280 ||
     previous.some((q) => {
@@ -486,16 +486,63 @@ const audits = object({
   ),
 });
 
+// An exercise may intentionally list false claims. Never treat its statements as evidence.
+function explanatoryText(part) {
+  return part.text.split(
+    /\b(?:true\s*(?:or|[\/,])\s*false|correct the false|false statements|t\s*\(true\)\s*or|true\s*\/\s*f\b|agree or disagree)|верн\p{L}*\s+(?:или|\/)\s+неверн|(?:укажите|определите|отметьте|выберите)\s+(?:[а-яё]+\s+){0,3}(?:неверн|ложн|истинн|верны ли)/iu,
+    1,
+  )[0];
+}
+
+function validEnglishItem(q) {
+  if (
+    !Array.isArray(q?.options) ||
+    !q.options.every((o) => typeof o === "string") ||
+    typeof q.prompt !== "string" ||
+    typeof q.quote !== "string" ||
+    !q.options[q.correct - 1] ||
+    /[а-яё]/iu.test([q.prompt, ...q.options].join(" ")) ||
+    /(?:according to|in|from|based on)\s+(?:the|this)\s+(?:text|passage|article)|\b(?:the text|the passage|the author)\b/iu.test(
+      q.prompt,
+    )
+  )
+    return false;
+  if (
+    q.options.filter((o) =>
+      /^(?:more than|less than|over|under|at least|at most)\s+\d/iu.test(o),
+    ).length > 1
+  )
+    return false;
+  if (!/_{2,}/u.test(q.prompt)) return true;
+  const stem = q.prompt.replace(
+    /^(?:choose|complete|fill|select)[^:]{0,100}:\s*/iu,
+    "",
+  );
+  if (stem.split(/_{2,}/u).length !== 2 || key(stem).split(" ").length < 3)
+    return false;
+  const passage = " " + key(q.quote) + " ";
+  const fits = q.options.map((option) =>
+    passage.includes(" " + key(stem.replace(/_{2,}/u, () => option)) + " "),
+  );
+  return fits[q.correct - 1] && fits.filter(Boolean).length === 1;
+}
+
 function excerpts(part, english) {
   const latin = english ? /^[A-Z][a-z]+(?:[ ,'-]|$)/u : /\p{L}{3}/u;
   const unsuitable =
     /_{2,}|\.{4,}|(?:^|\s)[a-d]\)|^(?:read |complete |circle |match |choose |write |translate |fill |answer |exercise |find |look |select |тема |задание |вопросы |практическ|выберите |заполните )|\btrue or false\b|https?:|@/iu;
 
-  const pool = part.text.split(
+  const pool = explanatoryText(part).split(
     /(?<=[.!?])\s+|\s+(?=[А-ЯЁA-Z][а-яёa-z]{2,}\s+(?:is|are|can|has|helps|means|makes|use|must|plays|allows)\s)/u,
   );
   const result = [];
   for (let sentence of pool) {
+    if (
+      /(?:цель|задачи)\s*(?:занятия|урока|работы|темы|изучения)?\s*[:–—-]\s*(?:науч|понять|изуч|закреп|осво|сформир|рассмотр)|learning objectives?/iu.test(
+        sentence,
+      )
+    )
+      continue;
     if (english)
       sentence = sentence
         .replace(/^.*[^a-zA-Z0-9\s,.:;!?%'"()’–—-]\s*/u, "")
@@ -509,6 +556,7 @@ function excerpts(part, english) {
       !part.text.includes(sentence) ||
       (english &&
         (/[а-яё]/iu.test(sentence) ||
+          /\d|%/u.test(sentence) ||
           sentence.includes("?") ||
           !/[.!]$/u.test(sentence)))
     )
@@ -545,9 +593,12 @@ function checkedOpen(q, part, previous) {
     prompt.length > 650 ||
     answer.length < 15 ||
     answer.length > 500 ||
+    /(?:строк[аеуи]|фрагмент[аеу]?|источник[аеу]?|source|line)\s*№?\s*\d|(?:из|по|согласно) (?:привед[её]нно\p{L}* |данно\p{L}* )?(?:пример[ау]|текст[ау]|таблиц[ые])|в указанной последовательности/iu.test(
+      prompt + " " + answer,
+    ) ||
     quote.length < 18 ||
     quote.length > 280 ||
-    !part.text.includes(quote) ||
+    !explanatoryText(part).includes(quote) ||
     q.check?.clear !== true ||
     q.check.grounded !== true ||
     !clean(q.check.reason) ||
@@ -611,7 +662,13 @@ async function composeSections(
           ...part.passages.slice(start),
           ...part.passages.slice(0, start),
         ]
-          .filter((p) => !questions.some((q) => q.quote === p))
+          .filter(
+            (p) =>
+              (!open ||
+                p.length >= 65 ||
+                !part.passages.some((other) => other.length >= 65)) &&
+              !questions.some((q) => q.quote === p),
+          )
           .slice(0, 4);
         for (const quote of fragments)
           if (!pool.some((p) => p.quote === quote))
@@ -628,10 +685,10 @@ async function composeSections(
         count +
         " разных самостоятельных учебных заданий. Для каждого укажи source (номер одной строки материала, которая доказывает ответ). Избегай повторов, служебных ссылок, вопросов о нумерации. Не упоминай исходник. " +
         (open
-          ? "Задай содержательный вопрос, требующий объяснения, обоснования или сравнения в нескольких предложениях. В modelAnswer кратко опиши эталонный ответ, строго по опоре. Не задавай вопросы с ответом одним словом."
+          ? "Задай содержательный вопрос, требующий объяснения, обоснования или сравнения в нескольких предложениях. В modelAnswer опиши эталонный ответ в 2–3 коротких предложениях. Вопрос, все факты и выводы ответа должны опираться на ОДНУ выбранную строку. Не добавляй выдуманные условия, числа, ссылки на строки или примеры, не видимые студенту. Не задавай вопросы с ответом одним словом."
           : "Четыре правдоподобных разных варианта без нумерации. В correct запиши номер единственного верного варианта от 1 до 4. Правильный вариант — точное слово или фраза из предложения. " +
             (plan.english
-              ? "Use a mix of vocabulary, grammar and reading. For gap tasks remove ONE word or phrase from the given sentence, insert ____ and use the exact missing text as correct option. Include enough context to ensure only one fit. Avoid questions about the specific text."
+              ? "Test language comprehension. Avoid trivia and context-dependent claims. Never refer to an unseen text. Do not copy errors or false statements. Use a mix of vocabulary, grammar and reading. For gap tasks remove ONE word or phrase from the given sentence, insert ____ and use the exact missing text as correct option. Include enough context to ensure only one fit. Avoid questions about the specific text."
               : "Проверяй понимание темы. Варианты должны отвечать на поставленный вопрос."));
       const schema = structuredClone(open ? openSchema : refSchema);
       schema.properties.questions.maxItems = count;
@@ -667,6 +724,7 @@ async function composeSections(
         )
           continue;
         const q = { ...row, ...entry, ...(open ? { type: "long_text" } : {}) };
+        if (plan.english && !open && !validEnglishItem(q)) continue;
         if (
           !open &&
           !validBankQuestion(
@@ -689,14 +747,19 @@ async function composeSections(
         base +
           " Независимо проверь КАЖДЫЙ вопрос по его цитате. Верни одну запись checks с тем же index для каждого. clear — условие понятно и грамотно, grounded — цитата подтверждает ответ. " +
           (open
-            ? "Проверь, что ответ обоснован материалом и задание требует развёрнутого ответа. correct=0, unique=true."
+            ? "Проверь каждое утверждение образца. Если приведены факты, этапы, числа, исключения или причинно-следственные связи, которых нельзя вывести из цитаты, grounded=false. Если нужен невидимый студенту контекст или короткий ответ, clear=false. correct=0, unique=true."
             : "Реши без ключа. Для пропуска подставь варианты. unique=true только если один вариант верен. correct — номер 1–4, иначе 0.") +
+          (plan.english && !open
+            ? " Студент видит только условие и варианты. Для заданий с пропуском исходное предложение намеренно скрыто. Реши их по смыслу и грамматике, grounded=true только если условие само доказывает ответ. Если возможны несколько ответов или нужна дополнительная информация, unique=false. Не оценивай просто совпадение с цитатой."
+            : "") +
           " В reason кратко обоснуй решение.",
         {
           questions: batch.map((q, i) => ({
             index: i + 1,
             prompt: q.prompt,
-            quote: q.quote,
+            ...(plan.english && !open && /_{2,}/u.test(q.prompt)
+              ? {}
+              : { quote: q.quote }),
             ...(open
               ? { modelAnswer: q.modelAnswer }
               : { options: [...q.options.slice(1), q.options[0]] }),
@@ -1043,7 +1106,11 @@ export function readBank(value, documents, plan) {
       continue;
     }
     const closed = accepted.filter((q) => q.type !== "long_text");
-    if (closed.length >= count - written) continue;
+    if (
+      closed.length >= count - written ||
+      (english && !validEnglishItem(candidate))
+    )
+      continue;
     const raw = validBankQuestion(candidate, part, candidate.check, closed);
     const item = raw && singleResult(raw, part, documents[part.file].title);
     if (!item) continue;

@@ -329,3 +329,101 @@ test("repeat uses only the same file IDs and new prompts still undergo a second 
   result.questions[1].check.grounded = false;
   assert.equal(readBank(result, docs, bank).work.groups[0].questions.length, 1);
 });
+
+test("truth-value exercises and ambiguous or mis-keyed English prompts cannot pass on a model vote alone", () => {
+  const sentence = "Marketing connects producers with consumers.";
+  const docs = [
+    {
+      title: "English.pdf",
+      pages: [
+        {
+          locator: "1",
+          text:
+            sentence + " Write T (True) or F (False). Planets orbit the Moon.",
+        },
+      ],
+    },
+  ];
+  const plan = { count: 1, english: true };
+  const base = {
+    ...question,
+    prompt: "Marketing connects producers with ____.",
+    quote: sentence,
+    options: ["consumers", "weather", "prices", "robots"],
+  };
+  const approved = (changes) =>
+    readBank({ notes, questions: [{ ...base, ...changes }] }, docs, plan).work;
+  assert.equal(approved({}).groups[0].questions.length, 1);
+  assert.equal(
+    approved({
+      quote: "Planets orbit the Moon.",
+      prompt: "Planets orbit the ____.",
+      options: ["Moon", "Sun", "stars", "Earth"],
+    }),
+    undefined,
+  );
+  assert.equal(
+    approved({
+      prompt: "Marketing connects producers with ____.",
+      options: ["people", "mayors", "firms", "brands"],
+    }),
+    undefined,
+  );
+  assert.equal(
+    approved({ prompt: "According to the text, who benefits from marketing?" }),
+    undefined,
+  );
+  assert.equal(
+    approved({
+      prompt: "How many consumers are there?",
+      options: ["More than 10", "More than 20", "More than 50", "More than 90"],
+    }),
+    undefined,
+  );
+});
+test("the English reviewer solves a gap without seeing the source sentence or the draft key", async () => {
+  const sentence = "Marketing connects producers with consumers.";
+  const docs = [
+    { title: "English.pdf", pages: [{ locator: "1", text: sentence }] },
+  ];
+  const bank = { count: 1, english: true };
+  const result = await buildBank(
+    { bank, message: "Make a test" },
+    docs,
+    [],
+    {
+      signal: new AbortController().signal,
+      deadline: Date.now() + 60000,
+      setStage() {},
+    },
+    async (name, system, data) => {
+      if (name === "study") return { notes };
+      if (name === "draft")
+        return {
+          questions: [
+            {
+              source: 1,
+              prompt: "Marketing connects producers with ____.",
+              options: ["consumers", "weather", "prices", "robots"],
+              correct: 1,
+            },
+          ],
+        };
+      const item = data.questions[0];
+      assert.equal(item.quote, undefined);
+      assert.equal(item.correct, undefined);
+      assert.equal(item.options[3], "consumers");
+      return {
+        checks: [
+          {
+            ...correct,
+            correct: 4,
+            index: 1,
+            reason: "Marketing connects producers with consumers.",
+          },
+        ],
+      };
+    },
+  );
+  assert.equal(readBank(result, docs, bank).work.groups[0].questions.length, 1);
+});
