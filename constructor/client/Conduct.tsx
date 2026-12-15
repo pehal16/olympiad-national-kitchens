@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, ExternalLink, Download, Users, Play } from "lucide-react";
 import type { Json } from "../shared/types";
 import { RUN_DEFAULTS } from "../shared/catalog";
+import { readableOrigin } from "../shared/platform-origin.js";
 import { api, blobRequest, download } from "./api";
 import { SimpleRunSettings, ParticipantLink } from "./Guided";
 import {
@@ -256,7 +257,7 @@ export function RunManagement({ runId, onBack, onResults }: any) {
     );
   }, [runId]);
   if (!run) return <p>Загружаем проведение…</p>;
-  const link = location.origin + "/constructor/play/" + runId;
+  const link = readableOrigin(location.origin) + "/constructor/play/" + runId;
   return (
     <>
       <div className="page-toolbar">

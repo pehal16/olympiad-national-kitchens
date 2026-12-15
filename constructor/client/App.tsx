@@ -24,6 +24,7 @@ import {
 import type { User, Json, Project, Question } from "../shared/types";
 import { question, TYPES, uid } from "../shared/catalog";
 import { blankQuestion } from "../shared/authoring.js";
+import { readableOrigin } from "../shared/platform-origin.js";
 import { AssistantWork } from "./Assistant";
 import { api, setCsrf, blobRequest, download } from "./api";
 import {
@@ -647,6 +648,9 @@ function Login({ setup, onLogin }: any) {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [invitationInfo, setInvitationInfo] = useState<Json | null>(null);
+  const [unavailable, setUnavailable] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const group = (invitationInfo?.maxUses ?? 1) > 1;
   useEffect(() => {
     if (invitation)
       api("/invitation-info?invite=" + encodeURIComponent(invitation))
@@ -654,12 +658,18 @@ function Login({ setup, onLogin }: any) {
           setInvitationInfo(v);
           setValues((old) => ({ ...old, name: old.name || v.name }));
         })
-        .catch((e: any) =>
-          window.dispatchEvent(
-            new CustomEvent("constructor-error", { detail: e }),
-          ),
-        );
+        .catch((e: any) => setUnavailable(e.message));
   }, [invitation]);
+  if (unavailable)
+    return (
+      <main className="login-page">
+        <section className="panel login-form">
+          <h2>Приглашение недоступно</h2>
+          <p role="alert">{unavailable}</p>
+          <a href="/constructor/">Войти в свой кабинет</a>
+        </section>
+      </main>
+    );
   return (
     <main className="login-page">
       <div className="login-brand">
@@ -671,16 +681,24 @@ function Login({ setup, onLogin }: any) {
         className="panel login-form"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (submitting || (invitation && !invitationInfo)) return;
+          setSubmitting(true);
           try {
             const result = await api(
               setup ? "/setup" : invitation ? "/accept-invitation" : "/login",
               { ...values, invitation },
             );
             onLogin(result);
-          } catch (error) {
+          } catch (error: any) {
+            if (invitation && error.status === 410) {
+              setUnavailable(error.message);
+              return;
+            }
             window.dispatchEvent(
               new CustomEvent("constructor-error", { detail: error }),
             );
+          } finally {
+            setSubmitting(false);
           }
         }}
       >
@@ -706,6 +724,7 @@ function Login({ setup, onLogin }: any) {
         )}
         {invitationInfo && (
           <p className="muted">
+            {group && `Свободных мест осталось ${invitationInfo.remaining} из ${invitationInfo.maxUses}. `}
             Приглашение действительно до{" "}
             {new Date(invitationInfo.expiresAt).toLocaleString("ru-RU", {
               timeZone: "Europe/Moscow",
@@ -715,7 +734,10 @@ function Login({ setup, onLogin }: any) {
         )}
         {(setup || invitation) && (
           <Input
-            label="Ваше имя"
+            label={group ? "ФИО преподавателя" : "Ваше имя"}
+            hint={group ? "Фамилия, имя и отчество, если оно есть" : undefined}
+            autoComplete="name"
+            maxLength={160}
             value={values.name}
             onChange={(x: string) => setValues({ ...values, name: x })}
             required
@@ -745,7 +767,7 @@ function Login({ setup, onLogin }: any) {
           value={showPassword}
           onChange={setShowPassword}
         />
-        <Button kind="primary" type="submit">
+        <Button kind="primary" type="submit" disabled={submitting || (invitation && !invitationInfo)}>
           {setup
             ? "Создать владельца"
             : invitation
@@ -964,6 +986,9 @@ function Bank({ onShare, user }: any) {
 function People({ managesTeachers }: { managesTeachers: boolean }) {
   const [users, setUsers] = useState<User[]>([]),
     [name, setName] = useState(""),
+    [maxUses, setMaxUses] = useState(1),
+    [groups, setGroups] = useState<Json[]>([]),
+    [issued, setIssued] = useState<Json | null>(null),
     [rights, setRights] = useState<Json>({
       publish: true,
       conduct: true,
@@ -971,11 +996,15 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
       awards: true,
       share: true,
     }),
-    [link, setLink] = useState(""),
     [copied, setCopied] = useState(false);
+  const link = issued ? readableOrigin(location.origin) + "/constructor/i/" + issued.invitation : "";
   const reload = () => api("/users").then(setUsers);
+  const refreshGroups = () => api("/invitations/groups").then(setGroups);
   useEffect(() => {
     if (managesTeachers) reload().catch(() => {});
+    refreshGroups().catch((error) =>
+      window.dispatchEvent(new CustomEvent("constructor-error", { detail: error })),
+    );
   }, [managesTeachers]);
   const labels: Json = {
     publish: "Публиковать материалы",
@@ -991,8 +1020,22 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
       </div>
       <div className="management-grid">
         <section className="panel">
-          <h2>Пригласить педагога</h2>
-          <Input label="Имя для приглашения" value={name} onChange={setName} />
+          <h2>Пригласить педагогов</h2>
+          <Select
+            label="Сколько педагогов пригласить по одной ссылке"
+            value={maxUses}
+            options={[[1, "Один педагог"], ...Array.from({ length: 11 }, (_, i) => [i + 10, (i + 10) + " педагогов"])]}
+            onChange={(value: string) => setMaxUses(Number(value))}
+          />
+          {maxUses === 1 ? (
+            <Input label="Имя для приглашения" value={name} onChange={setName} />
+          ) : (
+            <p className="muted">
+              Отправьте одну ссылку коллегам. Каждый укажет свои ФИО, логин и пароль.
+              Ссылка закроется через 72 часа или после {maxUses} регистраций.
+              Передавайте её только приглашённым педагогам.
+            </p>
+          )}
           {managesTeachers &&
             Object.keys(labels).map((key) => (
               <Toggle
@@ -1006,15 +1049,13 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
             kind="primary"
             onClick={async () => {
               const result = await api("/invitations", {
-                name,
+                name: maxUses === 1 ? name : "",
+                maxUses,
                 permissions: rights,
               });
-              const origin =
-                location.hostname === "xn--80aaloaqinm.xn--b1amqadnhd.xn--p1ai"
-                  ? "https://олимпиада.постовит.рф"
-                  : location.origin;
-              setLink(origin + "/constructor/i/" + result.invitation);
+              setIssued(result);
               setCopied(false);
+              if (result.maxUses > 1) await refreshGroups();
             }}
           >
             Создать приглашение
@@ -1023,7 +1064,9 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
             <>
               <p>
                 <a href={link} target="_blank" rel="noreferrer">
-                  Приглашение в кабинет преподавателя
+                  {issued?.maxUses > 1
+                    ? `Общая ссылка на ${issued?.maxUses} педагогов`
+                    : "Приглашение в кабинет преподавателя"}
                 </a>
               </p>
               <Button
@@ -1036,8 +1079,31 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
               </Button>
               {copied && <p role="status">Ссылка скопирована</p>}
               <p className="muted">
-                Приглашение действует 72 часа и открывает один кабинет.
+                {issued?.maxUses > 1
+                  ? "Скопируйте ссылку сейчас. После выхода из раздела останется только счётчик регистраций."
+                  : "Приглашение действует 72 часа и открывает один кабинет."}
               </p>
+            </>
+          )}
+          {groups.length > 0 && (
+            <>
+              <h3>Мои активные групповые приглашения</h3>
+              <Button onClick={async () => {
+                await refreshGroups();
+                if (managesTeachers) await reload();
+              }}>Обновить</Button>
+              {groups.map((item) => (
+                <article key={item.id} className="teacher-row">
+                  <strong>Зарегистрировались {item.used} из {item.maxUses}</strong>
+                  <p className="muted">До {new Date(item.expiresAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК</p>
+                  <Button onClick={async () => {
+                    if (!window.confirm("Закрыть регистрацию по этой ссылке? Созданные кабинеты сохранятся.")) return;
+                    await api("/invitations/groups/" + item.id, undefined, "DELETE");
+                    if (issued?.id === item.id) setIssued(null);
+                    await refreshGroups();
+                  }}>Закрыть приглашение</Button>
+                </article>
+              ))}
             </>
           )}
         </section>

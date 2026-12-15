@@ -281,7 +281,7 @@ export class Documents {
     }
     this.running = false;
   }
-  issue(user, runId) {
+  issue(user, runId, base = process.env.CONSTRUCTOR_PUBLIC_ORIGIN) {
     this.service.right(user, "awards");
     const run = this.service.get(user, "run", runId, true);
     fail(
@@ -345,7 +345,6 @@ export class Documents {
         const fields = { ...candidate, number };
         const snapshot = clone(template);
         if (snapshot.elements.some((e) => e.type === "qr")) {
-          const base = process.env.CONSTRUCTOR_PUBLIC_ORIGIN || "";
           for (const el of snapshot.elements.filter((e) => e.type === "qr"))
             el.src = base
               ? await QRCode.toDataURL(`${base}/constructor/verify/${iid}`)
@@ -472,7 +471,7 @@ export class Documents {
     this.store.audit(user.id, "document.revoked", key, { reason });
     return this.store.put("issue", key, issue.owner, issue, issue.runId);
   }
-  async reissue(user, key, body) {
+  async reissue(user, key, body, base = process.env.CONSTRUCTOR_PUBLIC_ORIGIN) {
     const old = this.service.get(user, "issue", key, true);
     this.service.right(user, "awards");
     fail(body.reason, "Укажите причину перевыпуска.");
@@ -506,12 +505,8 @@ export class Documents {
         : old.templateSnapshot,
     );
     for (const element of template.elements.filter((e) => e.type === "qr"))
-      element.src = process.env.CONSTRUCTOR_PUBLIC_ORIGIN
-        ? await QRCode.toDataURL(
-            process.env.CONSTRUCTOR_PUBLIC_ORIGIN +
-              "/constructor/verify/" +
-              next,
-          )
+      element.src = base
+        ? await QRCode.toDataURL(base + "/constructor/verify/" + next)
         : "";
     const bytes = await this.render(template, fields, { user });
     fail(

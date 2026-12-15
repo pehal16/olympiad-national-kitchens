@@ -39,6 +39,10 @@ import {
   safePath,
   safeEqual,
 } from "./util.mjs";
+import { cabinetHost, readableOrigin } from "../shared/platform-origin.js";
+const publicOrigin = (req) => req.hostname === cabinetHost
+  ? "https://" + cabinetHost
+  : process.env.CONSTRUCTOR_PUBLIC_ORIGIN;
 export const API = "/api/constructor/v1";
 const mediaTypes = {
   ".png": "image/png",
@@ -238,8 +242,7 @@ export function createApp(options = {}) {
     API + "/connection-info",
     auth,
     wrap((req, res) => {
-      const configured = process.env.CONSTRUCTOR_PUBLIC_ORIGIN;
-      const origin = configured || `${req.protocol}://${req.get("host")}`;
+      const origin = readableOrigin(publicOrigin(req) || `${req.protocol}://${req.get("host")}`);
       const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(
         new URL(origin).hostname,
       );
@@ -284,6 +287,16 @@ export function createApp(options = {}) {
     API + "/invitations",
     auth,
     wrap((req, res) => send(res, service.invite(req.user, req.body))),
+  );
+  app.get(
+    API + "/invitations/groups",
+    auth,
+    wrap((req, res) => send(res, service.activeGroups(req.user))),
+  );
+  app.delete(
+    API + "/invitations/groups/:id",
+    auth,
+    wrap((req, res) => send(res, service.closeGroup(req.user, req.params.id))),
   );
   app.put(
     API + "/users/:id",
@@ -871,7 +884,7 @@ export function createApp(options = {}) {
   app.post(
     API + "/runs/:id/awards/issue",
     auth,
-    wrap((req, res) => send(res, documents.issue(req.user, req.params.id))),
+    wrap((req, res) => send(res, documents.issue(req.user, req.params.id, publicOrigin(req)))),
   );
   app.get(
     API + "/runs/:id/issues",
@@ -908,7 +921,7 @@ export function createApp(options = {}) {
     API + "/issues/:id/reissue",
     auth,
     wrap(async (req, res) =>
-      send(res, await documents.reissue(req.user, req.params.id, req.body)),
+      send(res, await documents.reissue(req.user, req.params.id, req.body, publicOrigin(req))),
     ),
   );
   app.get(

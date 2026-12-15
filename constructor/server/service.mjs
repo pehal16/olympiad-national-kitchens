@@ -252,9 +252,17 @@ export class Service {
       "Право создавать приглашения выдаёт владелец.",
       403,
     );
+    const { maxUses = 1 } = body;
+    fail(
+      maxUses === 1 || (Number.isInteger(maxUses) && maxUses >= 10 && maxUses <= 20),
+      "Выберите одного педагога или группу от 10 до 20 человек.",
+    );
     const value = token(16);
+    const expires = Date.now() + 72 * 3600000;
     const data = {
-      name: cleanText(body.name, 160),
+      name: maxUses === 1 ? cleanText(body.name, 160) : "",
+      maxUses,
+      issuer: user.id,
       permissions: Object.fromEntries(
         RIGHTS.map((x) => [
           x,
@@ -265,55 +273,82 @@ export class Service {
     };
     this.store.db
       .prepare("INSERT INTO invitations VALUES(?,?,?,0)")
-      .run(hash(value), JSON.stringify(data), Date.now() + 72 * 3600000);
+      .run(hash(value), JSON.stringify(data), expires);
     this.store.audit(user.id, "teacher.invited", hash(value));
     return {
       invitation: value,
-      expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
+      id: hash(value),
+      maxUses,
+      expiresAt: new Date(expires).toISOString(),
     };
   }
-  invitationInfo(value) {
+  activeGroups(user) {
+    const rows = this.store.db.prepare(
+      "SELECT hash, data, used, expires FROM invitations WHERE expires>? ORDER BY expires DESC",
+    ).all(Date.now());
+    return rows.flatMap(({ hash, data, used, expires }) => {
+      const { maxUses, issuer } = JSON.parse(data);
+      if (issuer !== user.id || !(maxUses > 1 && used < maxUses)) return [];
+      return [{ id: hash, maxUses, used, expiresAt: new Date(expires).toISOString() }];
+    });
+  }
+  closeGroup(user, key) {
+    return this.store.transaction(() => {
+      fail(this.activeGroups(user).some((item) => item.id === key),
+        "Действующее приглашение не найдено.", 404);
+      this.store.db.prepare("UPDATE invitations SET expires=? WHERE hash=?").run(Date.now(), key);
+      this.store.audit(user.id, "invitation.closed", key);
+      return {};
+    });
+  }
+  availableInvite(key) {
     const invitation = this.store.db
       .prepare(
-        "SELECT data,expires FROM invitations WHERE hash=? AND used=0 AND expires>?",
+        "SELECT data,used,expires FROM invitations WHERE hash=? AND expires>?",
       )
-      .get(hash(value || ""), Date.now());
+      .get(key, Date.now());
     fail(
       invitation,
-      "Приглашение использовано или срок истёк. Попросите организатора создать новое.",
+      "Приглашение недействительно или истекло. Попросите новую ссылку.",
       410,
     );
+    const data = JSON.parse(invitation.data);
+    const maxUses = data.maxUses ?? 1;
+    fail(invitation.used < maxUses, maxUses === 1
+      ? "Приглашение уже использовано. Попросите новую ссылку."
+      : "Все места заняты. Попросите новую ссылку.", 410);
+    return { data, maxUses, remaining: maxUses - invitation.used, expires: invitation.expires };
+  }
+  invitationInfo(value) {
+    const { data, maxUses, remaining, expires } = this.availableInvite(hash(value || ""));
     return {
-      name: JSON.parse(invitation.data).name,
-      expiresAt: new Date(invitation.expires).toISOString(),
+      name: data.name,
+      maxUses,
+      remaining,
+      expiresAt: new Date(expires).toISOString(),
     };
   }
   async acceptInvite(body) {
     const h = hash(body.invitation || "");
-    const inv = this.store.db
-      .prepare(
-        "SELECT * FROM invitations WHERE hash=? AND used=0 AND expires>?",
-      )
-      .get(h, Date.now());
-    fail(inv, "Приглашение недействительно или истекло.", 410);
-    const data = JSON.parse(inv.data),
-      login = this.loginValue(body.login),
+    const { maxUses } = this.availableInvite(h);
+    const name = cleanText(body.name, 160).replace(/\s+/gu, " ");
+    if (maxUses > 1) {
+      fail(typeof body.name === "string" && name.split(" ").filter((part) => /\p{L}/u.test(part)).length >= 2,
+        "Укажите фамилию и имя, а также отчество, если оно есть.");
+    }
+    const login = this.loginValue(body.login),
       pw = await passwordHash(body.password),
       uid = id("user");
     this.store.transaction(() => {
-      const current = this.store.db
-        .prepare(
-          "SELECT * FROM invitations WHERE hash=? AND used=0 AND expires>?",
-        )
-        .get(h, Date.now());
-      fail(current, "Приглашение уже использовано.", 409);
+      // Recheck inside BEGIN IMMEDIATE after hashing, including expiry and revocation.
+      const { data } = this.availableInvite(h);
       fail(!this.store.user(login), "Этот логин уже занят.", 409);
       this.store.db
         .prepare("INSERT INTO users VALUES(?,?,?,?,?,?,1)")
         .run(
           uid,
           login,
-          cleanText(body.name, 160) || data.name || login,
+          name || data.name || login,
           "teacher",
           pw,
           JSON.stringify(
@@ -323,7 +358,7 @@ export class Service {
           ),
         );
       this.store.db
-        .prepare("UPDATE invitations SET used=1 WHERE hash=?")
+        .prepare("UPDATE invitations SET used=used+1 WHERE hash=?")
         .run(h);
       this.store.audit(uid, "invitation.accepted", uid);
     });

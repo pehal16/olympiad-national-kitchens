@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-15
 
+## Shared teacher registration and cabinet domain (2026-12-15)
+
+- «Педагоги» and delegated «Приглашения» support a single account or 10–20 separate registrations within 72 hours. Group members enter their own name, login and password. Invitations store a hashed token, issuer and limit. The existing used integer counts completed registrations. Older records default to one use. The transaction rechecks availability after password hashing. Issuers can refresh counts and close registration without disabling existing accounts.
+- The new address is конструктор.постовит.рф. Use the same cabinet database and preserve олимпиада.постовит.рф for existing links and the desktop relay. Teacher and participant links follow the site being used. The dedicated host also supplies the origin for document verification and chat references.
+- The separate Timeweb host is provisioned only after DNS points to the relay. Run `node ops/windows-hosting/publish-cabinet-domain.mjs --test` for the template check. The explicit `--publish` mode on the relay uses the installed HTTPS routes, a separate certificate and a root redirect to /constructor/ with query parameters. It checks both hosts and restores the previous managed configuration on failure. A source change alone does not confirm DNS or HTTPS activation.
+
 ## Editable teaching hours from semester plans (2026-12-15)
 
 - The 2026/27 curriculum snapshot now includes 869 hours entries across the 37 source plans. Source hashes were matched before extraction. The selected semester columns supply suggested hours by discipline. Where the plan splits out contact hours, the contact column alone is used. A total of 46 additional subjects, placements and exams with teaching loads are confined to reportOnly so the grade register stays unchanged. There are 33 assessment rows without a separate teaching load in that term.

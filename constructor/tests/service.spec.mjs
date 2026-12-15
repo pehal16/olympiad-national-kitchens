@@ -11,6 +11,14 @@ import {
   importPackage,
 } from "../server/transfer.mjs";
 import { correct } from "./helpers.mjs";
+import { cabinetHost, readableOrigin } from "../shared/platform-origin.js";
+test("cabinet links keep readable domains and local ports", () => {
+  const domain = "https://конструктор.постовит.рф";
+  assert.equal(new URL(domain).hostname, cabinetHost);
+  assert.equal(readableOrigin(new URL(domain).origin), domain);
+  for (const address of ["http://localhost:3210", "http://192.168.10.8:3210", domain + ".example.org"])
+    assert.equal(readableOrigin(address), address);
+});
 async function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "constructor-test-")),
     app = createApp({ storageDir: dir });
@@ -194,6 +202,65 @@ test("foreign teacher cannot enumerate or read someone else project", async (t) 
     () => f.service.get(teacher, "project", f.project.id, true),
     (e) => e.status === 404,
   );
+});
+test("shared invitation counts only successful teachers and serializes the last place", async (t) => {
+  const { service, user, store } = await fixture(t);
+  for (const maxUses of [0, -1, 9, 10.1, 21, "20", null]) {
+    assert.throws(() => service.invite(user, { maxUses }), { status: 400 });
+  }
+  const { invitation, expiresAt } = service.invite(user, {
+    name: "Не переносить в кабинеты",
+    maxUses: 10,
+    permissions: { publish: false, inviteTeachers: true },
+  });
+  const apply = (i, name = "Проверочная  Мария Сергеевна", login = "member-" + i) =>
+    service.acceptInvite({ invitation, login, name, password: "Test-group-" + i });
+  await assert.rejects(apply(1, " "), { status: 400 });
+  await assert.rejects(apply(1, "Мария"), { status: 400 });
+  await assert.rejects(apply(1, "Автор Теста", "owner"), { status: 409 });
+  assert.deepEqual(service.invitationInfo(invitation), {
+    name: "", remaining: 10, maxUses: 10, expiresAt,
+  });
+  const first = await apply(1);
+  assert.equal(first.user.name, "Проверочная Мария Сергеевна");
+  assert.equal(first.user.role, "teacher");
+  assert.equal(first.user.permissions.publish, false);
+  assert.notEqual(first.user.permissions.inviteTeachers, true);
+  for (let i = 2; i < 10; i++) await apply(i, "Педагог Имя-" + i);
+  assert.equal(service.invitationInfo(invitation).remaining, 1);
+  assert.equal(service.activeGroups(user)[0].used, 9);
+  const results = await Promise.allSettled([apply(10), apply(11)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(results.find((r) => r.status === "rejected").reason.status, 410);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM users").get().n, 11);
+  assert.throws(() => service.invitationInfo(invitation), { status: 410 });
+  await assert.rejects(apply(12), { status: 410 });
+  assert.deepEqual(service.activeGroups(user), []);
+});
+test("issuer can close the group without affecting earlier users or legacy links", async (t) => {
+  const { service, user, store } = await fixture(t);
+  const { invitation } = service.invite(user, { maxUses: 20 });
+  const first = await service.acceptInvite({
+    invitation, name: "Примерова Анна", login: "first", password: "Test-first-1",
+  });
+  const [group] = service.activeGroups(user);
+  assert.equal(group.maxUses, 20);
+  assert.deepEqual(service.activeGroups(first.user), []);
+  assert.throws(() => service.closeGroup(first.user, group.id), { status: 404 });
+  const pending = service.acceptInvite({
+    invitation, name: "Примеров Иван", login: "second", password: "Test-second-2",
+  });
+  service.closeGroup(user, group.id);
+  await assert.rejects(pending, { status: 410 });
+  assert.equal(service.authenticate(first.token).id, first.user.id);
+  const single = service.invite(user, { name: "Педагог" });
+  store.db.prepare("UPDATE invitations SET data=? WHERE used=0").run(JSON.stringify({ name: "Педагог" }));
+  assert.equal(service.invitationInfo(single.invitation).remaining, 1);
+  const created = await service.acceptInvite({
+    invitation: single.invitation, login: "single", password: "Individual-123",
+  });
+  assert.equal(created.user.name, "Педагог");
+  assert.throws(() => service.invitationInfo(single.invitation), { status: 410 });
 });
 test("the owner can delegate only teacher invitation creation to an existing account", async (t) => {
   const f = await fixture(t);

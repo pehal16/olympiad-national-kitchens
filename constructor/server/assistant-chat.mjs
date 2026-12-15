@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { cabinetHost } from "../shared/platform-origin.js";
 import express from "express";
 import { assistantRounds } from "../shared/authoring.js";
 import { project as draftProject, TYPES } from "../shared/catalog.js";
@@ -478,7 +479,9 @@ export function registerAssistantChat(
       const illustration = turn.illustrationId
         ? await history.picture(req.user.id, thread.id, turn.illustrationId)
         : null;
-      const origin = process.env.CONSTRUCTOR_PUBLIC_ORIGIN || req.protocol + "://" + req.get("host");
+      const origin = req.hostname === cabinetHost
+        ? "https://" + cabinetHost
+        : process.env.CONSTRUCTOR_PUBLIC_ORIGIN || req.protocol + "://" + req.get("host");
       const references = (turn.comparison?.files || []).map(({ id, title }) => ({
         title,
         url: new URL(route + "/" + thread.id + "/sources/" + id, origin).href,
