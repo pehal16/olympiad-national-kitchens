@@ -171,16 +171,23 @@ async function articleImages(query) {
   return titles.length ? commons(query, 0, titles) : [];
 }
 
-async function commons(query, offset = 0, titles) {
+function categoryImages(query) {
+  return commons(query, 0, null, true);
+}
+
+async function commons(query, offset = 0, titles, category = false) {
   const response = await json("https://commons.wikimedia.org/w/api.php", {
-    action: "query", ...(titles ? { titles: titles.join("|") } : {
+    action: "query", ...(category ? {
+      generator: "categorymembers", gcmtitle: "Category:" + query,
+      gcmnamespace: "6", gcmtype: "file", gcmlimit: "40",
+    } : titles ? { titles: titles.join("|") } : {
       generator: "search", gsrnamespace: "6", gsrlimit: "30", gsroffset: String(offset), gsrsearch: query,
     }), prop: "imageinfo", iiprop: "url|size|mime|extmetadata",
     iiurlwidth: "640", iiextmetadatafilter: "Artist|ObjectName|LicenseShortName|LicenseUrl|ImageDescription|UsageTerms",
     format: "json", formatversion: "2",
   });
   if (response.error || response.errors?.length) throw new Error("Commons search unavailable");
-  return (response.query?.pages || []).slice(0, 30).map((page) => {
+  return (response.query?.pages || []).slice(0, 40).map((page) => {
     const info = page.imageinfo?.[0];
     if (!info || !stillOnly.test(info.mime || "")) return null;
     const meta = info.extmetadata || {};
@@ -188,7 +195,7 @@ async function commons(query, offset = 0, titles) {
     return image({
       title, creator: htmlText(meta.Artist?.value, 150), source: "Wikimedia Commons",
       page: httpsUrl(info.descriptionurl, /^commons\.wikimedia\.org$/u), preview: previewUrl(info.thumburl),
-      words: title + " " + htmlText(meta.ImageDescription?.value, 900) + " " + text(page.title),
+      words: title + " " + htmlText(meta.ImageDescription?.value, 900) + " " + text(page.title) + (category ? " " + query : ""),
       dimensions: size(info.width, info.height),
       rights: sharedLicense(htmlText(meta.LicenseShortName?.value), meta.LicenseUrl?.value),
     });
@@ -356,16 +363,25 @@ export async function searchAssistantImages(request, translated, exclude = []) {
     }
   }
   await Promise.all(providers.map((provider) => lookupPage(provider, lookup)));
-  // Never send parallel searches to Commons. It can return a busy error with HTTP 200.
+  // A busy full-text index can still return HTTP 200. The article and category indexes are separate.
   if (!checked.has(providers[0][0]) && Date.now()-start < 15_000) {
     await Promise.all([
-      catalogue(articleImages, lookup).then(collect).catch(() => {}),
+      catalogue(articleImages, lookup).then((items) => {
+        if (items.length) { checked.add(providers[0][0]); unavailable.delete(providers[0][0]); }
+        collect(items);
+      }).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 1250)).then(() => lookupPage(providers[0], lookup)),
     ]);
   }
   if (request.more && candidates.length < count && Date.now()-start < 15_000) {
     const page = Math.max(1, Math.floor(exclude.length / 60));
     await Promise.all([lookupPage(providers[0], lookup, page*30), lookupPage(providers[1], lookup, page*20)]);
+  }
+  if (candidates.length < count && Date.now()-start < 15_000) {
+    await catalogue(categoryImages, lookup).then((items) => {
+      if (items.length) { checked.add(providers[0][0]); unavailable.delete(providers[0][0]); }
+      collect(items);
+    }).catch(() => {});
   }
   for (const alias of variants.slice(1)) {
     if (candidates.length >= count || Date.now()-start >= 15_000) break;

@@ -124,3 +124,20 @@ test("HTTP 200 busy is retried and an incorrect alternate cut is not returned",a
   assert.notEqual(one.images[0].page,two.images[0].page);
   assert.ok([...one.images,...two.images].every(p=>/strip steak/iu.test(p.title)));
 });
+
+test("an exact Commons category can supply photographs with foreign-language captions", async (t) => {
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    if(url.hostname!=="commons.wikimedia.org" || url.searchParams.get("generator")!=="categorymembers")
+      return Response.json({});
+    assert.equal(url.searchParams.get("gcmtitle"),"Category:puff pastry");
+    return Response.json({query:{pages:[{title:"File:Pâte feuilletée.jpg",imageinfo:[{
+      mime:"image/jpeg", width:2400,height:1800,descriptionurl:"https://commons.wikimedia.org/wiki/File:Pastry.jpg",
+      thumburl:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Pastry.jpg/640px-Pastry.jpg",
+      extmetadata:{LicenseShortName:{value:"CC0"}},
+    }]}]}});
+  });
+  const result=await searchAssistantImages(webImageRequest("Найди фотографии слоёного теста"),"puff pastry");
+  assert.equal(result.images.length,1);
+  assert.equal(result.images[0].title,"Pâte feuilletée");
+  assert.equal(result.images[0].license,"CC0 1.0");
+});
