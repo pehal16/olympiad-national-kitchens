@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { LoginGuard } from "./login-guard.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -8,7 +9,6 @@ import {
   token,
   hash,
   passwordHash,
-  passwordCheck,
   publicUser,
   cleanText,
   clone,
@@ -33,6 +33,7 @@ import {
 } from "./validation.mjs";
 export const RIGHTS = ["publish", "conduct", "review", "awards", "share"];
 export class Service {
+  #loginGuard = new LoginGuard();
   constructor(store) {
     this.store = store;
     for (const name of [
@@ -86,7 +87,7 @@ export class Service {
         );
       this.store.audit(uid, "owner.created", uid);
     });
-    return this.login({ login, password: body.password });
+    return this.#openSession(this.store.user(uid));
   }
   loginValue(value) {
     const v = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -104,17 +105,29 @@ export class Service {
     return record ? this.store.user(record.id) : null;
   }
   async login(body) {
-    const u = this.userByLogin(body.login);
+    const login = this.loginValue(body.login);
+    const u = this.userByLogin(login);
+    const verified = await this.#loginGuard.verify(
+      "login:" + login, body.password, u?.active && u.password,
+      (seconds) => {
+        if (u?.active) this.store.audit(u.id, "login.paused", u.id, { seconds });
+      },
+    );
+    const current = verified && this.store.user(u.id);
     fail(
-      u?.active && (await passwordCheck(body.password, u.password)),
+      current?.active && current.password === u.password,
       "Неверный логин или пароль.",
       401,
     );
+    return this.#openSession(current);
+  }
+  #openSession(u) {
     const value = token(),
       csrf = token();
     this.store.db
       .prepare("INSERT INTO sessions VALUES(?,?,?,?)")
       .run(hash(value), u.id, csrf, Date.now() + 12 * 3600000);
+    this.store.audit(u.id, "login.success", u.id);
     this.ensureTemplates(u);
     return { token: value, csrf, user: publicUser(u) };
   }
@@ -131,15 +144,42 @@ export class Service {
       .prepare("DELETE FROM sessions WHERE hash=?")
       .run(hash(value || ""));
   }
+  security(user) {
+    const otherSessions = this.store.db.prepare(
+      "SELECT COUNT(*) AS total FROM sessions WHERE user_id=? AND csrf<>? AND expires>?",
+    ).get(user.id, user.csrf, Date.now()).total;
+    const events = this.store.db.prepare(
+      `SELECT action,time FROM audit WHERE actor=? AND entity=? AND action IN
+        ('login.success','login.paused','sessions.closed','password.paused','user.password_changed')
+        ORDER BY id DESC LIMIT 10`,
+    ).all(user.id, user.id);
+    return { otherSessions, events };
+  }
+  closeOtherSessions(user) {
+    return this.store.transaction(() => {
+      const closed = this.store.db.prepare(
+        "DELETE FROM sessions WHERE user_id=? AND csrf<>? AND expires>?",
+      ).run(user.id, user.csrf, Date.now()).changes;
+      this.store.audit(user.id, "sessions.closed", user.id, { closed });
+      return this.security(user);
+    });
+  }
   async changePassword(user, body) {
     const current = this.store.user(user.id);
     fail(
-      await passwordCheck(body.currentPassword, current.password),
+      await this.#loginGuard.verify(
+        "password:" + user.id, body.currentPassword, current.password,
+        (seconds) => this.store.audit(user.id, "password.paused", user.id, { seconds }),
+      ),
       "Текущий пароль указан неверно.",
       403,
     );
     const value = await passwordHash(body.newPassword);
     this.store.transaction(() => {
+      const fresh = this.store.user(user.id);
+      fail(fresh?.active && fresh.password === current.password &&
+        this.store.db.prepare("SELECT 1 FROM sessions WHERE user_id=? AND csrf=? AND expires>?")
+          .get(user.id, user.csrf, Date.now()), "Войдите в кабинет заново.", 401);
       this.store.db
         .prepare("UPDATE users SET password=? WHERE id=?")
         .run(value, user.id);
@@ -148,7 +188,7 @@ export class Service {
         .run(user.id);
       this.store.audit(user.id, "user.password_changed", user.id);
     });
-    return this.login({ login: user.login, password: body.newPassword });
+    return this.#openSession(this.store.user(user.id));
   }
   owner(user) {
     fail(user?.role === "owner", "Доступно только владельцу.", 403);
@@ -292,6 +332,16 @@ export class Service {
       return [{ id: hash, maxUses, used, expiresAt: new Date(expires).toISOString() }];
     });
   }
+  #expireInvites(issuer) {
+    const now = Date.now();
+    const active = this.store.db.prepare(
+      "SELECT hash,data FROM invitations WHERE expires>?",
+    ).all(now);
+    const close = this.store.db.prepare("UPDATE invitations SET expires=? WHERE hash=?");
+    for (const row of active) {
+      if (JSON.parse(row.data).issuer === issuer) close.run(now, row.hash);
+    }
+  }
   closeGroup(user, key) {
     return this.store.transaction(() => {
       fail(this.activeGroups(user).some((item) => item.id === key),
@@ -313,6 +363,15 @@ export class Service {
       410,
     );
     const data = JSON.parse(invitation.data);
+    if (data.issuer) {
+      const issuer = this.store.user(data.issuer);
+      fail(issuer?.active && (issuer.role === "owner" || issuer.permissions?.inviteTeachers === true),
+        "Приглашение закрыто. Попросите новую ссылку.", 410);
+      if (issuer.role !== "owner") {
+        for (const right of RIGHTS)
+          if (issuer.permissions?.[right] === false) data.permissions[right] = false;
+      }
+    }
     const maxUses = data.maxUses ?? 1;
     fail(invitation.used < maxUses, maxUses === 1
       ? "Приглашение уже использовано. Попросите новую ссылку."
@@ -362,7 +421,7 @@ export class Service {
         .run(h);
       this.store.audit(uid, "invitation.accepted", uid);
     });
-    return this.login({ login, password: body.password });
+    return this.#openSession(this.store.user(uid));
   }
   updateUser(user, key, body) {
     this.owner(user);
@@ -385,6 +444,7 @@ export class Service {
         key,
       );
     this.store.db.prepare("DELETE FROM sessions WHERE user_id=?").run(key);
+    if (body.active === false) this.#expireInvites(target.id);
     this.store.audit(user.id, "teacher.updated", key, {
       active: body.active !== false,
     });
@@ -412,6 +472,7 @@ export class Service {
       this.store.audit(user.id, "teacher.invitation_access", target.id, {
         enabled: body.enabled,
       });
+      if (!body.enabled) this.#expireInvites(target.id);
       return publicUser({ ...target, permissions });
     });
   }

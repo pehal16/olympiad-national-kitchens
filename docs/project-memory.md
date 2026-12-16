@@ -1,6 +1,12 @@
 # Project Memory
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
+
+## Teacher cabinet security (2026-12-16)
+
+- The user explicitly excluded two-factor authentication. Existing passwords and the student entry flow are preserved. The teacher sign-in guard tracks normalized logins independently from the shared network limit. Five failed checks start a 30-second pause, increasing to five minutes. A successful check or 15 minutes of inactivity clears failures. The bounded counters are process-local and reset on restart. Change-password checks have separate counters.
+- Settings → «Безопасность и входы» shows the account's other active sessions across cabinet hosts and its ten latest security events in Moscow time. «Выйти на других устройствах» invalidates the other sessions of that account only. The history contains event names and times, with no credentials or raw device identifiers. The session and audit indexes are additive. Revoking delegation or disabling an issuer closes outstanding invitations with a recorded issuer.
+- Both hosts proxy the same cabinet. Its pages now forbid framing, restrict scripts to same-origin resources, suppress referrers and disable unnecessary browser permissions. Authentication JSON is limited separately from classroom file uploads. This release does not change provider DDoS protection, infrastructure credentials or the separate PM01 deployment.
 
 ## Chat follow-ups and mixed assessments (2026-12-15)
 

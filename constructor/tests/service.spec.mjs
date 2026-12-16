@@ -203,6 +203,58 @@ test("foreign teacher cannot enumerate or read someone else project", async (t) 
     (e) => e.status === 404,
   );
 });
+test("sign-in cooldown is progressive, isolated by normalized login and reset after success", async (t) => {
+  const f = await fixture(t);
+  const teacher = await f.service.acceptInvite({
+    invitation: f.service.invite(f.user).invitation, login: "colleague", password: "Local-teacher",
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const owner = { login: "owner", password: "Test-password-123" };
+  const failure = () => f.service.login({ login: " OWNER ", password: "mistake" });
+  for (let i = 0; i < 4; i++) await assert.rejects(failure(), { status: 401 });
+  await assert.rejects(failure(), { status: 429, retryAfter: 30 });
+  await assert.rejects(f.service.login(owner), { status: 429, retryAfter: 30 });
+  assert.equal((await f.service.login({login: "colleague", password: "Local-teacher"})).user.id, teacher.user.id);
+  t.mock.timers.tick(30_000);
+  await assert.rejects(failure(), { status: 429, retryAfter: 60 });
+  t.mock.timers.tick(60_000);
+  assert.equal((await f.service.login(owner)).user.id, f.user.id);
+  await assert.rejects(failure(), { status: 401 });
+  assert.equal(f.service.security(f.user).events.filter((e) => e.action === "login.paused").length, 2);
+});
+test("session security is private, requires CSRF and closes only other sessions of the same user", async (t) => {
+  const f = await fixture(t);
+  const owner = await f.service.login({login: "owner", password: "Test-password-123"});
+  const other = await f.service.login({login: "owner", password: "Test-password-123"});
+  const teacher = await f.service.acceptInvite({
+    invitation: f.service.invite(f.user).invitation, login: "colleague", password: "Local-teacher",
+  });
+  const server = f.app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const url = base + "/api/constructor/v1/me/";
+  const cookie = { Cookie: "constructor_session=" + owner.token };
+  const csrf = { ...cookie, "X-CSRF-Token": owner.csrf };
+  assert.equal((await fetch(url + "security")).status, 401);
+  const state = (await (await fetch(url + "security", { headers: cookie })).json()).data;
+  assert.equal(state.otherSessions, 2);
+  assert.deepEqual(Object.keys(state.events[0]).sort(), ["action", "time"]);
+  const close = (headers) => fetch(url + "logout-others", { method: "POST", headers });
+  assert.equal((await close(cookie)).status, 403);
+  assert.equal((await close({ ...csrf, Origin: "https://other.invalid" })).status, 403);
+  assert.ok(f.service.authenticate(other.token));
+  const result = (await (await close(csrf)).json()).data;
+  assert.equal(result.otherSessions, 0);
+  assert.equal(result.events[0].action, "sessions.closed");
+  assert.equal(f.service.authenticate(other.token), null);
+  assert.ok(f.service.authenticate(owner.token));
+  assert.ok(f.service.authenticate(teacher.token));
+  const page = await fetch(base + "/constructor/");
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+});
 test("shared invitation counts only successful teachers and serializes the last place", async (t) => {
   const { service, user, store } = await fixture(t);
   for (const maxUses of [0, -1, 9, 10.1, 21, "20", null]) {
@@ -347,10 +399,14 @@ test("the owner can delegate only teacher invitation creation to an existing acc
       403,
     );
 
+    const pendingGroup = (await (await call(currentTeacher, "/invitations", "POST", { maxUses: 12 })).json()).data;
+    assert.equal(f.service.invitationInfo(pendingGroup.invitation).remaining, 12);
     assert.equal(
       (await call(owner, access, "PUT", { enabled: false })).status,
       200,
     );
+    assert.throws(() => f.service.invitationInfo(pendingGroup.invitation), { status: 410 });
+    assert.ok(f.service.authenticate(recipient.token));
     assert.equal(
       (await call(currentTeacher, "/invitations", "POST", {})).status,
       403,

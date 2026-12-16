@@ -1184,7 +1184,65 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
     </>
   );
 }
+const securityLabels: Record<string, string> = {
+  "login.success": "Вход в кабинет",
+  "login.paused": "Вход временно ограничен после ошибок в пароле",
+  "password.paused": "Смена пароля временно ограничена",
+  "user.password_changed": "Пароль изменён",
+  "sessions.closed": "Завершены другие сеансы",
+};
+type SecurityInfo = {
+  otherSessions: number;
+  events: { time: string; action: string }[];
+};
+function SessionSecurity() {
+  const [info, setInfo] = useState<SecurityInfo | null>(null);
+  const [message, setMessage] = useState("");
+  const refresh = async () => {
+    setInfo(await api("/me/security"));
+    setMessage("");
+  };
+  useEffect(() => {
+    refresh().catch(() => setMessage("Не удалось загрузить данные. Нажмите «Обновить»."));
+  }, []);
+  return (
+    <section className="panel backup-panel">
+      <h2>Безопасность и входы</h2>
+      {info && (
+        <p>Других активных сеансов — <strong>{info.otherSessions}</strong>.
+          {" "}Разные браузеры и адреса платформы считаются отдельно.</p>
+      )}
+      <div className="actions">
+        <Button onClick={refresh}>Обновить</Button>
+        <Button
+          disabled={!info?.otherSessions}
+          onClick={async () => {
+            if (!window.confirm("Завершить все остальные сеансы вашего кабинета? Этот сеанс останется открытым.")) return;
+            setInfo(await api("/me/logout-others", {}));
+            setMessage("Другие сеансы завершены. Если вы не узнаёте вход, смените пароль.");
+          }}
+        >Выйти на других устройствах</Button>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {info && info.events.length > 0 && (
+        <details>
+          <summary>Последние события моего кабинета</summary>
+          <ul>
+            {info.events.map(({ time, action }, i) => (
+              <li key={i}>
+                <time dateTime={time}>{new Date(time).toLocaleString("ru-RU", {
+                  timeZone: "Europe/Moscow",
+                })} МСК</time>{" — "}{securityLabels[action]}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
 function SettingsPage({ user }: { user: User }) {
+  const [sessionVersion, setSessionVersion] = useState(0);
   const [oldPassword, setOldPassword] = useState(""),
     [newPassword, setNewPassword] = useState("");
   const [projects, setProjects] = useState<Json[]>([]),
@@ -1214,8 +1272,9 @@ function SettingsPage({ user }: { user: User }) {
   return (
     <>
       <div className="page-toolbar">
-        <h1>Перенос и резервные копии</h1>
+        <h1>Настройки кабинета</h1>
       </div>
+      <SessionSecurity key={sessionVersion} />
       <section className="panel backup-panel">
         <h2>Пароль кабинета</h2>
         <div className="two">
@@ -1243,6 +1302,7 @@ function SettingsPage({ user }: { user: User }) {
               newPassword,
             });
             setCsrf(session.csrf);
+            setSessionVersion((v) => v + 1);
             setOldPassword("");
             setNewPassword("");
             setResult("Пароль изменён. Прежние сеансы кабинета закрыты.");
@@ -1251,6 +1311,7 @@ function SettingsPage({ user }: { user: User }) {
           Изменить пароль
         </Button>
       </section>
+      <h2>Перенос и резервные копии</h2>
       <div className="management-grid">
         <section className="panel">
           <h2>Выгрузить пакет</h2>

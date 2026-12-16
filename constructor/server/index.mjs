@@ -91,6 +91,21 @@ export function createApp(options = {}) {
   service.assetRoot = assets;
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
+  app.use("/constructor", (req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Content-Security-Policy": [
+        "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:", "font-src 'self' data:",
+        "media-src 'self' blob: data:", "worker-src 'self' blob:",
+        "object-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
+      ].join("; "),
+    });
+    next();
+  });
   app.use(API, (req, res, next) => {
     res.set({
       "Cache-Control": "no-store",
@@ -146,14 +161,19 @@ export function createApp(options = {}) {
       options.assistantWorkerToken ??
       process.env.CONSTRUCTOR_ASSISTANT_WORKER_TOKEN,
   });
+  app.use(
+    ["/login", "/setup", "/accept-invitation", "/password"].map((path) => API + path),
+    express.json({ limit: "16kb" }),
+  );
   app.use(express.json({ limit: "8mb" }));
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
   registerReports(app, { api: API, auth, wrap, send, store });
   registerSemesterSheets(app, { api: API, auth, wrap, send, store });
   const rate = new Map();
   app.use(API, (req, res, next) => {
-    if (/\/(login|setup|accept-invitation|begin)$/.test(req.path)) {
-      const key = req.ip + req.path;
+    const endpoint = req.path.toLowerCase().replace(/\/+$/, "");
+    if (req.method === "POST" && /\/(login|setup|accept-invitation|begin|password)$/.test(endpoint)) {
+      const key = req.ip + endpoint;
       const r = rate.get(key) || { count: 0, until: Date.now() + 60000 };
       if (Date.now() > r.until) {
         r.count = 0;
@@ -161,12 +181,14 @@ export function createApp(options = {}) {
       }
       r.count++;
       rate.set(key, r);
-      if (rate.size > 10000) rate.clear();
-      if (r.count > 200)
+      if (rate.size > 10000) rate.delete(rate.keys().next().value);
+      if (r.count > 200) {
+        res.set("Retry-After", String(Math.max(1, Math.ceil((r.until - Date.now()) / 1000))));
         return res.status(429).json({
           ok: false,
           error: "Слишком много попыток. Повторите через минуту.",
         });
+      }
     }
     next();
   });
@@ -270,6 +292,16 @@ export function createApp(options = {}) {
       res.clearCookie("constructor_session", { path: API });
       send(res, {});
     }),
+  );
+  app.post(
+    API + "/me/logout-others",
+    auth,
+    wrap((req, res) => send(res, service.closeOtherSessions(req.user))),
+  );
+  app.get(
+    API + "/me/security",
+    auth,
+    wrap((req, res) => send(res, service.security(req.user))),
   );
   app.post(
     API + "/password",
@@ -1361,6 +1393,7 @@ export function createApp(options = {}) {
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+    if (status === 429 && err.retryAfter) res.set("Retry-After", String(err.retryAfter));
     if (status === 500) console.error("Constructor request failed:", err.stack);
     res.status(status).json({
       ok: false,
