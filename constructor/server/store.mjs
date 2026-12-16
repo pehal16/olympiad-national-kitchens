@@ -21,8 +21,6 @@ export class Store {
       CREATE INDEX IF NOT EXISTS objects_kind_owner ON objects(kind,owner,parent);
       CREATE INDEX IF NOT EXISTS objects_parent ON objects(parent,kind);
       CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,data TEXT NOT NULL,time TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS audit_actor_entity_id ON audit(actor,entity,id);
-      CREATE INDEX IF NOT EXISTS sessions_user_expires ON sessions(user_id,expires);
       CREATE TABLE IF NOT EXISTS imports(hash TEXT PRIMARY KEY,time TEXT NOT NULL,owner TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS requests(entity TEXT NOT NULL,key TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(entity,key));
       CREATE TRIGGER IF NOT EXISTS immutable_release_update BEFORE UPDATE ON objects WHEN OLD.kind='release' BEGIN SELECT RAISE(ABORT,'Published release is immutable'); END;
