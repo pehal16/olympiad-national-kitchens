@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-16
 
+## Cabinet traffic and upload checks (2026-12-16)
+
+- Owner settings include «Защита платформы» on both cabinet domains. The overview reports recent protection events and process-local request and upload counters over the last hour. The audit coalesces repeated traffic and upload events by minute without addresses, file names or credentials. Separate, bounded admission limits apply before body parsing for invitations and authentication. Student entry retains the previous per-run allowance. The trusted local reverse proxy supplies the client address.
+- New classroom uploads, spreadsheet imports and assistant attachments are checked server-side by format. Office checks examine the ZIP directory, expected document part, content types, declared sizes, active content and embedded files. Cleartext PDF action markers are screened. Package imports also inspect supported classroom media. These checks complement file limits and are not antivirus scanning. Existing files have not been rewritten.
+- A free Timeweb resource alert for the cabinet host watches CPU or memory above 90% and disk usage above 85%, each sustained for ten minutes. Message delivery depends on the owner's linked notification channels. This is separate from external uptime checks and paid DDoS protection.
+
 ## Teacher cabinet security (2026-12-16)
 
 - The user explicitly excluded two-factor authentication. Existing passwords and the student entry flow are preserved. The teacher sign-in guard tracks normalized logins independently from the shared network limit. Five failed checks start a 30-second pause, increasing to five minutes. A successful check or 15 minutes of inactivity clears failures. The bounded counters are process-local and reset on restart. Change-password checks have separate counters.

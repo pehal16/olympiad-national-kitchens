@@ -20,6 +20,8 @@ import { Service } from "./service.mjs";
 import { Documents } from "./documents.mjs";
 import { exportPackage, inspectPackage, importPackage } from "./transfer.mjs";
 import { readRows, exportRows } from "./spreadsheets.mjs";
+import { inspectFile, checkPdfActions } from "./upload-policy.mjs";
+import { createCabinetShield } from "./cabinet-shield.mjs";
 import { validateProject, summarize } from "./domain.mjs";
 import { validateTemplate, validateRunSettings } from "./validation.mjs";
 import { examples } from "./seeds.mjs";
@@ -151,6 +153,12 @@ export function createApp(options = {}) {
     }
   }
   const send = (res, data) => res.json({ ok: true, data });
+  const shield = createCabinetShield(store);
+  app.use(API, shield.limit);
+  app.get(API + "/security/overview", auth, wrap((req, res) => {
+    service.owner(req.user);
+    send(res, shield.status());
+  }));
   const closeAssistant = registerAssistant(app, {
     api: API,
     auth,
@@ -169,29 +177,6 @@ export function createApp(options = {}) {
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
   registerReports(app, { api: API, auth, wrap, send, store });
   registerSemesterSheets(app, { api: API, auth, wrap, send, store });
-  const rate = new Map();
-  app.use(API, (req, res, next) => {
-    const endpoint = req.path.toLowerCase().replace(/\/+$/, "");
-    if (req.method === "POST" && /\/(login|setup|accept-invitation|begin|password)$/.test(endpoint)) {
-      const key = req.ip + endpoint;
-      const r = rate.get(key) || { count: 0, until: Date.now() + 60000 };
-      if (Date.now() > r.until) {
-        r.count = 0;
-        r.until = Date.now() + 60000;
-      }
-      r.count++;
-      rate.set(key, r);
-      if (rate.size > 10000) rate.delete(rate.keys().next().value);
-      if (r.count > 200) {
-        res.set("Retry-After", String(Math.max(1, Math.ceil((r.until - Date.now()) / 1000))));
-        return res.status(429).json({
-          ok: false,
-          error: "Слишком много попыток. Повторите через минуту.",
-        });
-      }
-    }
-    next();
-  });
   function loginResponse(req, res, result) {
     res.cookie("constructor_session", result.token, {
       httpOnly: true,
@@ -1133,7 +1118,7 @@ export function createApp(options = {}) {
       destination: uploadDirectory,
       filename: (req, file, done) => done(null, id("upload")),
     }),
-    limits: { fileSize: 100 * 1024 * 1024, files: 1 },
+    limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 8, fieldSize: 65536 },
   });
   app.post(
     API + "/media",
@@ -1145,30 +1130,30 @@ export function createApp(options = {}) {
     fail(file, "Выберите файл.");
     const ext = path.extname(file.originalname).toLowerCase(),
       mime = mediaTypes[ext];
-    fail(mime, "Этот тип файла не поддерживается.");
+    fail(mime, "Этот тип файла не поддерживается.", 422, "upload_rejected");
     const handle = await fs.promises.open(file.path, "r"),
-      b = Buffer.alloc(16);
+      b = Buffer.alloc(512);
+    let bytesRead;
     try {
-      await handle.read(b, 0, 16, 0);
+      ({ bytesRead } = await handle.read(b, 0, b.length, 0));
     } finally {
       await handle.close();
     }
+    const header = b.subarray(0, bytesRead);
+    if (ext !== ".pdf")
+      inspectFile(file.originalname, [".docx", ".xlsx", ".pptx"].includes(ext)
+        ? await fs.promises.readFile(file.path) : header);
     const digest = crypto.createHash("sha256");
-    for await (const chunk of fs.createReadStream(file.path))
+    let tail = Buffer.alloc(0);
+    for await (const chunk of fs.createReadStream(file.path)) {
       digest.update(chunk);
-    const signature =
-      ext === ".png"
-        ? b.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
-        : ext === ".jpg" || ext === ".jpeg"
-          ? b[0] === 255 && b[1] === 216
-          : ext === ".webp"
-            ? b.subarray(0, 4).toString() === "RIFF"
-            : ext === ".pdf"
-              ? b.subarray(0, 5).toString() === "%PDF-"
-              : [".docx", ".xlsx", ".pptx"].includes(ext)
-                ? b[0] === 80 && b[1] === 75
-                : true;
-    fail(signature, "Содержимое файла не соответствует расширению.");
+      if (ext === ".pdf") {
+        const block = Buffer.concat([tail, chunk]);
+        checkPdfActions(block);
+        tail = block.subarray(-4096);
+      }
+    }
+    if (ext === ".pdf") inspectFile(file.originalname, Buffer.concat([header.subarray(0, 5), tail]));
     const mid = id("media"),
       relativePath = `media/${mid}${ext}`;
     await fs.promises.rename(file.path, safePath(root, relativePath));
@@ -1282,7 +1267,7 @@ export function createApp(options = {}) {
   );
   const packageUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 512 * 1024 * 1024, files: 1 },
+    limits: { fileSize: 512 * 1024 * 1024, files: 1, fields: 8, fieldSize: 65536 },
   });
   app.post(
     API + "/packages/export",
@@ -1392,7 +1377,9 @@ export function createApp(options = {}) {
   );
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
-    const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+    if (err.code === "upload_rejected" || err instanceof multer.MulterError)
+      shield.note("upload.rejected");
+    const status = err.status || (err instanceof multer.MulterError ? 413 : 500);
     if (status === 429 && err.retryAfter) res.set("Retry-After", String(err.retryAfter));
     if (status === 500) console.error("Constructor request failed:", err.stack);
     res.status(status).json({
@@ -1400,7 +1387,7 @@ export function createApp(options = {}) {
       error:
         status === 500
           ? "Не удалось выполнить действие. Повторите запрос."
-          : err.message,
+          : err instanceof multer.MulterError ? "Превышен лимит загрузки. Проверьте размер и число файлов." : err.message,
       code: err.code || "server_error",
     });
   });

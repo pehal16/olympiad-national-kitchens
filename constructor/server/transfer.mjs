@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { id, now, fail, hash, safePath } from "./util.mjs";
+import { inspectFile } from "./upload-policy.mjs";
 import {
   attachPortableAssets,
   preparePortableAssets,
@@ -210,6 +211,8 @@ export function inspectPackage(service, user, buffer, password) {
         hash(files[file]) === record.value.sha256,
       "Для записи отсутствует её собственный проверенный файл.",
     );
+    if (/\.(?:docx|xlsx|pptx|pdf|png|jpe?g|webp|mp3|wav|mp4|webm)$/iu.test(file))
+      inspectFile(file, files[file]);
   }
   for (const [name, entry] of Object.entries(manifest.files || {})) {
     fail(

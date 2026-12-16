@@ -20,6 +20,7 @@ import { assistantQuestions } from "../shared/authoring.js";
 import { project as draftProject } from "../shared/catalog.js";
 import { maxLectureBytes, readLectures } from "./assistant-documents.mjs";
 import { readChatUploads } from "./assistant-upload.mjs";
+import { inspectFile } from "./upload-policy.mjs";
 import { researchWorkGroup, searchAssistantWeb } from "./assistant-sources.mjs";
 import { searchAssistantImages } from "./assistant-web-images.mjs";
 import { registerAssistantHistory } from "./assistant-history.mjs";
@@ -600,6 +601,8 @@ export function registerAssistant(
           else resolve();
         });
       });
+      for (const file of req.files || [])
+        inspectFile(file.originalname, file.buffer, 32 * 1024 * 1024);
       return await (retainSources ? readChatUploads(req.files) : readLectures(req.files));
     } finally {
       reading.delete(req.user.id);

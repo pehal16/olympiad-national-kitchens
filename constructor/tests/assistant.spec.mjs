@@ -731,6 +731,9 @@ test("assistant jobs are private to their project's author, require a live worke
         "Лекция.txt",
       );
       const word = zipSync({
+        "[Content_Types].xml": Buffer.from(
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        ),
         "word/document.xml": Buffer.from(
           '<w:document xmlns:w="urn:test"><w:body><w:p><w:r><w:t>Разогрев оборудования выполняют до загрузки подготовленной заготовки.</w:t></w:r></w:p></w:body></w:document>',
         ),

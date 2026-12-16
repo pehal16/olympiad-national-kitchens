@@ -1,4 +1,5 @@
 import multer from "multer";
+import { inspectFile } from "./upload-policy.mjs";
 import {
   academicDate,
   MAX_SEMESTER_STUDENTS,
@@ -196,6 +197,7 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
         req.file && /\.xlsx$/iu.test(req.file.originalname),
         "Выберите книгу Excel .xlsx.",
       );
+      inspectFile(req.file.originalname, req.file.buffer, 32 * 1024 * 1024);
       privateResponse(
         res,
         await inspectSemesterWorkbook(req.file.buffer, req.file.originalname),

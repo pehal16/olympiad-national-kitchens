@@ -1,9 +1,12 @@
 import ExcelJS from "exceljs";
+import { inspectFile } from "./upload-policy.mjs";
 import { fail } from "./util.mjs";
 const safe = (v) =>
   /^[=+\-@]/.test(String(v ?? "")) ? `'${v}` : String(v ?? "");
 export async function readRows(buffer, filename) {
   fail(buffer.length <= 25 * 1024 * 1024, "Таблица не должна превышать 25 МБ.");
+  fail(/\.(xlsx|csv)$/iu.test(filename), "Выберите файл XLSX или CSV.");
+  inspectFile(filename, buffer, 64 * 1024 * 1024);
   const book = new ExcelJS.Workbook();
   if (filename.toLowerCase().endsWith(".csv")) {
     const { Readable } = await import("node:stream");

@@ -1185,6 +1185,8 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
   );
 }
 const securityLabels: Record<string, string> = {
+  "traffic.limited": "Слишком частые запросы временно ограничены",
+  "upload.rejected": "Отклонена загрузка файла",
   "login.success": "Вход в кабинет",
   "login.paused": "Вход временно ограничен после ошибок в пароле",
   "password.paused": "Смена пароля временно ограничена",
@@ -1195,6 +1197,60 @@ type SecurityInfo = {
   otherSessions: number;
   events: { time: string; action: string }[];
 };
+type Overview = {
+  counts: { "traffic.limited": number; "upload.rejected": number };
+  recent: SecurityInfo["events"];
+};
+function PlatformSecurity() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const result = await api("/security/overview");
+        if (active) {
+          setData(result);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  return (
+    <section className="panel backup-panel">
+      <h2>Защита платформы</h2>
+      {failed && <p role="alert">Не удалось обновить журнал. Повторим через минуту.</p>}
+      {!data && !failed && <p>Загружаем журнал…</p>}
+      {data && <>
+        <div className="two" aria-live="polite">
+          <p>Ограничено запросов — <strong>{data.counts["traffic.limited"]}</strong></p>
+          <p>Отклонено загрузок — <strong>{data.counts["upload.rejected"]}</strong></p>
+        </div>
+        <p className="muted">За последний час на обоих адресах. Счётчики обнуляются при перезапуске сервера.</p>
+        <details>
+          <summary>Последние события защиты</summary>
+          {data.recent.length ? <ul>
+            {data.recent.map(({ action, time }, i) => (
+              <li key={i}>
+                <time dateTime={time}>{new Date(time).toLocaleString("ru-RU", {
+                  timeZone: "Europe/Moscow",
+                })} МСК</time>{" — "}{securityLabels[action]}
+              </li>
+            ))}
+          </ul> : <p>Событий пока нет.</p>}
+          <small>Однотипные ограничения трафика и загрузок за минуту объединены. Отклонённый файл может быть повреждён или превышать лимит.</small>
+        </details>
+      </>}
+    </section>
+  );
+}
 function SessionSecurity() {
   const [info, setInfo] = useState<SecurityInfo | null>(null);
   const [message, setMessage] = useState("");
@@ -1275,6 +1331,7 @@ function SettingsPage({ user }: { user: User }) {
         <h1>Настройки кабинета</h1>
       </div>
       <SessionSecurity key={sessionVersion} />
+      {user.role === "owner" && <PlatformSecurity />}
       <section className="panel backup-panel">
         <h2>Пароль кабинета</h2>
         <div className="two">
