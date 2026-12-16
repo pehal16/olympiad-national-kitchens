@@ -30,9 +30,13 @@ export class LoginGuard {
     if (!entry || entry.expires <= now) {
       if (!entry && this.#attempts.size >= capacity) {
         // Evict one idle record rather than clearing all counters.
-        const oldest = Array.from(this.#attempts).find(([, v]) => !v.busy && v.until <= now);
-        if (!oldest) wait(1);
-        this.#attempts.delete(oldest[0]);
+        for (const [candidate, record] of this.#attempts) {
+          if (!record.busy && record.until <= now) {
+            this.#attempts.delete(candidate);
+            break;
+          }
+        }
+        if (this.#attempts.size >= capacity) wait(1);
       }
       entry = { count: 0, busy: false, until: 0, expires: now + quietPeriod };
       this.#attempts.set(id, entry);

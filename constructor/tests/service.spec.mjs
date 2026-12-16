@@ -19,9 +19,9 @@ test("cabinet links keep readable domains and local ports", () => {
   for (const address of ["http://localhost:3210", "http://192.168.10.8:3210", domain + ".example.org"])
     assert.equal(readableOrigin(address), address);
 });
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "constructor-test-")),
-    app = createApp({ storageDir: dir });
+    app = createApp({ ...options, storageDir: dir });
   t.after(async () => {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -223,7 +223,10 @@ test("sign-in cooldown is progressive, isolated by normalized login and reset af
   assert.equal(f.service.security(f.user).events.filter((e) => e.action === "login.paused").length, 2);
 });
 test("session security is private, requires CSRF and closes only other sessions of the same user", async (t) => {
-  const f = await fixture(t);
+  const assetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cabinet-page-"));
+  t.after(() => fs.rmSync(assetRoot, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(assetRoot, "index.html"), "<!doctype html><title>Cabinet</title>");
+  const f = await fixture(t, { assetRoot });
   const owner = await f.service.login({login: "owner", password: "Test-password-123"});
   const other = await f.service.login({login: "owner", password: "Test-password-123"});
   const teacher = await f.service.acceptInvite({
@@ -251,9 +254,15 @@ test("session security is private, requires CSRF and closes only other sessions 
   assert.ok(f.service.authenticate(owner.token));
   assert.ok(f.service.authenticate(teacher.token));
   const page = await fetch(base + "/constructor/");
+  assert.equal(page.status, 200);
+  assert.equal((await page.text()).includes("<title>Cabinet</title>"), true);
   assert.equal(page.headers.get("referrer-policy"), "no-referrer");
   assert.equal(page.headers.get("x-frame-options"), "DENY");
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  const invitation = await fetch(base + "/constructor/i/" + f.service.invite(f.user).invitation);
+  assert.equal(invitation.status, 200);
+  assert.equal(invitation.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(invitation.headers.get("cache-control"), "no-store");
 });
 test("shared invitation counts only successful teachers and serializes the last place", async (t) => {
   const { service, user, store } = await fixture(t);
