@@ -361,6 +361,17 @@ export default function GradeSheets({
       item.groups.some((name) => groupKey(name) === groupKey(group)),
     );
   const plan = findPlan(group);
+  // A saved combined sheet may outlive its catalog entry. Keep the original
+  // grades and let the teacher choose which independent sheet to use.
+  const oldKey = sheet?.assessmentKey;
+  const splitChoices =
+    plan && !manual && sheet?.type === "complex-credit" && oldKey &&
+    !assessmentOptions(plan, sheet.type).some((item) => item.key === oldKey)
+      ? assessmentOptions(plan, "differentiated").filter((item) => {
+          const [, semester, ...codes] = oldKey.split(":");
+          return codes.some((code) => item.key === ["differentiated", semester, code].join(":"));
+        })
+      : [];
   const catalogMode =
     !!plan?.entries.length &&
     !manual &&
@@ -720,6 +731,18 @@ export default function GradeSheets({
                     Группа не найдена в учебных планах {catalog.academicYear}.
                     Проверьте номер группы или заполните реквизиты вручную.
                   </p>
+                )}
+                {splitChoices.length > 0 && (
+                  <div className="sheet-help">
+                    <p>В справочнике дисциплины разделены. Выберите дифзачёт для этой ведомости. Список и оценки сохранятся.</p>
+                    {splitChoices.map((item) => (
+                      <Button key={item.key} onClick={() => edit({
+                        type: "differentiated", assessmentKey: item.key, subjects: item.subjects,
+                      })}>
+                        {item.subjects[0]}
+                      </Button>
+                    ))}
+                  </div>
                 )}
                 {catalogMode && (
                   <AssessmentPicker

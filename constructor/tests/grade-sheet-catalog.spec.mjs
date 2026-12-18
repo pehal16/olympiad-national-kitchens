@@ -3,8 +3,34 @@ import assert from "node:assert/strict";
 import catalog from "../shared/grade-assessment-catalog.json" with { type: "json" };
 import { SHEET_TYPES } from "../shared/grade-sheet.mjs";
 import { inspectRoster, readTickets } from "../shared/grade-roster.mjs";
-import { validateSheet } from "../server/grade-sheets.mjs";
+import { validateSheet, sheetDocx } from "../server/grade-sheets.mjs";
+import curriculum from "../shared/semester-curriculum.json" with { type: "json" };
+import { unzipSync, strFromU8 } from "fflate";
+import { load } from "cheerio";
 import { blankSheet } from "../shared/grade-sheet.mjs";
+
+test("1-ТД-24 semester 5 prints ОП.10 alone as a differentiated credit", () => {
+  const group = "1-ТД-24";
+  const plan = catalog.plans.find((p) => p.groups.includes(group));
+  const entries = plan.entries.filter((e) => e.semester === 5 &&
+    e.subjects.some((s) => s.code === "ОП.10"));
+  const title = "ОП.10 Документационное обеспечение управления";
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.equal(entry.type, "differentiated");
+  const subjects = entry.subjects.map((s) => s.code + " " + s.title);
+  assert.deepEqual(subjects, [title]);
+  const term = curriculum.plans.find((p) => p.groups.includes(group)).semesters[0];
+  assert.deepEqual(term.find((s) => s.title === title), { title, kind: entry.type, hours: 36 });
+  const sheet = validateSheet({ ...blankSheet("Преподаватель"), group, type: entry.type,
+    specialty: plan.specialty, subjects, assessmentKey: "differentiated:5:ОП.10",
+    rows: [{name: "Тестов А. А.", grade: "5", ticket: ""}] });
+  const xml = strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]);
+  const printed = load(xml, {xml:true})("w\\:t").text();
+  assert.match(printed, /Документационное обеспечение управления/u);
+  assert.doesNotMatch(printed, /СГ\.02|Иностранный язык|комплексного дифференцированного/iu);
+  assert.match(printed, /5 \(отлично\)/u);
+});
 
 test("the college catalog contains distinct groups and printable assessment selections", () => {
   const keys = new Set(SHEET_TYPES.map(([key]) => key));

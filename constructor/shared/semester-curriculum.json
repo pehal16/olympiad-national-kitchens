@@ -2173,7 +2173,7 @@
         [
           {
             "title": "СГ.02 Иностранный язык в профессиональной деятельности",
-            "kind": "complex-credit",
+            "kind": "differentiated",
             "hours": 26
           },
           {
@@ -2208,7 +2208,7 @@
           },
           {
             "title": "ОП.10 Документационное обеспечение управления",
-            "kind": "complex-credit",
+            "kind": "differentiated",
             "hours": 36
           },
           {

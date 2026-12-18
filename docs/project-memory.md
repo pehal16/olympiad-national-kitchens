@@ -1,6 +1,10 @@
 # Project Memory
 
-Last updated: 2026-12-16
+Last updated: 2026-12-18
+
+## 1-ТД-24 assessment correction (2026-12-18)
+
+- Per the teacher's correction, ОП.10 Документационное обеспечение управления is an independent differentiated credit in semester 5. The former СГ.02 + ОП.10 pair is split into individual differentiated credits in the assessment catalog and semester template, with hours unchanged. Preserve this local override when refreshing the plan. Existing combined sheets stay intact until the teacher chooses a subject and saves.
 
 ## Cabinet traffic and upload checks (2026-12-16)
 
