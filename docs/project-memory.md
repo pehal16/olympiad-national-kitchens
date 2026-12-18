@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-18
 
+## Editable registers and completed sheets for colleagues
+
+- Teachers can keep the selected subject and compatible grades when switching the assessment form, correct the subject in this sheet, or return to the curriculum. Semester course overrides persist for the individual sheet. Moving a student carries attendance and grades, and moving a subject moves its entire grade column.
+- Both editors offer «Доступ для коллег». Only the author can publish an explicitly completed, saved revision or withdraw it. The next ordinary save removes publication. Existing drafts remain private. «Готовые ведомости» is authenticated and read-only, rechecks completeness and author status, and shows abbreviated student names. No public links or access to another teacher's edit or export routes.
+- Map ТИК-26 and 1-ТИК-26 to the same roster for lookup. Department roster files stay outside Git and go through the owner-only college import.
+
 ## 1-ТД-24 assessment correction (2026-12-18)
 
 - Per the teacher's correction, ОП.10 Документационное обеспечение управления is an independent differentiated credit in semester 5. The former СГ.02 + ОП.10 pair is split into individual differentiated credits in the assessment catalog and semester template, with hours unchanged. Preserve this local override when refreshing the plan. Existing combined sheets stay intact until the teacher chooses a subject and saves.

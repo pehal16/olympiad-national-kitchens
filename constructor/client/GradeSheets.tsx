@@ -43,6 +43,7 @@ import type { Catalog, Plan } from "./GradeSheetTools";
 import GradeRosterEditor, { rosterPath } from "./GradeRosterEditor";
 import type { GradeRoster, RosterSummary } from "./GradeRosterEditor";
 import "./grade-sheets.css";
+import { PublishSheet } from "./SharedSheets";
 
 type Student = {
   name: string;
@@ -351,14 +352,15 @@ export default function GradeSheets({
   const availableGroups = [
     ...new Map(
       [
-        ...savedRosters.map((entry) => entry.group),
-        ...(catalog?.plans.flatMap((plan) => plan.groups) ?? []),
+        ...savedRosters.map((entry) => groupKey(entry.group) === "ТИК26" ? "1-ТИК-26" : entry.group),
+        ...(catalog?.plans.flatMap((plan) => plan.groups.map((g) => groupKey(g) === "ТИК26" ? "1-ТИК-26" : g)) ?? []),
       ].map((name) => [groupKey(name), name]),
     ).values(),
   ].sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
   const findPlan = (group: string) =>
     catalog?.plans.find((item) =>
-      item.groups.some((name) => groupKey(name) === groupKey(group)),
+      item.groups.some((name) => groupKey(name) === groupKey(group) ||
+        (groupKey(name) === "ТИК26" && groupKey(group) === "1ТИК26")),
     );
   const plan = findPlan(group);
   // A saved combined sheet may outlive its catalog entry. Keep the original
@@ -376,11 +378,7 @@ export default function GradeSheets({
     !!plan?.entries.length &&
     !manual &&
     (!!sheet?.assessmentKey || !sheet?.subjects.some(Boolean));
-  const types = catalogMode
-    ? SHEET_TYPES.filter(([key]) =>
-        plan.entries.some((entry) => entry.type === key),
-      )
-    : SHEET_TYPES;
+  const types = SHEET_TYPES;
   function selectionFor(plan: Plan, type: string) {
     const choices = assessmentOptions(plan, type);
     return choices.length === 1
@@ -447,7 +445,8 @@ export default function GradeSheets({
     if (!key || !/^[\p{L}\p{M}\d №./–—−-]+$/u.test(group)) return;
 
     setRosterLoading(true);
-    const request: Promise<void> = api(rosterPath(group, undefined, fullNames))
+    const lookupGroup = key === "ТИК26" ? "1-ТИК-26" : group;
+    const request: Promise<void> = api(rosterPath(lookupGroup, undefined, fullNames))
       .then((record: GradeRoster) => {
         const latest = current.current;
         if (
@@ -503,9 +502,12 @@ export default function GradeSheets({
       )
     )
       return;
+    const keepSubject = sheet.subjects.some((s) => s.trim());
+    const override = keepSubject || (plan && !plan.entries.some((e) => e.type === type));
+    if (override) setManual(true);
     edit({
       type,
-      ...(catalogMode ? selectionFor(plan, type) : {}),
+      ...(override ? { assessmentKey: "" } : catalogMode ? selectionFor(plan, type) : {}),
       rows: incompatible
         ? sheet.rows.map((row) =>
             allowed.has(row.grade) ? row : { ...row, grade: "" },
@@ -759,6 +761,26 @@ export default function GradeSheets({
                     }
                   />
                 )}
+                {catalogMode && (
+                  <Button kind="secondary" onClick={() => {
+                    setManual(true);
+                    edit({assessmentKey: ""});
+                  }}>Исправить предмет и вид аттестации</Button>
+                )}
+                {!catalogMode && (
+                  <>
+                    <small>Изменения действуют только для этой ведомости. Вид бланка выбирается выше.</small>
+                    <Textarea
+                      label="Дисциплины / МДК, каждая с новой строки"
+                      rows={Math.max(2, sheet.subjects.length)}
+                      value={sheet.subjects.join("\n")}
+                      onChange={(text: string) => edit({subjects:text.split("\n")})}
+                    />
+                    {sheet.subjects.length > 1 && !sheet.type.startsWith("complex-") &&
+                      sheet.subjects.filter(Boolean).map((subject,i) =>
+                        <Button key={i} onClick={() => edit({subjects:[subject]})}>Оставить только {subject}</Button>)}
+                  </>
+                )}
                 {!!plan?.entries.length && !catalogMode && (
                   <Button
                     kind="secondary"
@@ -844,17 +866,7 @@ export default function GradeSheets({
                 </small>
               )}
               <div className="sheets-form">
-                {catalogMode ? (
-                  <Button
-                    kind="secondary"
-                    onClick={() => {
-                      setManual(true);
-                      edit({ assessmentKey: "" });
-                    }}
-                  >
-                    Ввести дисциплину вручную
-                  </Button>
-                ) : (
+                {!catalogMode && (
                   <>
                     <Input
                       label="Специальность / профессия"
@@ -862,22 +874,19 @@ export default function GradeSheets({
                       maxLength={240}
                       onChange={(specialty: string) => edit({ specialty })}
                     />
-                    <Textarea
-                      label={
-                        sheet.type === "qualification"
-                          ? "Профессиональный модуль с кодом (ПМ)"
-                          : "Дисциплины / МДК, каждая с новой строки"
-                      }
-                      rows={3}
-                      value={sheet.subjects.join("\n")}
-                      onChange={(text: string) =>
-                        edit({ subjects: text.split("\n") })
-                      }
-                    />
                   </>
                 )}
               </div>
             </details>
+            <PublishSheet kind="grade" sheet={sheet} dirty={dirty} busy={busy}
+              change={(published) => act(async () => {
+                await save();
+                const active = current.current!;
+                const saved = await api("/shared-sheets/grade/"+active.id,{published,revision:active.revision},"PUT");
+                current.current = saved;
+                setSheet(saved);
+                setNotice(published ? "Ведомость открыта для просмотра коллегами" : "Доступ коллег закрыт");
+              })}/>
             <div className="sheets-row-tools">
               <strong>Студентов — {sheet.rows.length}</strong>
               {!!sheet.rows.length && (

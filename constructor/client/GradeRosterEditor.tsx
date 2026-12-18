@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
-import { Button, IconButton, Input, Modal, Select } from "./ui";
+import { Button, IconButton, Input, Modal, Select, Textarea } from "./ui";
 import { rosterInitials } from "../shared/grade-roster.mjs";
 
 export type GradeRoster = {
@@ -40,6 +40,8 @@ export default function GradeRosterEditor({
   const [names, setNames] = useState<string[]>([]);
   const [addition, setAddition] = useState("");
   const [file, setFile] = useState<File>();
+  const [pasted, setPasted] = useState("");
+  const [pasteMode, setPasteMode] = useState(false);
   const [fullImport, setFullImport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,6 +91,9 @@ export default function GradeRosterEditor({
             ]}
             onChange={(next: RosterScope) => {
               setScope(next);
+              setPasted("");
+              setFile(undefined);
+              setPasteMode(false);
               setFullImport(false);
               setSaved(null);
               setNames([]);
@@ -228,23 +233,30 @@ export default function GradeRosterEditor({
               ? "Выберите файл JSON с обозначениями групп и полными ФИО. Для сохранённых групп полные ФИО добавятся по совпадению фамилии и инициалов."
               : "Выберите файл JSON с обозначениями групп, фамилиями и инициалами. Уже сохранённые группы пропускаются."}
           </p>
-          <label className="sheet-import-file">
+          <Select label="Способ загрузки" value={pasteMode ? "text" : "file"}
+            options={[["file","Выбрать файл JSON"],["text","Вставить текст JSON"]]}
+            onChange={(mode:string)=>{setFile(undefined); setPasted(""); setPasteMode(mode==="text");}}/>
+          {pasteMode ? (
+            <Textarea label="Списки групп в формате JSON" value={pasted} onChange={setPasted}
+              spellCheck={false} autoComplete="off" rows={4} maxLength={1000000}
+              placeholder={'{"groups":[{"group":"Группа","names":["Фамилия Имя Отчество"]}]}'}/>
+          ) : <label className="sheet-import-file">
             <span>Файл списков</span>
             <input
               type="file"
               accept=".json,application/json"
               onChange={(event) => setFile(event.target.files?.[0])}
             />
-          </label>
+          </label>}
           <Button
-            disabled={!file || dirty}
+            disabled={(pasteMode ? !pasted.trim() : !file) || dirty}
             onClick={() =>
               act(async () => {
-                if (!file || file.size > 1_000_000)
+                if ((pasteMode ? new Blob([pasted]).size : file?.size ?? Infinity) > 1_000_000)
                   throw Error("Выберите файл списков размером до 1 МБ.");
                 let payload: unknown;
                 try {
-                  payload = JSON.parse(await file.text());
+                  payload = JSON.parse(pasteMode ? pasted : await file!.text());
                 } catch {
                   throw Error("Проверьте формат файла JSON.");
                 }
@@ -257,6 +269,7 @@ export default function GradeRosterEditor({
                     ? `Полные ФИО: ${students}. Новых групп: ${added}. Дополнено групп: ${enriched}. Без изменений: ${existing}.`
                     : `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
                 );
+                setPasted("");
                 if (saved) load(await api(rosterPath(saved.group, scope)));
                 await onSaved();
               })

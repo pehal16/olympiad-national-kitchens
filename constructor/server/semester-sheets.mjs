@@ -108,6 +108,7 @@ export function validateSemesterSheet(input) {
     year,
     term: input.term,
     course,
+    ...(input.manualCourse === true && course ? {manualCourse:true} : {}),
     specialty: text(input.specialty, 200),
     curator: text(input.curator, 160),
     start,

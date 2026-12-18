@@ -24,7 +24,7 @@ export function withSemesterPlan(sheet) {
   const plan = findPlan(sheet.group, sheet.year);
   return {
     ...sheet,
-    course: plan
+    course: sheet.manualCourse && sheet.course ? sheet.course : plan
       ? String(plan.course)
       : sheet.course || semesterCourse(sheet.group, sheet.year),
     plannedHours:

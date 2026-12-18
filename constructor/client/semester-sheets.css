@@ -431,6 +431,11 @@
   max-height: 17rem;
   overflow: auto;
 }
+.semester-move {display:grid;gap:2px}
+.semester-move button {border:1px solid var(--border);border-radius:.3rem;background:white;color:#075743;cursor:pointer;min-width:1.9rem;min-height:1.65rem}
+.semester-move button:disabled {opacity:.35;cursor:default}
+.semester-roster-tools :is(input,textarea) {flex:1;min-width:0}
+.semester-expanded .sheet-publication {display:none}
 .semester-person,
 .semester-column {
   padding: 0.2rem;

@@ -43,6 +43,7 @@ import {
   semesterYear,
 } from "../shared/semester-sheet.mjs";
 import "./semester-sheets.css";
+import { PublishSheet } from "./SharedSheets";
 
 type Student = {
   name: string;
@@ -51,6 +52,7 @@ type Student = {
   unexcused: number | null;
 };
 type Sheet = {
+  manualCourse?: boolean;
   id?: string;
   revision?: number;
   group: string;
@@ -677,6 +679,30 @@ export default function SemesterSheets({
       })),
     });
   }
+  function moveItem(target: "students" | "subjects", from: number, to: number) {
+    const active = current.current!;
+    if (to < 0 || to >= active[target].length) return;
+    const move = <T,>(values: T[]) => {
+      const result = [...values];
+      result.splice(to, 0, ...result.splice(from, 1));
+      return result;
+    };
+    resetGrid();
+    if (target === "students") edit({students: move(active.students)});
+    else edit({
+      subjects: move(active.subjects),
+      students: active.students.map(row => ({...row, marks:move(row.marks)})),
+    });
+  }
+  function arrows(target:"students"|"subjects", index:number) {
+    const label = target === "subjects" ? "дисциплину" : "студента";
+    return <span className="semester-move">
+      {[-1,1].map(delta => <button key={delta} type="button"
+        aria-label={`Переместить ${label} ${index+1} ${delta < 0 ? "вверх" : "вниз"}`}
+        disabled={index+delta < 0 || index+delta >= sheet[target].length}
+        onClick={()=>moveItem(target,index,index+delta)}>{delta < 0 ? "↑" : "↓"}</button>)}
+    </span>;
+  }
   function appendStudents(names: string[]) {
     if (!sheet) return;
     const existing = new Set(
@@ -950,6 +976,15 @@ export default function SemesterSheets({
           </div>
         ) : (
           <fieldset className="semester-fieldset" disabled={busy}>
+            <PublishSheet kind="semester" sheet={sheet} dirty={dirty} busy={busy}
+              change={(published)=>run(async()=>{
+                await save();
+                const active=current.current!;
+                if (!active.id) throw new Error("Сначала сохраните ведомость.");
+                const saved=await api("/shared-sheets/semester/"+active.id,{published,revision:active.revision},"PUT");
+                replace(saved,false);
+                setNotice(published ? "Ведомость открыта для просмотра коллегами" : "Доступ коллег закрыт");
+              })}/>
             <section className="semester-meta" aria-label="Реквизиты">
               {checks.length > 0 && (
                 <details className="semester-import-checks">
@@ -1082,6 +1117,7 @@ export default function SemesterSheets({
                         setGuided(false);
                         edit({
                           year,
+                          manualCourse: false,
                           course:
                             semesterCourse(sheet.group, year) || sheet.course,
                           plannedHours: null,
@@ -1099,11 +1135,7 @@ export default function SemesterSheets({
                           String(n),
                         ]),
                       ]}
-                      onChange={(course: string) => edit({ course })}
-                      disabled={
-                        sheet.year === options.year &&
-                        sheet.plannedHours !== null
-                      }
+                      onChange={(course: string) => edit({ course, manualCourse: !!course })}
                     />
                     <Input
                       label="Начало периода"
@@ -1147,9 +1179,10 @@ export default function SemesterSheets({
                       : undefined
                   }
                 >
-                  <summary>Изменить список или дисциплины</summary>
+                  <summary>Редактировать студентов ({sheet.students.length}) и предметы ({sheet.subjects.length})</summary>
+                  <p>Меняйте названия и ФИО прямо в списках. Стрелки перемещают строки и дисциплины вместе с оценками.</p>
                   <div className="semester-section-title">
-                    {!guided && (
+                    {sheet.group && (
                       <Button
                         kind="secondary"
                         disabled={!sheet.group}
@@ -1177,7 +1210,7 @@ export default function SemesterSheets({
                         type="submit"
                         disabled={!subject.trim()}
                       >
-                        <Plus size={16} /> Дисциплина
+                        <Plus size={16} /> Добавить дисциплину
                       </Button>
                     </form>
                     <form
@@ -1197,7 +1230,7 @@ export default function SemesterSheets({
                         type="submit"
                         disabled={!student.trim()}
                       >
-                        <Plus size={16} /> Студент
+                        <Plus size={16} /> Добавить студента
                       </Button>
                     </form>
                   </div>
@@ -1219,6 +1252,7 @@ export default function SemesterSheets({
                         <div key={i}>
                           {" "}
                           <div className="semester-column">
+                            {arrows("subjects",i)}
                             <textarea
                               aria-label={`Дисциплина ${i + 1}`}
                               key={title}
@@ -1252,6 +1286,7 @@ export default function SemesterSheets({
                         <div key={r}>
                           {" "}
                           <div className="semester-person">
+                            {arrows("students",r)}
                             <input
                               aria-label={"Ф.И.О. студента " + (r + 1)}
                               key={row.name}

@@ -98,8 +98,11 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
     auth,
     wrap((req, res) => {
       const group = cleanGroup(req.query.group);
+      const key = groupKey(group);
+      const alt = key === "ТИК26" ? "1-ТИК-26" : key === "1ТИК26" ? "ТИК-26" : "";
       const saved = rosterScope(req)
-        .map((owner) => store.get(kind, rosterId(owner, group)))
+        .map((owner) => store.get(kind, rosterId(owner, group)) ??
+          (alt ? store.get(kind, rosterId(owner, alt)) : null))
         .find(Boolean);
       privateResponse(
         res,
