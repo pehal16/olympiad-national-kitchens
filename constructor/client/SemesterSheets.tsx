@@ -52,6 +52,7 @@ type Student = {
   unexcused: number | null;
 };
 type Sheet = {
+  label?: string;
   manualCourse?: boolean;
   id?: string;
   revision?: number;
@@ -69,6 +70,7 @@ type Sheet = {
   students: Student[];
 };
 type Saved = {
+  label?: string;
   id: string;
   group: string;
   year: string;
@@ -365,6 +367,7 @@ export default function SemesterSheets({
   const saving = useRef<Promise<void> | null>(null);
   const rosterRequest = useRef<Promise<void> | null>(null);
   const choosing = useRef(false);
+  const startSeparate = useRef(false);
   const refresh = async () => setList(await api(route));
   const reportFailure = (cause: unknown) => setError((cause as Error).message);
 
@@ -460,6 +463,7 @@ export default function SemesterSheets({
     resetEditor(issues, fromPlan);
   }
   function resetEditor(issues: string[], fromPlan: boolean) {
+    startSeparate.current = false;
     setChecks(issues);
     setSubject("");
     setStudent("");
@@ -471,8 +475,11 @@ export default function SemesterSheets({
     setCustomGroup(false);
     setGroupText("");
   }
-  const begin = () =>
-    open({ ...blankSemester(options.year), term: options.term }, [], true);
+  async function begin() {
+    await open({ ...blankSemester(options.year), term: options.term }, [], true);
+    startSeparate.current = true;
+    setNotice("Новая ведомость. Ранее сохранённые ведомости доступны в списке.");
+  }
   async function deleteSheet() {
     const draft = current.current;
     if (!draft?.id || saving.current) return;
@@ -529,7 +536,8 @@ export default function SemesterSheets({
         const result = await getTemplate(group, term);
         const sameGroup =
           groupKey(snapshot.group) === groupKey(result.draft.group);
-        const candidates = list.filter(
+        const separate = !snapshot.id && (startSeparate.current || !!snapshot.label?.trim());
+        const candidates = separate ? [] : list.filter(
           (entry) =>
             entry.year === result.draft.year &&
             entry.term === term &&
@@ -566,6 +574,7 @@ export default function SemesterSheets({
             ? await api(route + "/" + candidates[0].id)
             : {
                 ...result.draft,
+                label: !snapshot.group || sameGroup ? snapshot.label : "",
                 curator: !snapshot.group || sameGroup ? snapshot.curator : "",
               };
         resetGrid();
@@ -832,7 +841,7 @@ export default function SemesterSheets({
     const file = await blobRequest(route + "/" + draft.id + "/xlsx");
     download(
       file,
-      `Семестровая ведомость ${draft.group} (${semesterNumber(draft)} семестр).xlsx`,
+      `Семестровая ведомость ${draft.group} (${semesterNumber(draft)} семестр)${draft.label ? " — " + draft.label.replace(/[\\/:*?"<>|]/g, "-") : ""}.xlsx`,
     );
   }
   const stats = useMemo(() => (sheet ? semesterSummary(sheet) : null), [sheet]);
@@ -881,14 +890,14 @@ export default function SemesterSheets({
               </option>
               {list.map((item, index) => (
                 <option key={item.id} value={item.id}>
-                  {item.group || "Черновик"} · {semesterLabel(item)} ·{" "}
+                  {item.label ? item.label + " · " : ""}{item.group || "Черновик"} · {semesterLabel(item)} ·{" "}
                   {item.year} · № {index + 1}
                 </option>
               ))}
             </select>
           )}
           <Button onClick={() => run(begin)} disabled={busy}>
-            <Plus size={16} /> Новая ведомость
+            <Plus size={16} /> {dirty ? "Сохранить и начать новую" : "Новая ведомость"}
           </Button>
           <Button
             kind="secondary"
@@ -1053,6 +1062,13 @@ export default function SemesterSheets({
                       ? chooseTemplate(sheet.group, Number(value))
                       : edit({ term: Number(value), plannedHours: null })
                   }
+                />
+                <Input
+                  label="Название в кабинете"
+                  placeholder="Например, отделение № 1"
+                  value={sheet.label || ""}
+                  onChange={(label: string) => edit({ label })}
+                  maxLength={80}
                 />
                 <Input
                   label="Куратор группы"

@@ -243,6 +243,28 @@ test("report data is scoped by teacher and year, with conflict protection and ch
   const suffix = "/2026/docx?mode=year&term=1&revision=";
   assert.equal((await call(owner, suffix + 1)).status, 404);
   assert.equal((await call(teacher, suffix + 0)).status, 409);
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const [i, slot] of ids.entries()) {
+    const path = "/2026?book=" + slot;
+    const department = { ...b, title: "Отделение " + (i + 2), teacher: "Пример " + i };
+    assert.equal((await call(teacher, path, department)).status, 200);
+    assert.equal((await call(teacher, path, department)).status, 409);
+    assert.equal((await call(owner, path)).status, 404);
+    const doc = "/2026/docx?mode=year&term=1&revision=0&book=" + slot;
+    assert.equal((await call(owner, doc)).status, 404);
+    const file = await call(teacher, doc);
+    assert.equal(file.status, 200);
+    const xml = strFromU8(unzipSync(new Uint8Array(await file.arrayBuffer()))["word/document.xml"]);
+    assert.ok(xml.includes(department.teacher));
+    assert.ok(!xml.includes(department.title));
+  }
+  assert.equal((await call(teacher, "/2026?book=../bad")).status, 400);
+  const items = (await (await call(teacher, "?catalog=1")).json()).data;
+  assert.equal(items.length, 3);
+  assert.deepEqual(items.map(i => i.slot).sort(), ["", ...ids].sort());
+  assert.deepEqual((await (await call(teacher)).json()).data, [2026]);
+  assert.deepEqual((await (await call(owner, "?catalog=1")).json()).data, []);
+  assert.equal((await (await call(teacher, "/2026?book="+ids[0])).json()).data.book.title, "Отделение 2");
   const file = await call(teacher, suffix + 1);
   assert.equal(file.status, 200);
   assert.match(file.headers.get("cache-control"), /no-store/);

@@ -54,8 +54,10 @@ type Grades = Common & {
   best: string;
   absent: string;
 };
-type Book = {
-  year: number;
+type BookRef = { year: number; slot: string; title: string };
+const slotQuery = (slot: string) => slot ? "book=" + encodeURIComponent(slot) : "";
+const reportName = (item: BookRef) => item.title.trim() || (item.slot ? "Отчёт " + item.slot.slice(0, 6) : "Основной отчёт");
+type Book = BookRef & {
   teacher: string;
   secretary: string;
   revision: number | null;
@@ -267,7 +269,7 @@ export default function TeacherReports({
 }) {
   const [book, setBook] = useState<Book | null>(null),
     current = useRef<Book | null>(null);
-  const [years, setYears] = useState<number[]>([]),
+  const [catalog, setCatalog] = useState<BookRef[]>([]),
     [sources, setSources] = useState<Source[]>([]),
     [groups, setGroups] = useState<string[]>([]);
   const [mode, setMode] = useState<Mode>("term"),
@@ -296,16 +298,18 @@ export default function TeacherReports({
     saving.current = (async () => {
       while (current.current && changed.current) {
         const draft = current.current;
-        const saved: Book = await api(route + "/" + draft.year, draft, "PUT");
+        const saved: Book = {
+          ...await api(route + "/" + draft.year + (draft.slot ? "?" + slotQuery(draft.slot) : ""), draft, "PUT"),
+          slot: draft.slot,
+        };
         apply(
           current.current === draft
             ? saved
             : { ...current.current, revision: saved.revision },
           current.current !== draft,
         );
-        setYears((old) =>
-          old.includes(saved.year) ? old : [...old, saved.year],
-        );
+        const {year, slot, title} = saved;
+        setCatalog((old) => [{year, slot, title}, ...old.filter(b => b.year !== year || b.slot !== slot)]);
       }
     })();
     try {
@@ -325,16 +329,36 @@ export default function TeacherReports({
       setBusy(false);
     }
   }
-  async function openYear(year: number) {
+  async function openYear(year: number, selected?: string) {
     await save();
-    const data = await api(route + "/" + year);
+    const available: BookRef[] = await api(route + "?catalog=1");
+    const slot = selected ?? available.find(b => b.year === year)?.slot ?? "";
+    const data = await api(route + "/" + year + (slot ? "?" + slotQuery(slot) : ""));
+    setCatalog(available);
     setSources(data.sources);
-    apply(data.book, false);
+    showBook({ ...data.book, slot });
+  }
+  async function newReport() {
+    await save();
+    const { year, teacher, secretary } = current.current!;
+    const used: BookRef[] = await api(route + "?catalog=1");
+    setCatalog(used);
+    const names = new Set(used.filter(b => b.year === year).map(reportName));
+    let n = 1;
+    while (names.has("Отчёт № " + n)) n++;
+    showBook({year, teacher, secretary, title: "Отчёт № " + n, slot: crypto.randomUUID(),
+      hours: [], grades: [], revision: null});
+  }
+  function showBook(next: Book) {
+    apply(next, false);
+    setPick(false);
+    setChecks([]);
+    setPreview(false);
     setGroup("");
     setSubject("");
     setDetails(null);
     setShowSub(
-      data.book.hours.some((row: Hours) =>
+      next.hours.some((row: Hours) =>
         row.months.some((m) => m[1] || m[2]),
       ),
     );
@@ -346,12 +370,11 @@ export default function TeacherReports({
     };
     window.addEventListener("beforeunload", unload);
     void run(async () => {
-      const [available, options] = await Promise.all([
-        api(route),
+      const [options] = await Promise.all([
         api("/semester-sheets/options"),
         openYear(currentYear),
       ]);
-      setYears(available);
+
       setGroups(options.groups);
     });
     return () => {
@@ -366,6 +389,8 @@ export default function TeacherReports({
       </section>
     );
   const year = book.year;
+  const years = catalog.map(item => item.year);
+  const savedReports = catalog.filter(item => item.year === year);
   const options = Array.from(
     new Set([
       ...years,
@@ -466,6 +491,7 @@ export default function TeacherReports({
       return;
     }
     await save();
+    const active = current.current!;
     const file = await blobRequest(
       route +
         "/" +
@@ -475,13 +501,15 @@ export default function TeacherReports({
         "&term=" +
         (both ? 0 : term) +
         "&revision=" +
-        current.current!.revision,
+        active.revision +
+        (active.slot ? "&" + slotQuery(active.slot) : ""),
     );
     download(
       file,
       labels[mode] +
         " " +
         fullYear(year) +
+        (active.title.trim() ? " — " + active.title.trim().replace(/[\\/:*?"<>|]/g, "-") : "") +
         (annual ? "" : both ? " — оба семестра" : " — " + term + " семестр") +
         ".docx",
     );
@@ -528,6 +556,34 @@ export default function TeacherReports({
         <div className="tr-actions">{actions}</div>
       </header>
       <fieldset disabled={busy}>
+        <div className="tr-books">
+          <label>
+            Сохранённые отчёты за {fullYear(year)}
+            <select aria-label="Сохранённые отчёты" disabled={!savedReports.length}
+              value={book.revision === null ? "draft" : book.slot || "main"}
+              onChange={e => {
+                const slot = e.target.value;
+                void run(() => openYear(year, slot === "main" ? "" : slot));
+              }}>
+              <option value="draft" disabled>Новый отчёт</option>
+              {savedReports.map(item => (
+                <option key={item.slot || "main"} value={item.slot || "main"}>
+                  {reportName(item)}{savedReports.some(b => b.slot !== item.slot && reportName(b) === reportName(item))
+                    ? " · " + (item.slot.slice(0,6) || "основной") : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Название отчёта или отделение
+            <input maxLength={80} value={book.title} placeholder="Например, отделение № 1"
+              onChange={e => apply({...book, title:e.target.value})} />
+          </label>
+          <Button kind="secondary" onClick={() => run(newReport)}>
+            <Plus size={16}/> {dirty ? "Сохранить и начать новый" : "Новый отчёт"}
+          </Button>
+        </div>
+        <small>У каждого отчёта свои часы за оба семестра, годовой итог и успеваемость. Название видно только в кабинете и имени файла.</small>
         <div className="tr-tabs">
           {(Object.keys(formats) as Mode[]).map((k) => (
             <button

@@ -389,7 +389,7 @@
 }
 .semester-basic {
   margin-top: 0.8rem;
-  grid-template-columns: 1fr 1fr 2fr;
+  grid-template-columns: 1fr 1fr 1.3fr 1.6fr;
 }
 .semester-basic .field {
   gap: 0.22rem;
@@ -730,7 +730,6 @@ body:has(.semester-expanded) :is(.app-header, .grade-sheet-tabs),
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.45rem;
   }
-  .semester-basic > .field:last-child,
   .semester-roster-tools > div {
     grid-column: 1/-1;
   }

@@ -362,6 +362,12 @@ test("the semester cabinet checks authentication, ownership, revision, file uplo
   assert.equal(inspected.status, 200);
   assert.equal((await inspected.json()).data.tabs[0].draft.students.length, 3);
   assert.equal((await (await call("", teacher)).json()).data.length, 1);
+  const second = (await (await call("", teacher, "POST", { ...example, label: "Отделение 2" })).json()).data;
+  assert.notEqual(second.id, saved.id);
+  const entries = (await (await call("", teacher)).json()).data;
+  assert.equal(entries.length, 2);
+  assert.equal(entries.find(s => s.id === second.id).label, "Отделение 2");
+  assert.equal((await call("/"+second.id, teacher, "DELETE", { revision: second.revision })).status, 200);
   const version = { revision: saved.revision };
   assert.equal((await call(record, owner, "DELETE", version)).status, 404);
   assert.equal((await call(record, teacher, "DELETE", { revision: 99 })).status, 409);

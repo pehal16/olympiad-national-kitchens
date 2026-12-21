@@ -1,6 +1,11 @@
 # Project Memory
 
-Last updated: 2026-12-18
+Last updated: 2026-12-21
+
+## Multiple department reports
+
+- «Отчёты» keeps independent named sets per teacher and academic year. Both terms, annual hours and performance share the selected set only. The original unsuffixed record remains available as «Основной отчёт». A new set uses a separate UUID within the teacher/year namespace. Revision checks and Word requests target that same record.
+- Semester sheets have optional private labels. Explicit «Новая ведомость» saves pending changes and starts a separate sheet even for the same group and term. Labels help distinguish files and personal source selections without changing the official forms.
 
 ## Editable registers and completed sheets for colleagues
 

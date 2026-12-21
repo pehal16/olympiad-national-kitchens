@@ -57,6 +57,7 @@ export function validateReport(input) {
   );
   return {
     year: input.year,
+    title: text(input.title ?? "", 80),
     teacher: text(input.teacher, 160),
     secretary: text(input.secretary, 160),
     hours: input.hours.map((r) => {
@@ -157,12 +158,18 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
   const route = api + "/teacher-reports";
   const respond = (res, v) =>
     send(res.set("Cache-Control", "private, no-store"), v);
-  const key = (req, year) => kind + ":" + req.user.id + ":" + year;
+  // The original record has no suffix. A department never changes its key on rename.
+  const key = (req, year) => {
+    const slot = req.query.book;
+    check(slot === undefined || (typeof slot === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(slot)));
+    return kind + ":" + req.user.id + ":" + year + (slot ? ":" + slot : "");
+  };
   const read = (req, year) => {
     const book = store.get(kind, key(req, year));
     if (!book) return null;
     return {
       ...book,
+      title: book.title ?? "",
       hours: book.hours.map((row) => withPlanTariff(year, row)),
     };
   };
@@ -174,19 +181,24 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
   app.get(
     route,
     auth,
-    wrap((req, res) =>
-      respond(
-        res,
-        store.list(kind, req.user.id).map((b) => b.year),
-      ),
-    ),
+    wrap((req, res) => {
+      const books = store.list(kind, req.user.id);
+      if (req.query.catalog === "1")
+        return respond(res, books.map((b) => ({
+          year: b.year, title: b.title ?? "", slot: b.id.split(":")[3] ?? "",
+        })));
+      respond(res, [...new Set(books.map((b) => b.year))]);
+    }),
   );
   app.get(
     route + "/:year",
     auth,
     wrap((req, res) => {
       const year = queryYear(req);
-      const book = read(req, year) ?? {
+      const existing = read(req, year);
+      fail(existing || !req.query.book, "Отчёт не найден.", 404);
+      const book = existing ?? {
+        title: "",
         year,
         teacher: req.user.name || "",
         secretary: "В. О. Кутепова",
@@ -205,7 +217,7 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
             title,
             sheet.students.map((s) => ({ name: s.name, grade: s.marks[i] })),
           );
-          sources.push({ title, label: "Семестровая", data });
+          sources.push({ title, label: sheet.label ? "Семестровая · " + sheet.label : "Семестровая", data });
         });
       }
       for (const sheet of store.list("grade_sheet", req.user.id)) {
@@ -241,6 +253,8 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
           "Отчёт изменён в другой вкладке. Откройте свежую версию.",
           409,
         );
+        // Older tabs do not send the optional title.
+        if (prev?.title && req.body.title === undefined) value.title = prev.title;
         return store.put(kind, key(req, year), req.user.id, value);
       });
       respond(res, saved);

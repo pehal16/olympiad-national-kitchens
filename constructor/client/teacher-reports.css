@@ -39,6 +39,25 @@
   font-size: 0.92rem;
   padding: 0.42rem 0.66rem;
 }
+.tr-books {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .75rem;
+  margin: .85rem 0 .4rem;
+}
+.tr-books label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  font-size: .86rem;
+  font-weight: 600;
+}
+.tr-books :is(input, select) { width: 100%; min-width: 0; }
+.tr-books + small { color: #516762; }
+@media (max-width: 800px) {
+  .tr-books { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+}
 .tr-tabs {
   border-bottom: 1px solid #dbe5e3;
   gap: 0.5rem;

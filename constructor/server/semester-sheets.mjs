@@ -105,6 +105,7 @@ export function validateSemesterSheet(input) {
   fail(!course || /^[1-6]$/u.test(course), "Курс должен быть от 1 до 6.");
   return {
     group: text(input.group, 80),
+    ...(input.label ? { label: text(input.label, 80) } : {}),
     year,
     term: input.term,
     course,
@@ -146,7 +147,8 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
         store
           .list(kind, req.user.id)
           .map(withSemesterPlan)
-          .map(({ id, group, term, year, course, students }) => ({
+          .map(({ id, group, term, year, course, students, label }) => ({
+            label,
             id,
             group,
             term,
@@ -251,6 +253,7 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
           "Ведомость изменена в другой вкладке. Откройте свежую редакцию.",
           409,
         );
+        if (current.label && req.body.label === undefined) values.label = current.label;
         return store.put(kind, current.id, current.owner, values);
       });
       privateResponse(res, saved);
