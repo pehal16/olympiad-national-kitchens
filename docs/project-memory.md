@@ -10,7 +10,7 @@ Last updated: 2026-12-23
 ## Completed sheets by group
 
 - «Готовые ведомости» starts with a group selector and defaults to the first term of 2026/27. The authenticated register returns the selected group's completed, explicitly published grade and semester sheet titles, teachers and dates. It includes manually entered groups and treats ТИК-26 and 1-ТИК-26 as one group. Anonymous users and drafts remain excluded.
-- Only the author or assigned curator gets a detail link. The preview and transfer endpoints enforce access separately. The plan section uses the group's course to select the correct numbered semester, and lists unmatched planned assessments separately from actual submissions. A manually edited subject may need checking against the plan.
+- The platform owner can also open all completed, published sheets in read-only mode. Authors and assigned curators keep their existing access. The owner cannot change another teacher’s grades or import them without a curator assignment. The preview and transfer endpoints enforce access separately. The plan section uses the group's course to select the correct numbered semester, and lists unmatched planned assessments separately from actual submissions. A manually edited subject may need checking against the plan.
 
 ## Teacher password recovery
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-23
 
 ## Curator access and semester transfer
 
-- In «Готовые ведомости» the owner assigns an active account to a group for one academic year. This replaces college-wide visibility for all published sheets. Only the author and that curator can see the marks on the completed revision. The editable curator name is never an authorization key. Revocation stops future reads and imports, and existing copies in private semester sheets stay intact.
+- In «Готовые ведомости» the owner assigns an active account to a group for one academic year. This replaces college-wide visibility for all published sheets. Only the author, that curator and the platform owner can see the marks on the completed revision. The editable curator name is never an authorization key. Revocation stops future reads and imports, and existing copies in private semester sheets stay intact.
 - «Заполнить из готовых ведомостей» saves the destination draft, previews available completed attestations for the same group and Moscow academic period, then rechecks access and revisions before saving the selected results to the user's own sheet. Only empty cells with unambiguous subject, student and result matches are filled. Joint assessments, disagreements and missing marks require review. Source grades and attendance remain unchanged.
 - College roster corrections must preserve full names, abbreviated names and personal work. Use the owner import or a backed-up, narrowly scoped transaction verified against the supplied source. Never commit student lists or identities.
 

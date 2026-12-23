@@ -72,6 +72,10 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
   const authorized = (user, s, year) =>
     s.owner === user.id ||
     store.get(assignmentKind, assignmentKey(s.group, year))?.userId === user.id;
+  // The owner can inspect submitted results without becoming a curator.
+  // Import, modification and private export retain their original checks.
+  const canRead = (user, sheet, year) =>
+    user.role === "owner" || authorized(user, sheet, year);
   const complete = (kind, s) =>
     s?.published === true &&
     !missingForPublication(kind, s).length &&
@@ -79,7 +83,7 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
       ?.active === 1;
 
   const visible = (user, kind, s) =>
-    complete(kind, s) && authorized(user, s, period(kind, s).year);
+    complete(kind, s) && canRead(user, s, period(kind, s).year);
 
   const admin = (req) =>
     fail(
@@ -175,14 +179,7 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
     wrap((req, res) => {
       send(
         res,
-        groupRegister(
-          store,
-          req.user,
-          req.query,
-          completed,
-          authorized,
-          summary,
-        ),
+        groupRegister(store, req.user, req.query, completed, canRead, summary),
       );
     }),
   );
@@ -285,7 +282,9 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
     auth,
     wrap((req, res) => {
       const result = [...kinds.keys()].flatMap((kind) =>
-        published(req.user, kind).map((s) => summary(kind, s)),
+        completed(kind)
+          .filter((s) => canRead(req.user, s, period(kind, s).year))
+          .map((s) => summary(kind, s)),
       );
       send(res, result);
     }),

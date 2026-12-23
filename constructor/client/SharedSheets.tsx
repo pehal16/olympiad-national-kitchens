@@ -48,7 +48,8 @@ export function PublishSheet({
       </Button>
       {shared ? (
         <span>
-          Доступна куратору группы. Сохранение изменений вернёт её в черновики.
+          Доступна куратору группы и владельцу платформы. Сохранение изменений
+          вернёт её в черновики.
         </span>
       ) : (
         <span>
@@ -56,7 +57,7 @@ export function PublishSheet({
           {kind === "grade"
             ? "«PDF для печати»"
             : "«Excel для печати» в предпросмотре"}
-          . Оценки увидит куратор.
+          . Оценки увидят куратор и владелец платформы.
         </span>
       )}
       {dirty && sheet.published && (
@@ -249,7 +250,9 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
     entries: [],
     plan: null,
   });
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState(
+    () => new URLSearchParams(location.search).get("group") || "",
+  );
   const [year, setYear] = useState("2026/27");
   const [term, setTerm] = useState("1");
   const [query, setQuery] = useState("");
@@ -290,6 +293,24 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
         .toLocaleLowerCase("ru")
         .includes(query.trim().toLocaleLowerCase("ru")),
   );
+  const readable = items.filter((s) => s.id);
+  const position = detail ? readable.findIndex((s) => s.id === detail.id) : -1;
+  const opening = useRef(0);
+  const tableView = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (detail) tableView.current?.focus({ preventScroll: true });
+  }, [detail]);
+  function closeDetail() {
+    opening.current++;
+    setDetail(null);
+  }
+  async function viewSheet(s: GroupEntry) {
+    if (!s?.id) return;
+    const current = request.current;
+    const seq = ++opening.current;
+    const data = await api("/shared-sheets/" + s.kind + "/" + s.id);
+    if (request.current === current && seq === opening.current) setDetail(data);
+  }
   const ready = groups.filter((g) => g.count);
   const show = !loading && !error;
   return (
@@ -380,7 +401,12 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
               )}
               {!items.length && <p>По заданным условиям ничего не найдено.</p>}
               {items.map((s, i) => (
-                <article className="register-sheet" key={s.id ?? i}>
+                <article
+                  className={
+                    s.id ? "register-sheet register-readable" : "register-sheet"
+                  }
+                  key={s.id ?? i}
+                >
                   <div>
                     <strong>{s.subject || "Семестровая ведомость"}</strong>
                     <div>
@@ -394,26 +420,20 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
                     </div>
                   </div>
                   {s.id ? (
-                    <Button
-                      kind="secondary"
-                      onClick={async () => {
-                        const current = request.current;
-                        const data = await api(
-                          "/shared-sheets/" + s.kind + "/" + s.id,
-                        );
-                        if (request.current === current) setDetail(data);
-                      }}
-                    >
-                      Посмотреть
+                    <Button kind="secondary" onClick={() => viewSheet(s)}>
+                      Открыть ведомость
                     </Button>
                   ) : (
-                    <span className="register-ready">Готово</span>
+                    <span className="register-ready">
+                      Готово · без доступа к оценкам
+                    </span>
                   )}
                 </article>
               ))}
               {entries.some((e) => !e.id) && (
                 <p className="muted">
-                  Оценки доступны автору ведомости и куратору группы.
+                  Оценки доступны автору ведомости, куратору группы и владельцу
+                  платформы.
                 </p>
               )}
             </>
@@ -454,14 +474,53 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
         <Modal
           wide
           title={detail.group + " · " + detail.title}
-          onClose={() => setDetail(null)}
+          onClose={closeDetail}
         >
-          <p>
-            {[detail.date, detail.specialty, detail.subject, detail.teacher]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <div className="shared-grid">
+          <div className="register-document">
+            <div>
+              <strong>{detail.subject || "Семестровая ведомость"}</strong>
+              <p>
+                {[
+                  detail.teacher,
+                  detail.kind === "grade"
+                    ? detail.date.split("-").reverse().join(".")
+                    : detail.date,
+                  "Студентов — " + detail.rows.length,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            {readable.length > 1 && position >= 0 && (
+              <div className="register-pager">
+                <Button
+                  kind="secondary"
+                  disabled={position === 0}
+                  onClick={() => viewSheet(readable[position - 1])}
+                >
+                  Назад
+                </Button>
+                <span aria-live="polite">
+                  {position + 1} из {readable.length}
+                </span>
+                <Button
+                  kind="secondary"
+                  disabled={position === readable.length - 1}
+                  onClick={() => viewSheet(readable[position + 1])}
+                >
+                  Далее
+                </Button>
+              </div>
+            )}
+          </div>
+          <div
+            className="shared-grid register-grid"
+            key={detail.id}
+            tabIndex={0}
+            ref={tableView}
+            role="region"
+            aria-label="Результаты студентов"
+          >
             <table>
               <thead>
                 <tr>
@@ -482,7 +541,7 @@ export default function SharedSheets({ owner }: { owner: boolean }) {
               </tbody>
             </table>
           </div>
-          <Button kind="secondary" onClick={() => setDetail(null)}>
+          <Button kind="secondary" onClick={closeDetail}>
             Закрыть просмотр
           </Button>
         </Modal>

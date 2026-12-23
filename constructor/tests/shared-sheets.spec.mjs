@@ -12,7 +12,7 @@ import { missingForPublication } from "../shared/sheet-completion.mjs";
 import { publishCompleted } from "../server/publish-completed.mjs";
 import { semesterTransfer } from "../server/semester-transfer.mjs";
 
-test("only the assigned curator sees completed revisions and can transfer grades to their own semester", async (t) => {
+test("owners can view published sheets, while importing others’ grades still requires a curator assignment", async (t) => {
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), "shared-register-"));
   const app = createApp({ storageDir });
   const server = app.app.listen(0, "127.0.0.1");
@@ -172,7 +172,13 @@ test("only the assigned curator sees completed revisions and can transfer grades
     assert.equal((await call(a, selected)).entries[0].id, published.id);
     assert.deepEqual(await call(b, shared), []);
     await call(b, url, 404);
-    await call(owner, url, 404);
+    assert.equal((await call(owner, selected)).entries[0].id, published.id);
+    assert.equal((await call(owner, shared)).length, 1);
+    assert.equal((await call(owner, url)).rows[0][0], "Проверкин И.А.");
+    await call(owner, privateUrl, 404);
+    await call(owner, privateUrl, 404, "PUT", published);
+    await call(owner, privateUrl, 404, "DELETE", published);
+    await change(owner, published, false, 404);
     await call(owner, curators, 200, "PUT", assignment);
     await call(owner, curators, 409, "PUT", assignment);
     assert.equal((await call(b, shared)).length, 1);
@@ -198,6 +204,17 @@ test("only the assigned curator sees completed revisions and can transfer grades
           { name: "Проверкин И.А.", marks: [""], excused: 0, unexcused: 0 },
         ],
       };
+      const ownTarget = await call(
+        owner,
+        "/semester-sheets",
+        201,
+        "POST",
+        dest,
+      );
+      assert.deepEqual(
+        (await call(owner, transfer, 200, "POST", ownTarget)).sources,
+        [],
+      );
       const saveDraft = (s) => call(b, "/semester-sheets", 201, "POST", s);
       const { id, revision } = await saveDraft(dest);
       const lookup = { id, revision };
@@ -249,6 +266,8 @@ test("only the assigned curator sees completed revisions and can transfer grades
     await call(b, privateUrl, 404, "PUT", published);
     await call(b, privateUrl, 404, "DELETE", published);
     const hidden = await change(a, published, false);
+    await call(owner, url, 404);
+    assert.deepEqual((await call(owner, selected)).entries, []);
     await call(b, url, 404);
     const again = await change(a, hidden, true);
     await call(a, privateUrl, 200, "PUT", {
