@@ -1,3 +1,4 @@
+import { groupRegister } from "./group-register.mjs";
 import { fail } from "./util.mjs";
 import { missingForPublication } from "../shared/sheet-completion.mjs";
 import { rosterInitials } from "../shared/grade-roster.mjs";
@@ -71,12 +72,14 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
   const authorized = (user, s, year) =>
     s.owner === user.id ||
     store.get(assignmentKind, assignmentKey(s.group, year))?.userId === user.id;
-  const visible = (user, kind, s) =>
+  const complete = (kind, s) =>
     s?.published === true &&
     !missingForPublication(kind, s).length &&
-    authorized(user, s, period(kind, s).year) &&
     store.db.prepare("SELECT active FROM users WHERE id=?").get(s.owner)
       ?.active === 1;
+
+  const visible = (user, kind, s) =>
+    complete(kind, s) && authorized(user, s, period(kind, s).year);
 
   const admin = (req) =>
     fail(
@@ -151,7 +154,7 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
     }),
   );
 
-  function published(user, kind, accept = () => true) {
+  function completed(kind) {
     const records = store.db
       .prepare(
         "SELECT id FROM objects WHERE kind=? AND json_extract(data,'$.published')=1 ORDER BY updated DESC",
@@ -159,8 +162,30 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
       .all(kinds.get(kind));
     return records
       .map(({ id }) => store.get(kinds.get(kind), id))
-      .filter((s) => visible(user, kind, s) && accept(s));
+      .filter((s) => complete(kind, s));
   }
+  function published(user, kind, accept = () => true) {
+    return completed(kind).filter(
+      (s) => accept(s) && authorized(user, s, period(kind, s).year),
+    );
+  }
+  app.get(
+    route + "/register",
+    auth,
+    wrap((req, res) => {
+      send(
+        res,
+        groupRegister(
+          store,
+          req.user,
+          req.query,
+          completed,
+          authorized,
+          summary,
+        ),
+      );
+    }),
+  );
   app.post(
     route + "/transfer",
     auth,

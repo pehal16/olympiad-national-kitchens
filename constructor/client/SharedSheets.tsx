@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Button, Input, Modal, Select } from "./ui";
 import { missingForPublication } from "../shared/sheet-completion.mjs";
@@ -51,7 +51,9 @@ export function PublishSheet({
           Доступна куратору группы. Сохранение изменений вернёт её в черновики.
         </span>
       ) : (
-        <span>«Готово» сохранит ведомость и откроет её куратору группы.</span>
+        <span>
+          «Готово» добавит ведомость в перечень группы. Оценки увидит куратор.
+        </span>
       )}
       {dirty && sheet.published && (
         <span>До сохранения видна предыдущая версия.</span>
@@ -224,87 +226,226 @@ function Curators({ refresh }: { refresh: () => Promise<void> }) {
   );
 }
 
+type GroupEntry = Omit<RecordInfo, "group" | "id"> & { id?: string };
+type Register = {
+  groups: { name: string; count: number }[];
+  years: string[];
+  entries: GroupEntry[];
+  plan: {
+    semester: number;
+    total: number;
+    items: { title: string; subject: string }[];
+  } | null;
+};
+
 export default function SharedSheets({ owner }: { owner: boolean }) {
-  const [list, setList] = useState<RecordInfo[]>([]);
+  const [register, setRegister] = useState<Register>({
+    groups: [],
+    years: [],
+    entries: [],
+    plan: null,
+  });
+  const [group, setGroup] = useState("");
+  const [year, setYear] = useState("2026/27");
+  const [term, setTerm] = useState("1");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  async function refresh() {
+  const request = useRef(0);
+  const filters = new URLSearchParams({ group, year, term }).toString();
+  const refresh = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
     setError("");
+    setDetail(null);
     try {
-      setList(await api("/shared-sheets"));
-    } catch {
-      setList([]);
-      setError("Не удалось загрузить ведомости.");
+      const result = await api("/shared-sheets/register?" + filters);
+      if (id === request.current) setRegister(result);
+    } catch (e) {
+      if (id === request.current) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
-  }
+  }, [filters]);
   useEffect(() => {
+    setQuery("");
+    setKind("");
     void refresh();
-  }, []);
-  const items = list.filter(
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
+  const { groups, years, entries, plan } = register;
+  const items = entries.filter(
     (s) =>
       (!kind || s.kind === kind) &&
-      [s.group, s.teacher, s.subject, s.title, s.date]
+      [s.title, s.subject, s.teacher]
         .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+        .toLocaleLowerCase("ru")
+        .includes(query.trim().toLocaleLowerCase("ru")),
   );
+  const ready = groups.filter((g) => g.count);
+  const show = !loading && !error;
   return (
     <section className="panel shared-register">
       <h1>Готовые ведомости</h1>
-      <p>
-        Здесь видны ваши готовые ведомости и результаты групп, за которыми вы
-        закреплены как куратор.
-      </p>
-      {owner && <Curators refresh={refresh} />}
-      <div className="two">
-        <Input
-          label="Группа, предмет или преподаватель"
-          value={query}
-          onChange={setQuery}
-        />
+      <div className="register-filter">
         <Select
-          label="Раздел"
-          value={kind}
-          onChange={setKind}
+          label="Группа"
+          value={group}
+          onChange={setGroup}
           options={[
-            ["", "Все ведомости"],
-            ["grade", "Аттестационные"],
-            ["semester", "Семестровые"],
+            ["", "Выберите группу"],
+            ...groups.map((g) => [
+              g.name,
+              g.name + (g.count ? " · " + g.count + " готово" : ""),
+            ]),
           ]}
         />
+        <Select
+          label="Учебный год ведомостей"
+          value={year}
+          onChange={setYear}
+          options={years.length ? years : [year]}
+        />
+        <Select
+          label="Семестр учебного года"
+          value={term}
+          onChange={setTerm}
+          options={[
+            ["1", "1-й семестр"],
+            ["2", "2-й семестр"],
+          ]}
+        />
+        <Button kind="secondary" disabled={loading} onClick={refresh}>
+          Обновить
+        </Button>
       </div>
-      <Button disabled={loading} onClick={refresh}>
-        Обновить
-      </Button>
+      {loading && <p role="status">Загружаем перечень…</p>}
       {error && <p role="alert">{error}</p>}
-      {!error && !items.length && (
-        <p>
-          {loading
-            ? "Загружаем…"
-            : "Нет доступных ведомостей по этому запросу."}
-        </p>
+      {show && !group && (
+        <>
+          <p>
+            Выберите группу, чтобы увидеть все её готовые ведомости за семестр.
+          </p>
+          {!!ready.length && (
+            <div className="register-groups">
+              {ready.map((g) => (
+                <Button
+                  key={g.name}
+                  kind="secondary"
+                  onClick={() => setGroup(g.name)}
+                >
+                  {g.name} · {g.count}
+                </Button>
+              ))}
+            </div>
+          )}
+        </>
       )}
-      {items.map((s) => (
-        <article className="teacher-row" key={s.id}>
-          <strong>
-            {s.group} · {s.title} · {s.date}
-          </strong>
-          <p>{[s.subject, s.teacher].filter(Boolean).join(" · ")}</p>
-          <Button
-            onClick={async () =>
-              setDetail(await api("/shared-sheets/" + s.kind + "/" + s.id))
-            }
-          >
-            Посмотреть
-          </Button>
-        </article>
-      ))}
+      {show && !!group && (
+        <>
+          <div className="register-heading">
+            <h2>
+              {group} · {term}-й семестр {year}
+            </h2>
+            <span role="status">Готово — {entries.length}</span>
+          </div>
+          {!!entries.length && (
+            <>
+              {entries.length > 1 && (
+                <div className="two">
+                  <Input
+                    label="Найти предмет или преподавателя"
+                    value={query}
+                    onChange={setQuery}
+                  />
+                  <Select
+                    label="Раздел"
+                    value={kind}
+                    onChange={setKind}
+                    options={[
+                      ["", "Все ведомости"],
+                      ["grade", "Аттестационные"],
+                      ["semester", "Семестровые"],
+                    ]}
+                  />
+                </div>
+              )}
+              {!items.length && <p>По заданным условиям ничего не найдено.</p>}
+              {items.map((s, i) => (
+                <article className="register-sheet" key={s.id ?? i}>
+                  <div>
+                    <strong>{s.subject || "Семестровая ведомость"}</strong>
+                    <div>
+                      {[
+                        s.title,
+                        s.teacher,
+                        s.date.split("-").reverse().join("."),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </div>
+                  {s.id ? (
+                    <Button
+                      kind="secondary"
+                      onClick={async () => {
+                        const current = request.current;
+                        const data = await api(
+                          "/shared-sheets/" + s.kind + "/" + s.id,
+                        );
+                        if (request.current === current) setDetail(data);
+                      }}
+                    >
+                      Посмотреть
+                    </Button>
+                  ) : (
+                    <span className="register-ready">Готово</span>
+                  )}
+                </article>
+              ))}
+              {entries.some((e) => !e.id) && (
+                <p className="muted">
+                  Оценки доступны автору ведомости и куратору группы.
+                </p>
+              )}
+            </>
+          )}
+          {!entries.length && (
+            <p>
+              Готовых ведомостей за этот семестр пока нет. Они появятся здесь,
+              когда преподаватель нажмёт «Готово».
+            </p>
+          )}
+          {plan &&
+            plan.total > 0 &&
+            (plan.items.length ? (
+              <details
+                key={filters}
+                className="register-plan"
+                open={!entries.length}
+              >
+                <summary>
+                  По учебному плану без готовой ведомости ({plan.items.length})
+                </summary>
+                {plan.items.map((s, i) => (
+                  <div key={i} className="register-sheet">
+                    <div>
+                      <strong>{s.subject}</strong>
+                      <div>{s.title}</div>
+                    </div>
+                  </div>
+                ))}
+              </details>
+            ) : (
+              <p>Все аттестации по плану представлены.</p>
+            ))}
+        </>
+      )}
+      {owner && <Curators refresh={refresh} />}
       {detail && (
         <Modal
           wide

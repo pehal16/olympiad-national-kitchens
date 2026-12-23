@@ -57,3 +57,30 @@
 .transfer-review {background:#edf6f3;color:#174c3d}
 .transfer-review .shared-grid {max-height:32vh;background:white;margin-top:.5rem}
 :is(.transfer-warning,.transfer-review,.transfer-missing) summary {cursor:pointer;font-weight:600}
+
+.register-filter {
+  display:grid;
+  grid-template-columns:minmax(12rem,1.6fr) 1fr 1fr auto;
+  gap:.8rem;
+  align-items:end;
+  margin:1rem 0;
+}
+.register-filter label,.register-filter select {min-width:0;width:100%}
+.register-filter .button {min-height:2.45rem}
+.register-heading,.register-groups,.register-sheet {display:flex;align-items:center;gap:.7rem}
+.register-heading,.register-groups {flex-wrap:wrap}
+.register-heading {justify-content:space-between;margin:1.2rem 0 .75rem}
+.register-heading h2 {font-size:1.1rem;margin:0}
+.register-heading span,.register-ready {color:#075743;font-weight:600}
+.register-sheet {justify-content:space-between;padding:.8rem 0;border-bottom:1px solid var(--border)}
+.register-sheet>div {min-width:0}
+.register-sheet>div>div {margin-top:.24rem;font-size:.88rem;color:#516660}
+.register-sheet .button,.register-ready {flex:none}
+.register-plan {margin:1rem 0;background:#f6f8f8;border-radius:.6rem;padding:.8rem 1rem}
+.register-plan summary {cursor:pointer;font-weight:600}
+.register-plan .register-sheet:last-child {border-bottom:none;padding-bottom:0}
+@media(max-width:900px) {
+  .register-filter {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .register-filter label:first-child,.register-filter .button {grid-column:1/-1}
+  .register-sheet {align-items:flex-start;flex-direction:column}
+}

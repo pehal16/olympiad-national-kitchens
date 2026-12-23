@@ -67,6 +67,25 @@ test("only the assigned curator sees completed revisions and can transfer grades
     subjects: ["Дисциплина"],
     specialty: "Профессия",
   };
+  const register = shared + "/register";
+  const selected =
+    register + "?group=" + encodeURIComponent("тест 25") + "&year=2026%2F27";
+  await call(null, register, 401);
+  await call(a, register + "?term=3", 400);
+  const overview = await call(
+    b,
+    register + "?group=" + encodeURIComponent("1-ПКД-23"),
+  );
+  assert.equal(overview.plan.semester, 7);
+  assert.ok(
+    overview.plan.total > 0 &&
+      overview.plan.total === overview.plan.items.length,
+  );
+  assert.equal(overview.groups.filter((g) => g.name === "1-ТИК-26").length, 1);
+  assert.equal(
+    overview.groups.some((g) => g.name === "ТИК-26"),
+    false,
+  );
   const curators = shared + "/curators";
   const assignment = {
     group: "Тест 25",
@@ -124,13 +143,34 @@ test("only the assigned curator sees completed revisions and can transfer grades
     await call(b, url, 404);
     await change(b, complete, true, 404);
     await change(a, draft, true, 409);
+    assert.deepEqual((await call(b, selected)).entries, []);
     const published = await change(a, complete, true);
+    const result = await call(b, selected);
+    assert.equal(result.entries.length, 1);
+    assert.equal(result.entries[0].kind, kind);
+    assert.deepEqual(Object.keys(result.entries[0]).sort(), [
+      "date",
+      "kind",
+      "subject",
+      "teacher",
+      "title",
+    ]);
+    assert.equal(JSON.stringify(result).includes("Проверкин"), false);
+    assert.equal(result.groups.find((g) => g.name === base.group).count, 1);
+    assert.deepEqual((await call(b, selected + "&term=2")).entries, []);
+    assert.deepEqual(
+      (await call(b, selected.replace("2026%2F27", "2025%2F26"))).entries,
+      [],
+    );
+    assert.deepEqual((await call(b, register + "?group=other")).entries, []);
+    assert.equal((await call(a, selected)).entries[0].id, published.id);
     assert.deepEqual(await call(b, shared), []);
     await call(b, url, 404);
     await call(owner, url, 404);
     await call(owner, curators, 200, "PUT", assignment);
     await call(owner, curators, 409, "PUT", assignment);
     assert.equal((await call(b, shared)).length, 1);
+    assert.equal((await call(b, selected)).entries[0].id, published.id);
     const item = (await call(owner, curators)).assignments.find(
       (a) => a.year === assignment.year && a.group === assignment.group,
     );
@@ -211,6 +251,7 @@ test("only the assigned curator sees completed revisions and can transfer grades
     });
     await call(b, url, 404);
     assert.deepEqual(await call(b, shared), []);
+    assert.deepEqual((await call(b, selected)).entries, []);
     const last = (await call(owner, curators)).assignments.find(
       (a) => a.group === assignment.group && a.year === assignment.year,
     );
