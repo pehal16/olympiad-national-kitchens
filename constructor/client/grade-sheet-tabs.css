@@ -44,3 +44,16 @@
 .shared-grid th {position:sticky;top:0;background:#edf6f3;z-index:2;text-align:left}
 .shared-grid tr>:first-child {position:sticky;left:0;min-width:10rem;background:white;z-index:1}
 .shared-grid thead th:first-child {z-index:3;background:#edf6f3}
+.sheet-buttons {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;font-size:.9rem}
+.sheet-buttons span {flex:1 1 14rem}
+.curator-setup {padding:.4rem 0;border:none;min-width:0;display:grid;gap:.65rem}
+.curator-setup legend {font-weight:600}
+.curator-setup .transfer-source {display:flex;align-items:center;gap:.75rem;background:#f4f8f7;padding:.55rem .75rem;border-radius:.45rem;cursor:pointer}
+.curator-setup .transfer-source input {width:1.1rem;height:1.1rem;flex:none;accent-color:#05634a}
+.transfer-source span {font-size:.9rem;overflow-wrap:anywhere}
+.transfer-warning,.transfer-review,.transfer-missing {padding:.75rem;border-radius:.5rem;overflow-wrap:anywhere}
+.transfer-warning {background:#fff0df;color:#783409}
+.transfer-missing {background:#fef9da;color:#664d00}
+.transfer-review {background:#edf6f3;color:#174c3d}
+.transfer-review .shared-grid {max-height:32vh;background:white;margin-top:.5rem}
+:is(.transfer-warning,.transfer-review,.transfer-missing) summary {cursor:pointer;font-weight:600}

@@ -43,6 +43,7 @@ import {
   semesterYear,
 } from "../shared/semester-sheet.mjs";
 import "./semester-sheets.css";
+import { SemesterTransfer } from "./SemesterTransfer";
 import { PublishSheet } from "./SharedSheets";
 
 type Student = {
@@ -51,7 +52,7 @@ type Student = {
   excused: number | null;
   unexcused: number | null;
 };
-type Sheet = {
+export type Sheet = {
   label?: string;
   manualCourse?: boolean;
   id?: string;
@@ -992,7 +993,7 @@ export default function SemesterSheets({
                 if (!active.id) throw new Error("Сначала сохраните ведомость.");
                 const saved=await api("/shared-sheets/semester/"+active.id,{published,revision:active.revision},"PUT");
                 replace(saved,false);
-                setNotice(published ? "Ведомость открыта для просмотра коллегами" : "Доступ коллег закрыт");
+                setNotice(published ? "Ведомость готова для куратора группы" : "Ведомость возвращена в черновики");
               })}/>
             <section className="semester-meta" aria-label="Реквизиты">
               {checks.length > 0 && (
@@ -1399,6 +1400,14 @@ export default function SemesterSheets({
                   )}
                 </div>
                 <footer className="semester-actions semester-quick">
+                  <SemesterTransfer sheet={sheet} prepare={async()=>{
+                    setBusy(true);
+                    try { await save(); return current.current!; }
+                    finally {setBusy(false);}
+                  }} done={(saved,count)=>{
+                    replace(saved,false);
+                    setNotice("Оценки перенесены и сохранены — "+count+".");
+                  }}/>
                   <Button
                     kind="secondary"
                     disabled={!canExport}

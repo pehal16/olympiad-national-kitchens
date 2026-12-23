@@ -885,7 +885,7 @@ export default function GradeSheets({
                 const saved = await api("/shared-sheets/grade/"+active.id,{published,revision:active.revision},"PUT");
                 current.current = saved;
                 setSheet(saved);
-                setNotice(published ? "Ведомость открыта для просмотра коллегами" : "Доступ коллег закрыт");
+                setNotice(published ? "Ведомость готова для куратора группы" : "Ведомость возвращена в черновики");
               })}/>
             <div className="sheets-row-tools">
               <strong>Студентов — {sheet.rows.length}</strong>

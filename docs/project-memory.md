@@ -1,6 +1,12 @@
 # Project Memory
 
-Last updated: 2026-12-21
+Last updated: 2026-12-23
+
+## Curator access and semester transfer
+
+- In «Готовые ведомости» the owner assigns an active account to a group for one academic year. This replaces college-wide visibility for all published sheets. Only the author and that curator can see the completed revision. The editable curator name is never an authorization key. Revocation stops future reads and imports, and existing copies in private semester sheets stay intact.
+- «Заполнить из готовых ведомостей» saves the destination draft, previews available completed attestations for the same group and Moscow academic period, then rechecks access and revisions before saving the selected results to the user's own sheet. Only empty cells with unambiguous subject, student and result matches are filled. Joint assessments, disagreements and missing marks require review. Source grades and attendance remain unchanged.
+- College roster corrections must preserve full names, abbreviated names and personal work. Use the owner import or a backed-up, narrowly scoped transaction verified against the supplied source. Never commit student lists or identities.
 
 ## Multiple department reports
 
@@ -10,8 +16,8 @@ Last updated: 2026-12-21
 ## Editable registers and completed sheets for colleagues
 
 - Teachers can keep the selected subject and compatible grades when switching the assessment form, correct the subject in this sheet, or return to the curriculum. Semester course overrides persist for the individual sheet. Moving a student carries attendance and grades, and moving a subject moves its entire grade column.
-- Both editors offer «Доступ для коллег». Only the author can publish an explicitly completed, saved revision or withdraw it. The next ordinary save removes publication. Existing drafts remain private. «Готовые ведомости» is authenticated and read-only, rechecks completeness and author status, and shows abbreviated student names. No public links or access to another teacher's edit or export routes.
-- Map ТИК-26 and 1-ТИК-26 to the same roster for lookup. Department roster files stay outside Git and go through the owner-only college import.
+- Both editors offer «Готово». Only the author can publish an explicitly completed, saved revision or withdraw it. The next ordinary save removes publication. Existing drafts remain private. «Готовые ведомости» is authenticated and read-only, rechecks completeness and author status, and shows abbreviated student names. No public links or access to another teacher's edit or export routes.
+- Map ТИК-26 and 1-ТИК-26 to the same roster for lookup. Department roster files stay outside Git.
 
 ## 1-ТД-24 assessment correction (2026-12-18)
 
