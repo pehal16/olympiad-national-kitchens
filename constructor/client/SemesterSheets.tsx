@@ -44,6 +44,7 @@ import {
 } from "../shared/semester-sheet.mjs";
 import "./semester-sheets.css";
 import { SemesterTransfer } from "./SemesterTransfer";
+import { printSheet } from "./print-sheet";
 import { PublishSheet } from "./SharedSheets";
 
 type Student = {
@@ -835,15 +836,21 @@ export default function SemesterSheets({
     form.append("file", file);
     setReport(await api(route + "/inspect", form));
   }
-  async function exportWorkbook() {
+  async function exportWorkbook(print = false) {
     await save();
     const draft = current.current;
     if (!draft?.id) return;
+    const filename = `Семестровая ведомость ${draft.group} (${semesterNumber(draft)} семестр)${draft.label ? " — " + draft.label.replace(/[\\/:*?"<>|]/g, "-") : ""}.xlsx`;
+    if (print) {
+      const {saved,message}=await printSheet("semester",draft,filename);
+      if(current.current !== draft) return;
+      if(saved) replace(saved,false);
+      setShowPreview(false);
+      setNotice(message);
+      return;
+    }
     const file = await blobRequest(route + "/" + draft.id + "/xlsx");
-    download(
-      file,
-      `Семестровая ведомость ${draft.group} (${semesterNumber(draft)} семестр)${draft.label ? " — " + draft.label.replace(/[\\/:*?"<>|]/g, "-") : ""}.xlsx`,
-    );
+    download(file,filename);
   }
   const stats = useMemo(() => (sheet ? semesterSummary(sheet) : null), [sheet]);
   const subjectForms = useMemo(
@@ -1890,7 +1897,10 @@ export default function SemesterSheets({
             <Button kind="secondary" onClick={() => setShowPreview(false)}>
               Вернуться к редактированию
             </Button>
-            <Button disabled={busy} onClick={() => run(exportWorkbook)}>
+            <Button disabled={busy} onClick={() => run(()=>exportWorkbook(true))}>
+              <Download size={16} /> Excel для печати
+            </Button>
+            <Button disabled={busy} kind="secondary" onClick={() => run(exportWorkbook)}>
               <Download size={16} /> Скачать Excel
             </Button>
           </footer>

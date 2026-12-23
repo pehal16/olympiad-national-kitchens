@@ -264,6 +264,8 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
     auth,
     wrap(async (req, res) => {
       const sheet = pick(req);
+      fail(req.query.revision === undefined || req.query.revision === String(sheet.revision),
+        "Ведомость изменилась. Откройте её заново перед печатью.",409);
       fail(
         sheet.group &&
           sheet.year &&

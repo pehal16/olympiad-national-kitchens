@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { AnswerQueue } from "./answer-queue.mjs";
 import { registerAssistant } from "./assistant.mjs";
 import { registerGradeSheets } from "./grade-sheets.mjs";
+export { publishCompleted } from "./publish-completed.mjs";
 import { registerRecovery } from "./password-recovery.mjs";
 import { registerSharedSheets } from "./shared-sheets.mjs";
 import { registerReports } from "./teacher-reports.mjs";

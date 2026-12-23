@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-23
 
+## Publication on print
+
+- «PDF для печати» and «Excel для печати» in the semester preview download a revision-checked print file, then mark the same revision ready through the existing author-only publication API if complete. Preview, editable Word/Excel downloads and incomplete registers do not publish. A physical printer's output cannot be observed from the cabinet.
+- The owner-authorized catch-up uses the pre-release SQLite backup as a selection boundary. It accepts only unchanged, complete records for active teachers in known groups in the requested academic period. Explicit withdrawals stay private. Record the actual author unchanged and a separate administrative audit event. There is no remote bulk publication route.
+
 ## Completed sheets by group
 
 - «Готовые ведомости» starts with a group selector and defaults to the first term of 2026/27. The authenticated register returns the selected group's completed, explicitly published grade and semester sheet titles, teachers and dates. It includes manually entered groups and treats ТИК-26 and 1-ТИК-26 as one group. Anonymous users and drafts remain excluded.

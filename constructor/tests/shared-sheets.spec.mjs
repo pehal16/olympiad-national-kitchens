@@ -9,6 +9,7 @@ import { blankSheet } from "../shared/grade-sheet.mjs";
 import { blankSemester } from "../shared/semester-sheet.mjs";
 import { missingForPublication } from "../shared/sheet-completion.mjs";
 
+import { publishCompleted } from "../server/publish-completed.mjs";
 import { semesterTransfer } from "../server/semester-transfer.mjs";
 
 test("only the assigned curator sees completed revisions and can transfer grades to their own semester", async (t) => {
@@ -144,6 +145,11 @@ test("only the assigned curator sees completed revisions and can transfer grades
     await change(b, complete, true, 404);
     await change(a, draft, true, 409);
     assert.deepEqual((await call(b, selected)).entries, []);
+    await call(
+      a,
+      privateUrl + (grade ? "/export/pdf" : "/xlsx") + "?revision=999",
+      409,
+    );
     const published = await change(a, complete, true);
     const result = await call(b, selected);
     assert.equal(result.entries.length, 1);
@@ -355,4 +361,94 @@ test("transfer respects existing marks, subject codes, duplicates, conflicting f
     /ФИО/,
   );
   assert.equal(target.students[1].marks[0], "");
+});
+
+test("administrative catch-up publishes only complete unchanged active college sheets in the selected period", async (t) => {
+  const storageDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "register-publish-"),
+  );
+  const app = createApp({ storageDir });
+  t.after(async () => {
+    await app.close();
+    fs.rmSync(storageDir, { recursive: true, force: true });
+  });
+  const owner = await app.service.setup({
+    setupCode: app.store.meta("setupSecret"),
+    login: "owner",
+    name: "Владелец",
+    password: "local-only",
+  });
+  const teacher = await app.service.acceptInvite({
+    invitation: app.service.invite(owner.user).invitation,
+    login: "teacher",
+    name: "Автор ведомости",
+    password: "local-test",
+  });
+  const put = (key, changes = {}) =>
+    app.store.put("grade_sheet", key, teacher.user.id, {
+      ...grade,
+      ...changes,
+    });
+  const grade = {
+    ...blankSheet("Преподаватель"),
+    group: "1-ТД-24",
+    specialty: "Профессия",
+    type: "differentiated",
+    subjects: ["ОП.10 Право"],
+    date: "2026-12-20",
+    rows: [{ name: "Тестов П.П.", grade: "4", ticket: "" }],
+  };
+  put("ready");
+  put("legacy", { published: true });
+  put("withdrawn", { published: false });
+  put("earlier");
+  app.store.audit(teacher.user.id, "sheet.withdrawn", "earlier");
+  put("incomplete", {
+    rows: [{ name: "Проверкин А.А.", grade: "", ticket: "" }],
+  });
+  put("unknown", { group: "ПРОВЕРКА" });
+  put("summer", { date: "2027-06-18" });
+  put("last", { date: "2025-12-18" });
+  put("edited");
+  app.store.put("semester_sheet", "term", teacher.user.id, {
+    ...blankSemester("2026/27"),
+    group: grade.group,
+    specialty: "Профессия",
+    course: "3",
+    term: 1,
+    start: "2026-09-01",
+    end: "2026-12-30",
+    curator: "Куратор",
+    hours: 100,
+    subjects: ["Дисциплина"],
+    students: [{ name: "Тестов П.П.", marks: ["4"], excused: 0, unexcused: 0 }],
+  });
+  const backup = await app.store.backup();
+  put("edited", { number: "1" });
+  put("new");
+  const run = () => publishCompleted(storageDir, backup, "2026/27", 1);
+  const result = run();
+  assert.equal(result.grade, 1);
+  assert.equal(result.semester, 1);
+  assert.equal(result.withdrawn, 2);
+  assert.equal(result.incomplete, 1);
+  assert.equal(result.groups, 1);
+  assert.equal(app.store.get("semester_sheet", "term").published, true);
+  const saved = app.store.get("grade_sheet", "ready");
+  assert.deepEqual(saved.rows, grade.rows);
+  assert.equal(saved.owner, teacher.user.id);
+  assert.equal(saved.published, true);
+  for (const key of [
+    "withdrawn",
+    "earlier",
+    "incomplete",
+    "unknown",
+    "summer",
+    "last",
+    "edited",
+    "new",
+  ])
+    assert.notEqual(app.store.get("grade_sheet", key).published, true);
+  assert.equal(run().grade, 0);
+  assert.equal(app.store.get("grade_sheet", "ready").revision, saved.revision);
 });

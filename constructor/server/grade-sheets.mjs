@@ -202,6 +202,8 @@ export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
     wrap(async (req, res) => {
       const sheet = owned(req.user, req.params.id),
         format = req.params.format;
+      fail(req.query.revision === undefined || req.query.revision === String(sheet.revision),
+        "Ведомость изменилась. Откройте её заново перед печатью.",409);
       fail(["pdf", "docx"].includes(format), "Выберите PDF или Word.");
       fail(sheet.rows.length, "Сначала добавьте список группы.");
       fail(

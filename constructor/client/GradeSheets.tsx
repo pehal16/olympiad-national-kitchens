@@ -43,6 +43,7 @@ import type { Catalog, Plan } from "./GradeSheetTools";
 import GradeRosterEditor, { rosterPath } from "./GradeRosterEditor";
 import type { GradeRoster, RosterSummary } from "./GradeRosterEditor";
 import "./grade-sheets.css";
+import { printSheet } from "./print-sheet";
 import { PublishSheet } from "./SharedSheets";
 
 type Student = {
@@ -326,14 +327,20 @@ export default function GradeSheets({
     await save();
     const value = current.current;
     if (!value) return;
-    const blob = await blobRequest(
-      `/grade-sheets/${value.id}/export/${format}`,
-    );
-    download(blob, `Ведомость-${value.group || "группа"}.${format}`);
-    if (format === "pdf")
-      setNotice(
-        "PDF готов к печати. Откройте скачанный файл и выберите «Печать».",
-      );
+    const filename = `Ведомость-${value.group || "группа"}.${format}`;
+    if (format === "pdf") {
+      const {saved,message} = await printSheet("grade",value,filename);
+      if (current.current !== value) return;
+      if (saved) {
+        current.current = saved;
+        setSheet(saved);
+      }
+      setPreview(false);
+      setNotice(message);
+      return;
+    }
+    const blob = await blobRequest(`/grade-sheets/${value.id}/export/${format}`);
+    download(blob,filename);
   }
   const summary = sheetSummary(sheet || { rows: [] });
   const moduleExam = !!moduleExamSubject(sheet);
