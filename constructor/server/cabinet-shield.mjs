@@ -5,6 +5,10 @@ const minute = 60_000;
 const rules = new Map([
   ["POST /login", 90],
   ["POST /password", 30],
+  ["POST /password-recovery/request", 12],
+  ["POST /password-recovery/check", 60],
+  ["POST /password-recovery/complete", 30],
+  ["POST /password-recovery/manage", 60],
   ["POST /setup", 20],
   ["GET /invitation-info", 150],
   ["POST /accept-invitation", 80],

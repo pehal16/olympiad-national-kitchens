@@ -41,6 +41,7 @@ import { QuestionEditor, QuestionInspector } from "./QuestionEditor";
 import { Task } from "./Tasks";
 import { RunManagement, SpreadsheetImport } from "./Conduct";
 import "./grade-sheet-tabs.css";
+import { RecoveryDesk, RecoveryPage } from "./PasswordRecovery";
 const Builder = lazy(() =>
   import("./Builder").then((m) => ({ default: m.Builder })),
 );
@@ -102,6 +103,7 @@ export function App() {
   );
 }
 function AdminApp() {
+  const [resetLink] = useState(()=>new URLSearchParams(location.hash.slice(1)).get("reset"));
   const [user, setUser] = useState<User | null>(null),
     [ready, setReady] = useState(false),
     [setup, setSetup] = useState(false),
@@ -138,6 +140,7 @@ function AdminApp() {
     setReady(true);
   };
   useEffect(() => {
+    if (resetLink) return;
     loadUser().catch((e) => {
       setReady(true);
       window.dispatchEvent(new CustomEvent("constructor-error", { detail: e }));
@@ -195,6 +198,7 @@ function AdminApp() {
       active = false;
     };
   }, [user, view, key]);
+  if (resetLink) return <RecoveryPage link={resetLink}/>;
   if (!ready) return <div className="loading">Проверяем подключение…</div>;
   if (!user)
     return (
@@ -214,6 +218,7 @@ function AdminApp() {
       />
     );
   const managesTeachers = user.role === "owner";
+  const canRecover = managesTeachers || user.permissions.resetTeachers === true;
   const canInvite = managesTeachers || user.permissions.inviteTeachers === true;
   const nav = [
     ["projects", "Мои работы", FolderOpen],
@@ -221,8 +226,8 @@ function AdminApp() {
     ["grade-sheets", "Ведомости", FileText],
     ["materials", "Материалы", Library],
     ["help", "Помощь", BookOpen],
-    ...(canInvite
-      ? [["people", managesTeachers ? "Педагоги" : "Приглашения", Users]]
+    ...(canInvite || canRecover
+      ? [["people", managesTeachers ? "Педагоги" : canRecover ? (canInvite ? "Доступы" : "Пароли") : "Приглашения", Users]]
       : []),
   ];
   return (
@@ -570,6 +575,7 @@ function AdminApp() {
             onManage={() => navigate("run", key)}
           />
         )}
+        {view === "people" && canRecover && <RecoveryDesk/>}
         {view === "people" && canInvite && (
           <People managesTeachers={managesTeachers} />
         )}
@@ -637,6 +643,7 @@ function AdminApp() {
   );
 }
 function Login({ setup, onLogin }: any) {
+  const [recover,setRecover]=useState(false);
   const invitation =
     location.pathname.match(
       /^\/constructor\/i\/([A-Za-z0-9_-]{22})\/?$/u,
@@ -663,6 +670,7 @@ function Login({ setup, onLogin }: any) {
         })
         .catch((e: any) => setUnavailable(e.message));
   }, [invitation]);
+  if (recover) return <RecoveryPage initialLogin={values.login}/>;
   if (unavailable)
     return (
       <main className="login-page">
@@ -777,6 +785,9 @@ function Login({ setup, onLogin }: any) {
               ? "Создать кабинет"
               : "Войти"}
         </Button>
+        {!setup && !invitation && (
+          <Button kind="secondary" onClick={()=>setRecover(true)}>Забыли пароль?</Button>
+        )}
         {!setup && !invitation && (
           <div className="login-demo-entry">
             <span className="muted">Хотите сначала попробовать?</span>
@@ -1145,6 +1156,19 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
                       />
                     ))}
                     <Toggle
+                      label="Подтверждать восстановление паролей преподавателей"
+                      value={u.permissions.resetTeachers === true}
+                      onChange={async (enabled: boolean) => {
+                        if (enabled && !window.confirm("Разрешить "+u.name+" подтверждать запросы и создавать ссылки для смены пароля других преподавателей?")) return;
+                        try {
+                          await api("/password-recovery/access",{userId:u.id,enabled},"PUT");
+                          await reload();
+                        } catch (error) {
+                          window.dispatchEvent(new CustomEvent("constructor-error",{detail:error}));
+                        }
+                      }}
+                    />
+                    <Toggle
                       label="Создавать ссылки-приглашения"
                       value={u.permissions.inviteTeachers === true}
                       onChange={async (enabled: boolean) => {
@@ -1194,6 +1218,7 @@ const securityLabels: Record<string, string> = {
   "login.paused": "Вход временно ограничен после ошибок в пароле",
   "password.paused": "Смена пароля временно ограничена",
   "user.password_changed": "Пароль изменён",
+  "user.password_recovered": "Пароль восстановлен, предыдущие сеансы завершены",
   "sessions.closed": "Завершены другие сеансы",
 };
 type SecurityInfo = {

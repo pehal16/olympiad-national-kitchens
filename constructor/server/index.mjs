@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { AnswerQueue } from "./answer-queue.mjs";
 import { registerAssistant } from "./assistant.mjs";
 import { registerGradeSheets } from "./grade-sheets.mjs";
+import { registerRecovery } from "./password-recovery.mjs";
 import { registerSharedSheets } from "./shared-sheets.mjs";
 import { registerReports } from "./teacher-reports.mjs";
 import { registerSemesterSheets } from "./semester-sheets.mjs";
@@ -171,11 +172,12 @@ export function createApp(options = {}) {
       process.env.CONSTRUCTOR_ASSISTANT_WORKER_TOKEN,
   });
   app.use(
-    ["/login", "/setup", "/accept-invitation", "/password"].map((path) => API + path),
+    ["/login", "/setup", "/accept-invitation", "/password", "/password-recovery"].map((path) => API + path),
     express.json({ limit: "16kb" }),
   );
   app.use(express.json({ limit: "8mb" }));
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
+  registerRecovery(app, { api: API, auth, wrap, send, store, service, sameOrigin });
   registerSharedSheets(app, { api: API, auth, wrap, send, store });
   registerReports(app, { api: API, auth, wrap, send, store });
   registerSemesterSheets(app, { api: API, auth, wrap, send, store });

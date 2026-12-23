@@ -150,7 +150,7 @@ export class Service {
     ).get(user.id, user.csrf, Date.now()).total;
     const events = this.store.db.prepare(
       `SELECT action,time FROM audit WHERE actor=? AND entity=? AND action IN
-        ('login.success','login.paused','sessions.closed','password.paused','user.password_changed')
+        ('login.success','login.paused','sessions.closed','password.paused','user.password_changed','user.password_recovered')
         ORDER BY id DESC LIMIT 10`,
     ).all(user.id, user.id);
     return { otherSessions, events };

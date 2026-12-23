@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-23
 
+## Teacher password recovery
+
+- «Забыли пароль?» creates a 30-minute request tied to a secret held by the requesting tab. Only the non-secret ticket number is compared with the teacher via a known channel. The owner or a specifically authorized teacher can approve, decline, revoke, or generate a single-use link. Never transmit links through project logs, messages or analytics. The issuer delivers the link privately.
+- The owner grants resetTeachers separately in «Педагоги». This right is not inherited from invitations. Delegates cannot manage themselves, other delegates or the owner. No teacher reset can target the owner. Public request responses are generic. The browser strips the link fragment and the server stores only token digests. Completing a reset invalidates sessions and other outstanding recovery authorizations. Disabling an account, changing a password or changing recovery access invalidates related requests and grants.
+- A successful reset requires signing in again. The regular signed-in password change in settings remains available.
+
 ## Curator access and semester transfer
 
 - In «Готовые ведомости» the owner assigns an active account to a group for one academic year. This replaces college-wide visibility for all published sheets. Only the author and that curator can see the completed revision. The editable curator name is never an authorization key. Revocation stops future reads and imports, and existing copies in private semester sheets stay intact.
