@@ -1,0 +1,153 @@
+.apply-login-actions {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.login-form .apply-create {
+  width: 100%;
+  background: #f2faf7;
+  color: var(--accent);
+  border-color: #8ab9af;
+}
+.login-form .apply-create:hover {
+  background: #dfefe9;
+}
+.apply-back {
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  background: none;
+  cursor: pointer;
+}
+.apply-back:hover {
+  text-decoration: underline;
+}
+.apply-card h2 {
+  margin: 14px 0 8px;
+}
+.apply-card p,
+.applications p {
+  line-height: 1.5;
+}
+.apply-card > svg {
+  color: var(--accent);
+}
+.apply-name,
+.apply-pending,
+.apply-message,
+.apply-error {
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: #16574c;
+  background: #eaf6f1;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+}
+.apply-name span {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.apply-error {
+  background: #fff2ed;
+  color: #992c1f;
+}
+.applications {
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+.apply-heading,
+.apply-row,
+.apply-actions,
+.apply-heading h2,
+.apply-row small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.apply-heading,
+.apply-row {
+  justify-content: space-between;
+}
+.apply-heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.applications .muted {
+  margin: 12px 0 0;
+}
+.apply-row {
+  padding: 16px 0 0;
+  border-top: 1px solid #dbe4e6;
+  margin-top: 16px;
+}
+.apply-row > div:first-child {
+  flex: 1 1 255px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apply-row small {
+  color: #586b77;
+  gap: 5px;
+  margin-top: 6px;
+}
+.applications .apply-reject {
+  color: #992c1f;
+  border-color: #d2141444;
+}
+.applications .apply-count,
+nav .apply-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  line-height: 1;
+  border-radius: 16px;
+  font-weight: 650;
+  font-size: 12px;
+  color: white;
+  background: #006255;
+}
+@media (max-height: 820px) and (min-width: 801px) {
+  main.login-page {
+    margin: 14px auto;
+  }
+}
+@media (max-width: 620px) {
+  main.login-page {
+    margin: 0 auto;
+    padding: 16px;
+  }
+  .login-page .login-brand {
+    margin-bottom: 14px;
+  }
+  .login-page .login-brand h1 {
+    font-size: 24px;
+    margin: 6px 0;
+  }
+  .login-page .login-brand p {
+    display: none;
+  }
+  .login-page .login-brand svg {
+    width: 32px;
+    height: 32px;
+  }
+  .applications {
+    padding: 15px;
+  }
+  .apply-actions {
+    gap: 8px;
+  }
+  .apply-actions .button {
+    padding: 8px 10px;
+  }
+}

@@ -43,6 +43,7 @@ import { Task } from "./Tasks";
 import { RunManagement, SpreadsheetImport } from "./Conduct";
 import "./grade-sheet-tabs.css";
 import "./system-status.css";
+import { ApplicationCount, RegistrationDesk, RequestProfile } from "./Registration";
 import { RecoveryDesk, RecoveryPage } from "./PasswordRecovery";
 const Builder = lazy(() =>
   import("./Builder").then((m) => ({ default: m.Builder })),
@@ -273,6 +274,7 @@ function AdminApp() {
             >
               <Icon size={20} />
               <span>{label}</span>
+              {managesTeachers && screen === "people" && <ApplicationCount />}
             </button>
           ))}
         </nav>
@@ -579,6 +581,7 @@ function AdminApp() {
             onManage={() => navigate("run", key)}
           />
         )}
+        {view === "people" && managesTeachers && <RegistrationDesk />}
         {view === "people" && canRecover && <RecoveryDesk/>}
         {view === "people" && canInvite && (
           <People managesTeachers={managesTeachers} />
@@ -649,6 +652,8 @@ function AdminApp() {
 }
 function Login({ setup, onLogin }: any) {
   const [recover,setRecover]=useState(false);
+  const [applying, setApplying] = useState(false);
+  const [pendingNotice, setPendingNotice] = useState("");
   const invitation =
     location.pathname.match(
       /^\/constructor\/i\/([A-Za-z0-9_-]{22})\/?$/u,
@@ -693,12 +698,20 @@ function Login({ setup, onLogin }: any) {
         <h1>Конструктор олимпиад</h1>
         <p>Создавайте задания, проводите работы и оформляйте награды.</p>
       </div>
-      <form
+      {applying && !invitation && !setup ? (
+        <RequestProfile back={(name) => {
+          setValues(old => ({ ...old, login: name || old.login, password: "" }));
+          setApplying(false);
+          setShowPassword(false);
+          setPendingNotice("");
+        }} />
+      ) : <form
         className="panel login-form"
         onSubmit={async (e) => {
           e.preventDefault();
           if (submitting || (invitation && !invitationInfo)) return;
           setSubmitting(true);
+          setPendingNotice("");
           try {
             const result = await api(
               setup ? "/setup" : invitation ? "/accept-invitation" : "/login",
@@ -706,6 +719,11 @@ function Login({ setup, onLogin }: any) {
             );
             onLogin(result);
           } catch (error: any) {
+            if (error.code === "registration_pending") {
+              setPendingNotice(error.message);
+              setValues(old => ({ ...old, password: "" }));
+              return;
+            }
             if (invitation && error.status === 410) {
               setUnavailable(error.message);
               return;
@@ -764,7 +782,8 @@ function Login({ setup, onLogin }: any) {
           value={values.login}
           onChange={(x: string) => setValues({ ...values, login: x })}
           autoComplete="username"
-          maxLength={64}
+          placeholder={setup || invitation ? undefined : "Логин или ФИО из заявки"}
+          maxLength={setup || invitation ? 64 : 160}
           required
         />
         <Input
@@ -783,6 +802,7 @@ function Login({ setup, onLogin }: any) {
           value={showPassword}
           onChange={setShowPassword}
         />
+        {pendingNotice && <p role="status" className="apply-pending">{pendingNotice}</p>}
         <Button kind="primary" type="submit" disabled={submitting || (invitation && !invitationInfo)}>
           {setup
             ? "Создать владельца"
@@ -791,7 +811,10 @@ function Login({ setup, onLogin }: any) {
               : "Войти"}
         </Button>
         {!setup && !invitation && (
-          <Button kind="secondary" onClick={()=>setRecover(true)}>Забыли пароль?</Button>
+          <div className="apply-login-actions">
+            <button type="button" disabled={submitting} className="button apply-create" onClick={() => setApplying(true)}>Создать профиль</button>
+            <button type="button" className="apply-back" onClick={() => setRecover(true)}>Забыли пароль?</button>
+          </div>
         )}
         {!setup && !invitation && (
           <div className="login-demo-entry">
@@ -804,7 +827,7 @@ function Login({ setup, onLogin }: any) {
             </small>
           </div>
         )}
-      </form>
+      </form>}
     </main>
   );
 }
@@ -1018,6 +1041,12 @@ function People({ managesTeachers }: { managesTeachers: boolean }) {
     [copied, setCopied] = useState(false);
   const link = issued ? readableOrigin(location.origin) + "/constructor/i/" + issued.invitation : "";
   const reload = () => api("/users").then(setUsers);
+  useEffect(() => {
+    if (!managesTeachers) return;
+    const update = () => { void reload().catch(() => {}); };
+    window.addEventListener("applications-changed", update);
+    return () => window.removeEventListener("applications-changed", update);
+  }, [managesTeachers]);
   const refreshGroups = () => api("/invitations/groups").then(setGroups);
   useEffect(() => {
     if (managesTeachers) reload().catch(() => {});

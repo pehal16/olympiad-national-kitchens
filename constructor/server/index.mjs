@@ -3,6 +3,7 @@ import { AnswerQueue } from "./answer-queue.mjs";
 import { registerAssistant } from "./assistant.mjs";
 import { registerGradeSheets } from "./grade-sheets.mjs";
 export { publishCompleted } from "./publish-completed.mjs";
+import { registerRegistration } from "./registration.mjs";
 import { registerRecovery } from "./password-recovery.mjs";
 import { registerSharedSheets } from "./shared-sheets.mjs";
 import { registerReports } from "./teacher-reports.mjs";
@@ -174,13 +175,14 @@ export function createApp(options = {}) {
       process.env.CONSTRUCTOR_ASSISTANT_WORKER_TOKEN,
   });
   app.use(
-    ["/login", "/setup", "/accept-invitation", "/password", "/password-recovery"].map((path) => API + path),
+    ["/login", "/registration", "/setup", "/accept-invitation", "/password", "/password-recovery"].map((path) => API + path),
     express.json({ limit: "16kb" }),
   );
   app.use(API+"/system/mirror",express.json({limit:"4kb"}));
   app.use(express.json({ limit: "8mb" }));
   registerVault(app,{api:API,store,service,auth,wrap,send,backups,backupSettings});
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
+  registerRegistration(app, { api: API, auth, wrap, send, service, sameOrigin });
   registerRecovery(app, { api: API, auth, wrap, send, store, service, sameOrigin });
   registerSharedSheets(app, { api: API, auth, wrap, send, store });
   registerReports(app, { api: API, auth, wrap, send, store });

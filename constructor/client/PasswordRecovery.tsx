@@ -82,7 +82,7 @@ export function RecoveryPage({
               onChange={setLogin}
               autoComplete="username"
               required
-              maxLength={64}
+              maxLength={160}
               readOnly={!!ticket || ready}
             />
             {ticket && !ready && (
@@ -181,6 +181,11 @@ export function RecoveryDesk() {
   useEffect(() => {
     void refresh();
   }, []);
+  useEffect(() => {
+    const update = () => { void refresh(); };
+    window.addEventListener("applications-changed", update);
+    return () => window.removeEventListener("applications-changed", update);
+  }, [selected]);
   async function manage(action: string, userId: string, ticket?: string) {
     const teacher = info.teachers.find((t) => t.id === userId);
     if (!teacher || busy) return;

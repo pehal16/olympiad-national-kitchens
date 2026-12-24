@@ -4,6 +4,7 @@ import { hash } from "./util.mjs";
 const minute = 60_000;
 const rules = new Map([
   ["POST /login", 90],
+  ["POST /registration", 30],
   ["POST /password", 30],
   ["POST /password-recovery/request", 12],
   ["POST /password-recovery/check", 60],

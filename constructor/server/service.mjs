@@ -31,11 +31,13 @@ import {
   scheduledTime,
   validateRunSettings,
 } from "./validation.mjs";
+import { Registration, normalizeName, isName } from "./registration.mjs";
 export const RIGHTS = ["publish", "conduct", "review", "awards", "share"];
 export class Service {
   #loginGuard = new LoginGuard();
   constructor(store) {
     this.store = store;
+    this.registration = new Registration(this, RIGHTS);
     for (const name of [
       "begin",
       "review",
@@ -92,7 +94,7 @@ export class Service {
   loginValue(value) {
     const v = typeof value === "string" ? value.trim().toLowerCase() : "";
     fail(
-      v.length > 0 && v.length <= 64 && !/\p{Cc}/u.test(v),
+      v.length > 0 && (v.length <= 64 || (v.length <= 160 && isName(normalizeName(v)))) && !/\p{Cc}/u.test(v),
       "Введите логин длиной от 1 до 64 символов в одну строку.",
     );
 
@@ -104,15 +106,25 @@ export class Service {
       .get(this.loginValue(value));
     return record ? this.store.user(record.id) : null;
   }
+  resolveLogin(value) {
+    // Preserve existing logins with intentional interior spaces.
+    const exact = this.loginValue(value);
+    const name = normalizeName(exact);
+    if (name === exact || !isName(name) || this.userByLogin(exact)) return exact;
+    return name;
+  }
   async login(body) {
-    const login = this.loginValue(body.login);
+    const login = this.resolveLogin(body.login);
     const u = this.userByLogin(login);
+    const pending = u ? null : this.registration.pending(login);
     const verified = await this.#loginGuard.verify(
-      "login:" + login, body.password, u?.active && u.password,
+      "login:" + login, body.password, u?.active ? u.password : pending?.password,
       (seconds) => {
         if (u?.active) this.store.audit(u.id, "login.paused", u.id, { seconds });
       },
     );
+    if (pending && verified)
+      fail(false, "Заявка ожидает одобрения владельца. После одобрения войдите с этим же ФИО и паролем.", 403, "registration_pending");
     const current = verified && this.store.user(u.id);
     fail(
       current?.active && current.password === u.password,

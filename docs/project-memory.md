@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-24
 
+## Teacher applications on the constructor sign-in page
+
+- 2026-12-24. Teachers can request a profile with their full name and a password. The normalised full name doubles as the login. Existing exact logins, invitations, initial setup and password recovery remain available. Identical names can still use a separate invitation with a unique login.
+- The public registration route accepts applications only. The SQLite table teacher_applications stores pending password hashes separately from users. Approval in the owner's Педагоги section creates an ordinary teacher in a transaction, while rejection clears the pending request. Decisions are audited. Check identity before approval. A matching display name is a warning, not proof of identity.
+- The owner sees the pending count and may refresh the list. Delegated invitations and password recovery do not grant approval rights. Regression coverage lives in constructor/tests/registration.spec.mjs.
+
 ## Cabinet recovery and owner monitoring
 
 - The owner-only system view at /constructor/?view=system checks the cabinet, disk, assistant connection, restore verification and date reminders. Timeweb balance coverage and domain renewal dates are manually maintained estimates. The paired Windows client checks certificate expiry over verified HTTPS. No payment settings are changed.

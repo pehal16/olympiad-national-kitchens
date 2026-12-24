@@ -94,7 +94,7 @@ export function registerRecovery(
     base + "/request",
     wrap((req, res) => {
       sameOrigin(req);
-      const login = service.loginValue(req.body?.login);
+      const login = service.resolveLogin(req.body?.login);
       const secret = token(),
         ticket = token(6);
       store.transaction(() => {
@@ -207,7 +207,7 @@ export function registerRecovery(
     fail(
       row &&
         canManage(lookup(row.issuer), target) &&
-        target.login === service.loginValue(login),
+        target.login === service.resolveLogin(login),
       unavailable,
       400,
     );
