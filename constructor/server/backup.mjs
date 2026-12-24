@@ -1,13 +1,15 @@
 import { atomic, capacity, inspectDatabase, saveArchive } from "./vault.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, backup } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { encrypt, decrypt } from "./transfer.mjs";
 import { fail, hash, safePath, now } from "./util.mjs";
 export async function backupInstallation(store, password) {
-  const snapshot = await store.backup();
+  const snapshot = path.join(store.root, "backups", randomUUID() + ".sqlite");
   try {
+    await backup(store.db, snapshot);
     const files = {
       "constructor.sqlite": new Uint8Array(fs.readFileSync(snapshot)),
     };
