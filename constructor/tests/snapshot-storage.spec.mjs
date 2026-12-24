@@ -15,6 +15,10 @@ test('old identical snapshots share storage, live, recent and different files re
   const other=new DatabaseSync(file(3));other.exec("insert into t values (2)");other.close();
   fs.writeFileSync(file(4)+'-wal','reserved');
   for(let i=0;i<5;i++)fs.utimesSync(file(i),new Date(stamp),new Date(stamp));
+  for(const suffix of ["-wal","-shm"]){
+    fs.writeFileSync(file(2)+suffix,Buffer.alloc(suffix==="-wal"?0:32768));
+    fs.utimesSync(file(2)+suffix,new Date(stamp),new Date(stamp));
+  }
   const clock=Math.max(Date.now()+1000,stamp+172800000);fs.utimesSync(file(5),new Date(clock),new Date(clock));
   const a=consolidate(folder,{clock:Math.max(clock,stamp+172800000),apply:true});
   assert.equal(a.linked,1);assert.equal(fs.statSync(file(1)).nlink,2);

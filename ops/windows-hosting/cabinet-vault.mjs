@@ -144,10 +144,10 @@ async function run(){
     const ledger=path.join(root,'snapshot-storage.json');
     const previous=readJson(ledger);
     const snapshots=path.join(process.env.LOCALAPPDATA,'GKTSOlympiadTrial','v1','desktop-primary','results','snapshots');
-    if(report.verifiedAt&&report.historyAt&&fs.existsSync(snapshots)&&(!previous||Date.now()-Date.parse(previous.at)>day)){
+    if(report.verifiedAt&&report.historyAt&&fs.existsSync(snapshots)&&(!previous||previous.version!==2||Date.now()-Date.parse(previous.at)>day)){
       try{
         const stats=consolidate(snapshots,{apply:true});
-        atomic(ledger,{at:now(),...stats});
+        atomic(ledger,{at:now(),version:2,...stats});
       }catch{report.notices.push('snapshots');atomic(record,report)}
     }
     console.log(JSON.stringify({verified:!!report.verifiedAt,history:!!report.historyAt,files:report.files,downloaded:report.downloaded,notices:report.notices,code:report.code}));
