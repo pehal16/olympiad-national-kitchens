@@ -9,6 +9,7 @@ import {
 import {
   BookOpen,
   MessageCircle,
+  Activity,
   FolderOpen,
   Library,
   FileText,
@@ -41,6 +42,7 @@ import { QuestionEditor, QuestionInspector } from "./QuestionEditor";
 import { Task } from "./Tasks";
 import { RunManagement, SpreadsheetImport } from "./Conduct";
 import "./grade-sheet-tabs.css";
+import "./system-status.css";
 import { RecoveryDesk, RecoveryPage } from "./PasswordRecovery";
 const Builder = lazy(() =>
   import("./Builder").then((m) => ({ default: m.Builder })),
@@ -50,6 +52,7 @@ const AssistantChat = lazy(() => import("./AssistantChat"));
 const GradeSheets = lazy(() => import("./GradeSheets"));
 const TeacherReports = lazy(() => import("./TeacherReports"));
 const SemesterSheets = lazy(() => import("./SemesterSheets"));
+const SystemStatus = lazy(() => import("./SystemStatus"));
 const SharedSheets = lazy(() => import("./SharedSheets"));
 const Designer = lazy(() =>
   import("./Designer").then((m) => ({ default: m.Designer })),
@@ -226,6 +229,7 @@ function AdminApp() {
     ["grade-sheets", "Ведомости", FileText],
     ["materials", "Материалы", Library],
     ["help", "Помощь", BookOpen],
+    ...(managesTeachers ? [["system", "Состояние системы", Activity]] : []),
     ...(canInvite || canRecover
       ? [["people", managesTeachers ? "Педагоги" : canRecover ? (canInvite ? "Доступы" : "Пароли") : "Приглашения", Users]]
       : []),
@@ -253,14 +257,14 @@ function AdminApp() {
           {nav.map(([screen, label, Icon]: any) => (
             <button
               key={screen}
-              className={
+              className={(screen === "system" ? "system-tab " : "") + (
                 view === screen ||
                 (screen === "grade-sheets" && ["semester-sheets","teacher-reports","shared-sheets"].includes(view)) ||
                 (screen === "projects" &&
                   ["builder", "run", "results"].includes(view)) ||
                 (screen === "templates" && view === "designer")
                   ? "active"
-                  : ""
+                  : "")
               }
               onClick={() => {
                 setMenuOpen(false);
@@ -580,6 +584,7 @@ function AdminApp() {
           <People managesTeachers={managesTeachers} />
         )}
         {view === "settings" && <SettingsPage user={user} />}
+        {view === "system" && (managesTeachers ? <Suspense fallback={<p>Проверяем систему…</p>}><SystemStatus /></Suspense> : <p>Раздел доступен только владельцу платформы.</p>)}
       </main>
       {creating && (
         <Modal title="Создать проект" onClose={() => setCreating(false)}>
@@ -1508,6 +1513,7 @@ function SettingsPage({ user }: { user: User }) {
       {user.role === "owner" && (
         <section className="panel backup-panel">
           <h2>Полная резервная копия установки</h2>
+          <a href="?view=system">Состояние системы и проверка копий</a>
           <p className="muted">
             В зашифрованную копию входят база, медиа, шаблоны и выданные
             документы. Пароль задаётся ниже; восстановление выполняется в новую

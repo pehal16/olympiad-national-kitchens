@@ -165,10 +165,10 @@ export class Store {
     const file = path.join(
       this.root,
       "backups",
-      `constructor-${new Date().toISOString().replace(/[:.]/g, "-")}.sqlite`,
+      `constructor-${id("snapshot")}.sqlite`,
     );
-    await backup(this.db, file);
-    return file;
+    try { await backup(this.db, file); return file; }
+    catch (error) { fs.rmSync(file,{force:true}); throw error; }
   }
   close() {
     this.db.close();

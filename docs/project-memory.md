@@ -1,6 +1,13 @@
 # Project Memory
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
+
+## Cabinet recovery and owner monitoring
+
+- The owner-only system view at /constructor/?view=system checks the cabinet, disk, assistant connection, restore verification and date reminders. Timeweb balance coverage and domain renewal dates are manually maintained estimates. The paired Windows client checks certificate expiry over verified HTTPS. No payment settings are changed.
+- Encrypted installation backups contain the entire SQLite snapshot plus media and documents. Each scheduled archive must restore into a fresh temporary directory and pass checks before rotation. Seven recent days of managed snapshots stay on the server. Existing pre-deployment snapshots and user exports remain separate. The recovery copy clears sessions only in the isolated restore.
+- The paired college machine signs short-lived requests with a dedicated key. It can only download already encrypted archives and send verification receipts. It cannot log in or modify cabinet records. Only public device keys reside in continuity/device.json on the server. Windows keeps device private keys protected by DPAPI in a restricted per-user folder. Preserve this profile and maintain an independent recovery key. No account credentials or grades go into logs.
+- The local agent in ops/windows-hosting reopens every new archive, compares counts and saves the assistant history separately via the online SQLite backup API. History never uploads. For a local restore, run the installed Invoke-CabinetVault.ps1 with -Action Restore -Archive and the archive filename under the paired Windows user. The agent creates an isolated recovered-* directory, never writes to the source database and never activates the recovered copy.
 
 ## Publication on print
 

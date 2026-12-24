@@ -1,0 +1,180 @@
+.sys-page {
+  max-width: 1140px;
+  padding-top: 22px;
+  margin: 0 auto;
+  color: #162b36;
+}
+.sys-page header,
+.sys-line,
+.sys-actions,
+.sys-note b,
+.sys-disk,
+.sys-page h2,
+.sys-page button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sys-page header,
+.sys-line {
+  justify-content: space-between;
+}
+.sys-page header {
+  margin: 0 0 20px;
+  flex-wrap: wrap;
+}
+.sys-page h1,
+.sys-page h2 {
+  margin: 0;
+  line-height: 1.2;
+}
+.sys-page h1 {
+  font-size: clamp(24px, 3vw, 32px);
+}
+.sys-page h2 {
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+.sys-page h2 svg {
+  width: 21px;
+  color: #076653;
+}
+.sys-page p {
+  margin: 7px 0 0;
+  color: #536875;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.sys-page article {
+  background: white;
+  border: 1px solid #dbe4e8;
+  border-radius: 12px;
+  padding: 22px;
+  min-width: 0;
+}
+.sys-line {
+  min-height: 39px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ebeff2;
+  line-height: 1.35;
+}
+.sys-line b {
+  text-align: right;
+  font-weight: 600;
+  color: #09614f;
+}
+.sys-line .attention {
+  color: #985312;
+}
+.sys-page progress {
+  margin-top: 9px;
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #087967;
+}
+.sys-page progress.full {
+  accent-color: #c06c18;
+}
+.sys-note {
+  background: #e6f5ee;
+  padding: 13px 18px;
+  border-radius: 9px;
+  margin-bottom: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sys-note.warn {
+  background: #fff4de;
+  color: #774306;
+}
+.sys-actions,
+.sys-disk,
+.sys-page form,
+.sys-page article > button {
+  margin-top: 16px;
+}
+.sys-actions {
+  flex-wrap: wrap;
+}
+.sys-page button {
+  background: #fff;
+  border: 1px solid #bbcfca;
+  color: #095943;
+  font-weight: 600;
+  min-height: 38px;
+  border-radius: 7px;
+  padding: 8px 13px;
+  justify-content: center;
+}
+.sys-page button.important {
+  background: #046653;
+  color: #fff;
+  border-color: #046653;
+}
+.sys-page button:disabled {
+  opacity: 0.6;
+}
+.sys-page button:enabled:hover {
+  box-shadow: 0 0 0 2px #519a8655;
+}
+.sys-page form {
+  display: grid;
+  gap: 10px;
+}
+.sys-page form input {
+  width: 100%;
+  display: block;
+  margin-top: 5px;
+  min-width: 0;
+}
+@media (min-width: 1001px) and (max-width: 1550px) {
+  .app-header:has(button.system-tab) {
+    gap: 13px;
+    padding: 0 12px;
+  }
+  .app-header:has(button.system-tab) nav button {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 15px;
+  }
+  .app-header:has(button.system-tab) .account span {
+    max-width: 130px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 701px) and (max-width: 1550px) {
+  .admin-shell .app-header:has(.system-tab) nav { gap: 2px; flex-wrap:wrap; }
+  .admin-shell .app-header:has(.system-tab) nav button { padding: 10px 7px; gap: 6px; font-size: 15px; }
+}
+@media (min-width:701px) and (max-width:1260px) {
+  .admin-shell .app-header:has(.system-tab) {flex-wrap:wrap; justify-content:space-between; gap:0 12px}
+  .admin-shell .app-header:has(.system-tab) nav {order:3; flex:1 1 100%;}
+}
+@media (min-width: 1261px) and (max-width: 1420px) {
+  .admin-shell .app-header:has(.system-tab) nav button svg {display:none}
+}
+@media (max-width: 850px) {
+  .sys-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .sys-page article {
+    padding: 16px;
+  }
+  .sys-line {
+    font-size: 15px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .sys-page h2 {
+    font-size: 19px;
+  }
+}

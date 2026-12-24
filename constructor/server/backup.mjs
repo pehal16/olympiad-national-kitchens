@@ -1,39 +1,40 @@
+import { atomic, capacity, inspectDatabase, saveArchive } from "./vault.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { encrypt, decrypt } from "./transfer.mjs";
-import { fail, hash, safePath, now, writePrivate } from "./util.mjs";
+import { fail, hash, safePath, now } from "./util.mjs";
 export async function backupInstallation(store, password) {
   const snapshot = await store.backup();
-  const files = {
-    "constructor.sqlite": new Uint8Array(fs.readFileSync(snapshot)),
-  };
-  function walk(directory) {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (entry.isFile())
-        files[path.relative(store.root, file).split(path.sep).join("/")] =
-          new Uint8Array(fs.readFileSync(file));
-    }
-  }
-  walk(path.join(store.root, "media"));
-  walk(path.join(store.root, "documents"));
-  const manifest = {
-    version: 1,
-    kind: "installation-backup",
-    createdAt: now(),
-    instanceId: store.meta("instanceId"),
-    files: Object.fromEntries(
-      Object.entries(files).map(([name, data]) => [
-        name,
-        { size: data.length, sha256: hash(data) },
-      ]),
-    ),
-  };
-  files["manifest.json"] = strToU8(JSON.stringify(manifest));
   try {
+    const files = {
+      "constructor.sqlite": new Uint8Array(fs.readFileSync(snapshot)),
+    };
+    function walk(directory) {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) walk(file);
+        else if (entry.isFile())
+          files[path.relative(store.root, file).split(path.sep).join("/")] =
+            new Uint8Array(fs.readFileSync(file));
+      }
+    }
+    walk(path.join(store.root, "media"));
+    walk(path.join(store.root, "documents"));
+    const manifest = {
+      version: 1,
+      kind: "installation-backup",
+      createdAt: now(),
+      instanceId: store.meta("instanceId"),
+      files: Object.fromEntries(
+        Object.entries(files).map(([name, data]) => [
+          name,
+          { size: data.length, sha256: hash(data) },
+        ]),
+      ),
+    };
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
     return encrypt(zipSync(files, { level: 5 }), password);
   } finally {
     fail(
@@ -137,53 +138,88 @@ export function configureBackups(store, body) {
     "Для автоматических копий задайте пароль минимум из 10 символов.",
   );
   const file = path.join(store.root, "backup-settings.json");
-  writePrivate(
-    file,
-    JSON.stringify({
-      enabled: Boolean(body.enabled),
-      password: body.password || "",
-      lastSuccessAt: null,
-    }),
-  );
+  atomic(file, {
+    enabled: Boolean(body.enabled),
+    password: body.password || "",
+    lastSuccessAt: null,
+  });
   return backupSettings(store);
 }
 export function scheduleBackups(store) {
-  let running = false;
-  const tick = async () => {
+  let running = false,
+    retryAt = 0;
+  const tick = async (force = false) => {
     const file = path.join(store.root, "backup-settings.json");
-    if (running || !fs.existsSync(file)) return;
-    const settings = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (
-      !settings.enabled ||
-      (settings.lastSuccessAt &&
-        Date.now() - Date.parse(settings.lastSuccessAt) < 24 * 3600000)
-    )
-      return;
+    if (running || !fs.existsSync(file) || (!force && Date.now() < retryAt))
+      return false;
     running = true;
+    let settings, original;
     try {
+      original = fs.readFileSync(file, "utf8");
+      settings = JSON.parse(original);
+      if (
+        !settings.enabled ||
+        (!force &&
+          settings.lastSuccessAt &&
+          Date.now() - Date.parse(settings.lastSuccessAt) < 24 * 3600000)
+      )
+        return false;
+      const root = path.join(store.root, "backups");
+      fail(
+        capacity(store).free >
+          Math.max(
+            256 * 1024 * 1024,
+            fs.statSync(path.join(store.root, "constructor.sqlite")).size * 4,
+          ),
+        "Недостаточно места для копии.",
+      );
       const data = await backupInstallation(store, settings.password);
-      const name =
-        "backup-" +
-        new Date().toISOString().replace(/[:.]/g, "-") +
-        ".olybackup";
-      writePrivate(path.join(store.root, "backups", name), data);
+      const target = fs.mkdtempSync(path.join(root, "restore-check-"));
+      try {
+        const result = restoreInstallation(data, settings.password, target);
+        const stats = inspectDatabase(path.join(target, "constructor.sqlite"));
+        const name = "backup-" + now().replace(/[:.]/g, "-") + ".olybackup";
+        saveArchive(
+          store,
+          name,
+          data,
+          { stats, files: result.files },
+          settings.password,
+        );
+      } finally {
+        fs.rmSync(target, { recursive: true, force: true });
+      }
       settings.lastSuccessAt = now();
       settings.lastError = null;
-      const files = fs
-        .readdirSync(path.join(store.root, "backups"))
-        .filter((x) => /^backup-[0-9TZ.-]+\.olybackup$/.test(x))
-        .sort()
-        .reverse();
-      for (const old of files.slice(7))
-        fs.rmSync(safePath(path.join(store.root, "backups"), old));
-    } catch (e) {
-      settings.lastError = e.message;
+      retryAt = 0;
+      return true;
+    } catch {
+      if (settings) settings.lastError = "Копия не прошла проверку";
+      retryAt = Date.now() + 15 * 60_000;
+      return false;
     } finally {
-      writePrivate(file, JSON.stringify(settings));
       running = false;
+      if (
+        settings &&
+        settings.enabled &&
+        fs.readFileSync(file, "utf8") === original &&
+        JSON.stringify(settings) !== original
+      )
+        atomic(file, settings);
     }
   };
-  const timer = setInterval(tick, 60000);
+  const attempt = () =>
+    tick().catch(() => console.error("Не удалось обновить состояние копии."));
+  const timer = setInterval(attempt, 60000),
+    first = setTimeout(attempt, 3500);
   timer.unref();
-  return { tick, stop: () => clearInterval(timer) };
+  first.unref();
+  return {
+    tick,
+    running: () => running,
+    stop() {
+      clearInterval(timer);
+      clearTimeout(first);
+    },
+  };
 }

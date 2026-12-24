@@ -48,6 +48,7 @@ import { cabinetHost, readableOrigin } from "../shared/platform-origin.js";
 const publicOrigin = (req) => req.hostname === cabinetHost
   ? "https://" + cabinetHost
   : process.env.CONSTRUCTOR_PUBLIC_ORIGIN;
+import { registerVault } from "./vault.mjs";
 export const API = "/api/constructor/v1";
 const mediaTypes = {
   ".png": "image/png",
@@ -176,7 +177,9 @@ export function createApp(options = {}) {
     ["/login", "/setup", "/accept-invitation", "/password", "/password-recovery"].map((path) => API + path),
     express.json({ limit: "16kb" }),
   );
+  app.use(API+"/system/mirror",express.json({limit:"4kb"}));
   app.use(express.json({ limit: "8mb" }));
+  registerVault(app,{api:API,store,service,auth,wrap,send,backups,backupSettings});
   registerGradeSheets(app, { api: API, auth, wrap, send, store, documents });
   registerRecovery(app, { api: API, auth, wrap, send, store, service, sameOrigin });
   registerSharedSheets(app, { api: API, auth, wrap, send, store });
