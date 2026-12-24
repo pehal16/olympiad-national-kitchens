@@ -24,7 +24,7 @@ try {
     }
     if($result -ne 0 -and !$warnings.Count){$warnings=@('connection')}
     if($warnings.Count){
-      $types=@{balance='Проверьте баланс Timeweb';domain='Пора продлить домен';history='Нет копии истории ИИ';connection='Не удалось проверить копию кабинета';disk='Мало места на сервере';tls='Проверьте сертификаты';schedule='Нет свежей копии на сервере';olympiad='Сайт олимпиады недоступен'}
+      $types=@{snapshots='Не удалось проверить хранение копий олимпиады';balance='Проверьте баланс Timeweb';domain='Пора продлить домен';history='Нет копии истории ИИ';connection='Не удалось проверить копию кабинета';disk='Мало места на сервере';tls='Проверьте сертификаты';schedule='Нет свежей копии на сервере';olympiad='Сайт олимпиады недоступен'}
       $alert=($warnings|Sort-Object -Unique|ForEach-Object {$types[$_]}) -join '. '
       $stamp=(Get-Date -Format yyyyMMdd)+' '+$alert
       $last=Get-Content -LiteralPath "$vault\last-notification.txt" -Encoding UTF8 -Raw -ErrorAction SilentlyContinue

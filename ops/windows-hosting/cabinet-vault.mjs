@@ -1,5 +1,6 @@
 // Bundle with the constructor dependencies. No credentials in arguments, reports or source.
 import fs from 'node:fs';
+import {consolidate} from './consolidate-snapshots.mjs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import https from 'node:https';
@@ -140,6 +141,15 @@ async function run(){
       report.code=String(e.code||'CHECK_FAILED').replace(/[^A-Z0-9_]/g,'').slice(0,48);
     }
     atomic(record,report);
+    const ledger=path.join(root,'snapshot-storage.json');
+    const previous=readJson(ledger);
+    const snapshots=path.join(process.env.LOCALAPPDATA,'GKTSOlympiadTrial','v1','desktop-primary','results','snapshots');
+    if(report.verifiedAt&&report.historyAt&&fs.existsSync(snapshots)&&(!previous||Date.now()-Date.parse(previous.at)>day)){
+      try{
+        const stats=consolidate(snapshots,{apply:true});
+        atomic(ledger,{at:now(),...stats});
+      }catch{report.notices.push('snapshots');atomic(record,report)}
+    }
     console.log(JSON.stringify({verified:!!report.verifiedAt,history:!!report.historyAt,files:report.files,downloaded:report.downloaded,notices:report.notices,code:report.code}));
     if(!report.verifiedAt||!report.historyAt)process.exitCode=1;
   }finally{
