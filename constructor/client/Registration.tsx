@@ -17,10 +17,12 @@ type Application = {
   name: string;
   submitted: string;
   sameName: boolean;
+  confirmed: boolean;
 };
 export function RequestProfile({ back }: { back: (name?: string) => void }) {
   const [name, setName] = useState(""),
     [password, setPassword] = useState(""),
+    [confirmed, setConfirmed] = useState(false),
     [show, setShow] = useState(false);
   const [sent, setSent] = useState(""),
     [busy, setBusy] = useState(false),
@@ -52,7 +54,11 @@ export function RequestProfile({ back }: { back: (name?: string) => void }) {
         setBusy(true);
         setError("");
         try {
-          const result = await api("/registration", { name, password });
+          const result = await api("/registration", {
+            name,
+            password,
+            confirmed,
+          });
           setPassword("");
           setShow(false);
           setSent(result.name);
@@ -96,12 +102,29 @@ export function RequestProfile({ back }: { back: (name?: string) => void }) {
         required
       />
       <Toggle label="Показать пароль" value={show} onChange={setShow} />
+      <label className="apply-confirm">
+        <input
+          type="checkbox"
+          required
+          disabled={busy}
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        <span>
+          Подтверждаю, что я преподаватель и указал свои ФИО. Обязуюсь не
+          передавать доступ к кабинету другим людям.
+        </span>
+      </label>
       {error && (
         <p className="apply-error" role="alert">
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy} className="button primary">
+      <button
+        type="submit"
+        disabled={busy || !confirmed}
+        className="button primary"
+      >
         <UserPlus size={18} />
         {busy ? "Отправляем…" : "Подать заявку"}
       </button>
@@ -254,6 +277,11 @@ export function RegistrationDesk() {
                 timeStyle: "short",
               })}{" "}
               МСК
+            </small>
+            <small>
+              {row.confirmed
+                ? "Заявитель подтвердил, что он преподаватель"
+                : "Заявка подана до введения подтверждения"}
             </small>
             {row.sameName && (
               <p className="apply-error">

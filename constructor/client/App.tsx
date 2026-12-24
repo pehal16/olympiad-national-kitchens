@@ -52,6 +52,7 @@ const CreationDemo = lazy(() => import("./CreationDemo"));
 const AssistantChat = lazy(() => import("./AssistantChat"));
 const GradeSheets = lazy(() => import("./GradeSheets"));
 const TeacherReports = lazy(() => import("./TeacherReports"));
+const Scholarships = lazy(() => import("./Scholarships"));
 const SemesterSheets = lazy(() => import("./SemesterSheets"));
 const SystemStatus = lazy(() => import("./SystemStatus"));
 const SharedSheets = lazy(() => import("./SharedSheets"));
@@ -214,7 +215,7 @@ function AdminApp() {
           history.replaceState(
             null,
             "",
-            ["grade-sheets","semester-sheets","teacher-reports","shared-sheets"].includes(view)
+            ["grade-sheets","semester-sheets","teacher-reports","shared-sheets","scholarships"].includes(view)
               ? "/constructor/?view=" + view
               : "/constructor/",
           );
@@ -260,7 +261,7 @@ function AdminApp() {
               key={screen}
               className={(screen === "system" ? "system-tab " : "") + (
                 view === screen ||
-                (screen === "grade-sheets" && ["semester-sheets","teacher-reports","shared-sheets"].includes(view)) ||
+                (screen === "grade-sheets" && ["semester-sheets","teacher-reports","shared-sheets","scholarships"].includes(view)) ||
                 (screen === "projects" &&
                   ["builder", "run", "results"].includes(view)) ||
                 (screen === "templates" && view === "designer")
@@ -302,7 +303,7 @@ function AdminApp() {
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
-        {["grade-sheets", "semester-sheets", "teacher-reports","shared-sheets"].includes(view) && (
+        {["grade-sheets", "semester-sheets", "teacher-reports","shared-sheets","scholarships"].includes(view) && (
           <>
             <nav className="grade-sheet-tabs" aria-label="Разделы ведомостей">
               <button type="button" aria-current={view === "grade-sheets" ? "page" : undefined}
@@ -313,6 +314,10 @@ function AdminApp() {
                 onClick={() => view !== "semester-sheets" && navigate("semester-sheets")}>
                 Семестровые
               </button>
+              <button type="button" aria-current={view === "scholarships" ? "page" : undefined}
+                onClick={() => view !== "scholarships" && navigate("scholarships")}>
+                Стипендии
+              </button>
               <button type="button" aria-current={view === "teacher-reports" ? "page" : undefined}
                 onClick={() => view !== "teacher-reports" && navigate("teacher-reports")}>
                 Отчёты
@@ -320,7 +325,8 @@ function AdminApp() {
               <button type="button" aria-current={view === "shared-sheets" ? "page" : undefined}
                 onClick={() => view !== "shared-sheets" && navigate("shared-sheets")}>Готовые ведомости</button>
             </nav>
-            {view === "shared-sheets" ? <SharedSheets owner={managesTeachers} /> : view === "grade-sheets" ? (
+            {view === "scholarships" ? <Scholarships registerFlush={registerFlush} />
+              : view === "shared-sheets" ? <SharedSheets owner={managesTeachers} /> : view === "grade-sheets" ? (
               <GradeSheets registerFlush={registerFlush} canManageCollege={user.role === "owner"} />
             ) : view === "teacher-reports" ? <TeacherReports registerFlush={registerFlush} />
               : <SemesterSheets registerFlush={registerFlush} />}

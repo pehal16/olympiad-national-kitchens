@@ -62,6 +62,7 @@ test("teachers request access by full name and only the owner can create an acco
     call(null, base, status, "POST", {
       name,
       password,
+      confirmed: true,
       role: "owner",
       permissions: { inviteTeachers: true },
     });
@@ -71,6 +72,8 @@ test("teachers request access by full name and only the owner can create an acco
     call(null, "/login", status, "POST", { login: name, password });
   const url = "http://127.0.0.1:" + server.address().port + API + base;
   const name = "Примерова Анна-Мария Петровна";
+  for (const confirmed of [undefined, false, "true", 1])
+    await call(null, base, 400, "POST", { name, password: "test", confirmed });
   await apply("пусто", 400);
   await apply(name, 400, "");
   assert.equal(
@@ -100,7 +103,9 @@ test("teachers request access by full name and only the owner can create an acco
   const [row] = await call(owner, base);
   assert.equal(row.name, name);
   assert.equal(row.sameName, false);
+  assert.equal(row.confirmed, true);
   assert.deepEqual(Object.keys(row).sort(), [
+    "confirmed",
     "id",
     "name",
     "sameName",
@@ -147,6 +152,12 @@ test("teachers request access by full name and only the owner can create an acco
   await decide(owner, (await call(owner, base))[0].id);
   await login(long.replace(" ", "   "), 200);
   const legacy = await invite("Тестовый   Педагог");
-  assert.equal((await login("Тестовый   Педагог", 200, "private-test")).user.id, legacy.user.id);
-  assert.notEqual((await login(second, 200, "private-test")).user.id, legacy.user.id);
+  assert.equal(
+    (await login("Тестовый   Педагог", 200, "private-test")).user.id,
+    legacy.user.id,
+  );
+  assert.notEqual(
+    (await login(second, 200, "private-test")).user.id,
+    legacy.user.id,
+  );
 });

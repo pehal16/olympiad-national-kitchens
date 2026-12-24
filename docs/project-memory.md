@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-24
 
+## Scholarship lists and teacher declaration
+
+- 2026-12-24. New applications require an affirmative teacher declaration on the server and on the form. Audit ties the declaration version to the application without recording a password. Older applications remain distinct. A declaration is not identity verification. Approval remains owner-only.
+- Ведомости → Стипендии uses the six-column September 2026 blank. scholarship-form.json contains a stripped Word template with one repeatable row and the original instructions. No example names, marks or filled forms belong in Git. Preview shows the register. Word includes the instruction page.
+- A private scholarship_sheet belongs to its author. Source results only come from published complete semester registers available for import to their author or assigned curator, using the existing permissions. A single current source is preselected. Scholarship period defaults to the next semester and remains editable. Match unique names, never order. Preserve manual marks and notes, never infer social status. Suggestions are for teacher review and do not issue payments or modify source registers.
+
 ## Teacher applications on the constructor sign-in page
 
 - 2026-12-24. Teachers can request a profile with their full name and a password. The normalised full name doubles as the login. Existing exact logins, invitations, initial setup and password recovery remain available. Identical names can still use a separate invitation with a unique login.

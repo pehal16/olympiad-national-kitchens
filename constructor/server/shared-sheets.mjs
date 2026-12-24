@@ -1,5 +1,6 @@
 import { groupRegister } from "./group-register.mjs";
 import { fail } from "./util.mjs";
+import { registerScholarships } from "./scholarships.mjs";
 import { missingForPublication } from "../shared/sheet-completion.mjs";
 import { rosterInitials } from "../shared/grade-roster.mjs";
 import {
@@ -158,6 +159,7 @@ export function registerSharedSheets(app, { api, auth, wrap, send, store }) {
     }),
   );
 
+  registerScholarships(app, { api, auth, wrap, send, store, published });
   function completed(kind) {
     const records = store.db
       .prepare(

@@ -39,6 +39,10 @@ export class Registration {
       "Регистрация откроется после настройки платформы.",
       403,
     );
+    fail(
+      body?.confirmed === true,
+      "Подтвердите, что вы преподаватель и указали свои ФИО. Если галочки нет, обновите страницу.",
+    );
     const name = normalizeName(body?.name);
     fail(
       isName(name),
@@ -60,6 +64,9 @@ export class Registration {
           "INSERT INTO teacher_applications(id,login,name,password,submitted) VALUES(?,?,?,?,?)",
         )
         .run(key, login, name, password, now());
+      this.store.audit("applicant", "registration.confirmed", key, {
+        version: 1,
+      });
       return { name };
     });
   }
@@ -73,11 +80,12 @@ export class Registration {
     );
     return this.db
       .prepare(
-        "SELECT id,name,submitted FROM teacher_applications ORDER BY submitted,id",
+        "SELECT id,name,submitted,id IN (SELECT entity FROM audit WHERE action='registration.confirmed') AS confirmed FROM teacher_applications ORDER BY submitted,id",
       )
       .all()
       .map((row) => ({
         ...row,
+        confirmed: Boolean(row.confirmed),
         sameName: existing.has(row.name.toLowerCase()),
       }));
   }
