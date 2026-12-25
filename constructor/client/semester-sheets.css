@@ -813,3 +813,14 @@ body:has(.semester-expanded) :is(.app-header, .grade-sheet-tabs),
     display: none;
   }
 }
+
+.semester-student-add {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;font-size:.88rem}
+.semester-student-add input {border:1px solid var(--border);border-radius:.4rem;background:white;color:inherit;min-height:2.25rem;width:14rem;max-width:100%;padding:.4rem .65rem;font:inherit}
+.semester-student-add strong {margin-right:auto}
+.semester-grade-grid .semester-name button {border:0;background:transparent;cursor:pointer;font:inherit;color:inherit;padding:2px;display:inline-flex}
+.semester-grade-grid .semester-name .semester-student-rename {min-width:0;text-align:left;overflow-wrap:anywhere;flex:1}
+.semester-grade-grid .semester-name .semester-student-rename:hover {text-decoration:underline}
+.semester-grade-grid .semester-name .semester-student-remove {color:#53666b;min-height:28px;align-items:center;padding:4px}
+.semester-grade-grid .semester-name .semester-student-remove:hover {color:#a52016}
+@media(min-width:800px){.semester-grade-grid{--student-width:13.5rem}}
+@media(max-width:799px){.semester-student-add input {flex:1 1 11rem;min-width:0}.semester-grade-grid{--student-width:9.5rem}}

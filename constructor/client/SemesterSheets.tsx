@@ -23,6 +23,8 @@ import {
   groupKey,
   inspectRoster,
   rosterNameKey,
+  rosterAdditions,
+  rosterInitials,
 } from "../shared/grade-roster.mjs";
 import {
   blankSemester,
@@ -329,6 +331,21 @@ function RegisterPreview({
   );
 }
 
+function StudentName({name,index,change}:{name:string;index:number;change:(value:string)=>void}){
+  const [editing,setEditing]=useState(false);
+  if(!editing)return <button type="button" className="semester-student-rename" aria-label={"Изменить ФИО студента "+(index+1)} onClick={()=>setEditing(true)}>{name}</button>;
+  return <input aria-label={"Новое ФИО студента "+(index+1)} autoFocus maxLength={160}
+    defaultValue={name} onFocus={e=>e.target.select()}
+    onKeyDown={event=>{
+      if(event.key==="Escape") {event.currentTarget.value=name;event.currentTarget.blur()}
+      if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur()}
+    }}
+    onBlur={event=>{
+      const value=event.currentTarget.value.trim();
+      if(value!==name && /\p{L}/u.test(value))change(rosterInitials(value)||value);
+      setEditing(false);
+    }}/>;
+}
 export default function SemesterSheets({
   registerFlush,
 }: {
@@ -601,28 +618,16 @@ export default function SemesterSheets({
   function loadGroupRoster() {
     if (rosterRequest.current) return rosterRequest.current;
     const draft = current.current;
-    if (!draft?.group.trim() || draft.students.length) return;
+    if (!draft?.group.trim()) return;
     let task: Promise<void>;
     task = api(rosterPath(draft.group))
       .then((record: GradeRoster) => {
-        const latest = current.current;
-        if (
-          !latest ||
-          groupKey(latest.group) !== groupKey(draft.group) ||
-          latest.id !== draft.id ||
-          latest.students.length
-        )
-          return;
-        if (record.names.length)
-          edit({
-            students: record.names.map((name) =>
-              semesterStudent(name, latest.subjects.length),
-            ),
-          });
-        else
-          setNotice(
-            "У этой группы нет списка в справочнике. Вставьте список или добавьте студентов.",
-          );
+        if (current.current !== draft) return;
+        const additions=rosterAdditions(draft.students.map(r=>r.name),record.names);
+        if (additions.length) {
+          edit({students:[...draft.students,...additions.map(name=>semesterStudent(name,draft.subjects.length))]});
+          setNotice("Добавлено студентов — "+additions.length+".");
+        } else setNotice(record.names.length?"Все студенты группы уже в ведомости.":"Список группы пока пуст. Добавьте студентов вручную.");
       })
       .catch(reportFailure)
       .finally(() => {
@@ -714,13 +719,21 @@ export default function SemesterSheets({
         onClick={()=>moveItem(target,index,index+delta)}>{delta < 0 ? "↑" : "↓"}</button>)}
     </span>;
   }
+  function removeStudent(index:number) {
+    const draft=current.current;
+    const row=draft?.students[index];
+    if(!draft||!row)return;
+    if((row.marks.some(Boolean)||row.excused!==null||row.unexcused!==null)&&
+      !window.confirm("Удалить студента и внесённые результаты только из этой ведомости?"))return;
+    edit({students:draft.students.filter((_,i)=>i!==index)});
+  }
   function appendStudents(names: string[]) {
     if (!sheet) return;
     const existing = new Set(
       sheet.students.map((row) => rosterNameKey(row.name)),
     );
     const newNames = names
-      .map((name) => name.trim())
+      .map((name) => rosterInitials(name) || name.trim())
       .filter((name) => {
         const key = rosterNameKey(name);
         if (!key || existing.has(key)) return false;
@@ -1237,39 +1250,7 @@ export default function SemesterSheets({
                         <Plus size={16} /> Добавить дисциплину
                       </Button>
                     </form>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        appendStudents([student]);
-                      }}
-                    >
-                      <Input
-                        label="Фамилия и инициалы студента"
-                        value={student}
-                        onChange={setStudent}
-                        maxLength={160}
-                      />
-                      <Button
-                        kind="secondary"
-                        type="submit"
-                        disabled={!student.trim()}
-                      >
-                        <Plus size={16} /> Добавить студента
-                      </Button>
-                    </form>
                   </div>
-                  {!sheet.students.length && !!sheet.group && (
-                    <Button
-                      kind="secondary"
-                      onClick={() =>
-                        run(async () => {
-                          await loadGroupRoster();
-                        })
-                      }
-                    >
-                      Подставить список группы
-                    </Button>
-                  )}
                   <div className="semester-roster-tools">
                     <div>
                       {sheet.subjects.map((title, i) => (
@@ -1325,22 +1306,7 @@ export default function SemesterSheets({
                             />
                             <IconButton
                               title={"Удалить студента " + (r + 1)}
-                              onClick={() => {
-                                if (
-                                  (row.marks.some(Boolean) ||
-                                    row.excused !== null ||
-                                    row.unexcused !== null) &&
-                                  !window.confirm(
-                                    "Удалить студента и внесённые результаты?",
-                                  )
-                                )
-                                  return;
-                                edit({
-                                  students: sheet.students.filter(
-                                    (_, i) => i !== r,
-                                  ),
-                                });
-                              }}
+                              onClick={() => removeStudent(r)}
                             >
                               <Trash2 size={14} />
                             </IconButton>
@@ -1444,6 +1410,17 @@ export default function SemesterSheets({
                   </small>
                 </footer>
               </div>
+              <form className="semester-student-add" onSubmit={event=>{event.preventDefault();appendStudents([student]);}}>
+                <strong>Студенты · {sheet.students.length}</strong>
+                <input aria-label="Фамилия и инициалы студента" placeholder="Фамилия И. О." maxLength={160} required
+                  value={student} onChange={e=>setStudent(e.target.value)}/>
+                <Button kind="secondary" type="submit" disabled={sheet.students.length>=MAX_SEMESTER_STUDENTS}>
+                  <Plus size={16}/> Добавить студента
+                </Button>
+                {!!sheet.group && <Button kind="secondary" onClick={()=>run(async()=>{await loadGroupRoster()})}>
+                  {sheet.students.length?"Дополнить из группы":"Подставить список группы"}
+                </Button>}
+              </form>
               {error && !showPreview && (
                 <p className="error semester-message" role="alert">
                   {error}
@@ -1515,7 +1492,7 @@ export default function SemesterSheets({
                   </button>
                 </div>
               )}
-              {cellCount > 0 && (
+              {sheet.students.length > 0 && (
                 <div
                   ref={grid}
                   className={
@@ -1567,7 +1544,9 @@ export default function SemesterSheets({
                           <th scope="row">
                             <div className="semester-name" title={row.name}>
                               <span>{r + 1}</span>
-                              {row.name}
+                              <StudentName name={row.name} index={r} change={name=>editStudent(r,{name})}/>
+                              <button type="button" className="semester-student-remove" title="Убрать из этой ведомости"
+                                aria-label={"Убрать студента "+(r+1)} onClick={()=>removeStudent(r)}><Trash2 size={15}/></button>
                             </div>
                           </th>
                           {row.marks.map((value, c) => (

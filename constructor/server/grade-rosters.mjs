@@ -10,11 +10,31 @@ const kind = "grade_roster";
 const college = "college";
 const rosterId = (owner, group) => kind + ":" + owner + ":" + groupKey(group);
 
-export function preferredGradeRoster(store, userId, group) {
+function forOwner(store, owner, group) {
+  const key = groupKey(group);
+  const alt = key === "ТИК26" ? "1-ТИК-26" : key === "1ТИК26" ? "ТИК-26" : "";
   return (
-    store.get(kind, rosterId(college, group)) ??
-    store.get(kind, rosterId(userId, group))
+    store.get(kind, rosterId(owner, group)) ??
+    (alt ? store.get(kind, rosterId(owner, alt)) : null)
   );
+}
+
+// One lookup for all new documents. Directory editing still addresses a real
+// stored roster, never a synthetic union of subgroup records.
+export function preferredGradeRoster(store, userId, group) {
+  const direct =
+    forOwner(store, college, group) ?? forOwner(store, userId, group);
+  if (direct || groupKey(group) !== "1ПК24") return direct;
+  const parts = ["1-ПК-24а", "1-ПК-24б"].map((label) =>
+    preferredGradeRoster(store, userId, label),
+  );
+  if (!parts.every((p) => p?.names.length)) return null;
+  return {
+    group: "1-ПК-24",
+    names: parts.flatMap((p) => p.names),
+    fullNames: parts.flatMap((p) => p.fullNames ?? []),
+    revision: null,
+  };
 }
 
 export function availableRosterGroups(store, userId) {
@@ -98,12 +118,11 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
     auth,
     wrap((req, res) => {
       const group = cleanGroup(req.query.group);
-      const key = groupKey(group);
-      const alt = key === "ТИК26" ? "1-ТИК-26" : key === "1ТИК26" ? "ТИК-26" : "";
-      const saved = rosterScope(req)
-        .map((owner) => store.get(kind, rosterId(owner, group)) ??
-          (alt ? store.get(kind, rosterId(owner, alt)) : null))
-        .find(Boolean);
+      const owners = rosterScope(req);
+      const saved =
+        owners.length === 1
+          ? forOwner(store, owners[0], group)
+          : preferredGradeRoster(store, req.user.id, group);
       privateResponse(
         res,
         saved
@@ -119,6 +138,10 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
       const [owner] = rosterScope(req, true);
       const group = cleanGroup(req.body?.group);
       const names = cleanNames(req.body?.names);
+      const full = req.query.format === "full";
+      const submitted = req.body.names.map((value) =>
+        value.trim().normalize("NFC").replace(/\s+/gu, " "),
+      );
       const key = rosterId(owner, group);
       const saved = store.transaction(() => {
         const previous = store.get(kind, key);
@@ -130,14 +153,16 @@ export function registerGradeRosters(app, { route, auth, wrap, send, store }) {
         return store.put(kind, key, owner, {
           group: previous?.group ?? group,
           names,
-          ...(previous?.fullNames && {
-            fullNames: expandRosterNames(names, previous.fullNames).filter(
-              hasFullStudentName,
-            ),
-          }),
+          ...(full
+            ? { fullNames: submitted.filter(hasFullStudentName) }
+            : previous?.fullNames && {
+                fullNames: expandRosterNames(names, previous.fullNames).filter(
+                  hasFullStudentName,
+                ),
+              }),
         });
       });
-      privateResponse(res, read(saved));
+      privateResponse(res, read(saved, full));
     }),
   );
   app.post(

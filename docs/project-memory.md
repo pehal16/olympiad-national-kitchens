@@ -1,6 +1,12 @@
 # Project Memory
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
+
+## Complete rosters and read-only scholarship access (2026-12-25)
+
+- Assessment, semester and scholarship editors look up the complete roster via the same helper, including the ТИК-26 alias and the combined 1-ПК-24 subgroups. Semester and ordinary assessment sheets show initials. PM and scholarship forms expand available full names. “Дополнить из группы” appends missing people without replacing existing rows or their results. Directory edits are a separate save. Semester rows have direct rename and remove actions.
+- Scholarship editing no longer shows a marks column. Available semester results still inform suggestions. “Готово” explicitly publishes the current version. Editing and saving returns the document to private draft status. Ordinary downloads do not publish.
+- “Стипендии → Доступ преподавателям” is owner-only. Each scholarship_reader grant applies to one teacher, canonical group and academic year. The author, owner and designated readers can view published forms and download Word, subject to fresh access and revision checks. No source marks or draft records go to readers. These rights are independent of curator roles. No automatic grants or retrospective publication.
 
 ## Scholarship lists and teacher declaration
 

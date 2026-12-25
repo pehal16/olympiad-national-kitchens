@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { Button, IconButton, Input, Modal, Select, Textarea } from "./ui";
-import { rosterInitials } from "../shared/grade-roster.mjs";
+import { hasFullStudentName, rosterInitials } from "../shared/grade-roster.mjs";
 
 export type GradeRoster = {
   group: string;
@@ -113,7 +113,7 @@ export default function GradeRosterEditor({
           onSubmit={(event) => {
             event.preventDefault();
             if (!selected.trim() || dirty) return;
-            void act(async () => load(await api(rosterPath(selected, scope))));
+            void act(async () => load(await api(rosterPath(selected, scope, true))));
           }}
         >
           <Input
@@ -141,7 +141,8 @@ export default function GradeRosterEditor({
             <ol className="sheet-roster-list">
               {names.map((name, index) => (
                 <li key={index}>
-                  <span>{name}</span>
+                  <input value={name} aria-label={"ФИО в списке группы " + (index+1)} maxLength={160}
+                    onChange={e=>setNames(names.map((v,i)=>i===index?e.target.value:v))}/>
                   <IconButton
                     title={"Удалить " + name}
                     onClick={() =>
@@ -157,7 +158,7 @@ export default function GradeRosterEditor({
               className="sheet-add-row"
               onSubmit={(event) => {
                 event.preventDefault();
-                const name = rosterInitials(addition);
+                const name = hasFullStudentName(addition) ? addition.trim() : rosterInitials(addition);
                 if (!name) {
                   setError("Введите фамилию и инициалы, например Иванов И.И.");
                   return;
@@ -170,11 +171,11 @@ export default function GradeRosterEditor({
               }}
             >
               <Input
-                label="Фамилия и инициалы"
+                label="ФИО или фамилия с инициалами"
                 value={addition}
                 onChange={setAddition}
                 maxLength={160}
-                placeholder="Иванов И.И."
+                placeholder="Иванов Иван Иванович"
               />
               <Button
                 type="submit"
@@ -190,7 +191,7 @@ export default function GradeRosterEditor({
                   act(async () => {
                     load(
                       await api(
-                        rosterApi + "/group?scope=" + scope,
+                        rosterApi + "/group?format=full&scope=" + scope,
                         { ...saved, names },
                         "PUT",
                       ),
@@ -270,7 +271,7 @@ export default function GradeRosterEditor({
                     : `Загружено групп: ${added}. Студентов: ${students}. Уже сохранено групп: ${existing}.`,
                 );
                 setPasted("");
-                if (saved) load(await api(rosterPath(saved.group, scope)));
+                if (saved) load(await api(rosterPath(saved.group, scope, true)));
                 await onSaved();
               })
             }

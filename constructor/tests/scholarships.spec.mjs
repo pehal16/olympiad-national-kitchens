@@ -143,7 +143,78 @@ test("scholarship sources respect curator assignments and working lists remain p
   sheet.students[1].note = "отказ от стипендии";
   sheet.students[1].autoNote = false;
   sheet.students[1].orphan = "+";
-  const saved = await call(b, base, 200, "POST", sheet);
+  const draft = await call(b, base, 200, "POST", { ...sheet, published: true });
+  const access = base + "/access",
+    shared = base + "/shared";
+  const grant = { group, year, userId: a.user.id, enabled: true };
+  const publish = (actor, entry, published, status = 200) =>
+    call(actor, base + "/" + entry.id + "/publication", status, "PUT", {
+      published,
+      revision: entry.revision,
+    });
+  const readerUrl = (entry, file = "") =>
+    shared + "/" + entry.id + file + "?revision=" + entry.revision;
+  await call(null, access, 401);
+  await call(a, access, 403);
+  await call(a, access, 403, "PUT", grant);
+  await call({ ...owner, csrf: "" }, access, 403, "PUT", grant);
+  await call(owner, access, 200, "PUT", grant);
+  await call(owner, access, 409, "PUT", grant);
+  assert.deepEqual(await call(a, shared), []);
+  await call(a, readerUrl(draft), 404);
+  await call(a, readerUrl(draft, "/word"), 404);
+  await publish(a, draft, true, 404);
+  const saved = await publish(b, draft, true);
+  await publish(b, draft, false, 409);
+  const second = await publish(
+    b,
+    await call(b, base, 200, "POST", { ...sheet, group: "1-ПКД-24" }),
+    true,
+  );
+  const last = await publish(
+    b,
+    await call(b, base, 200, "POST", { ...sheet, year: "2025/26" }),
+    true,
+  );
+  await call(a, readerUrl(second), 404);
+  await call(a, readerUrl(last, "/word"), 404);
+  assert.deepEqual(
+    (await call(a, shared)).map((r) => r.id),
+    [saved.id],
+  );
+  const view = await call(a, readerUrl(saved));
+  assert.equal(view.students[1].orphan, "+");
+  assert.equal(view.students[0].note, "отличник");
+  assert.ok(!JSON.stringify(view).includes("marks"));
+  assert.ok(!("source" in view));
+  const file = await fetch(
+    "http://127.0.0.1:" +
+      server.address().port +
+      API +
+      readerUrl(saved, "/word"),
+    { headers: { Cookie: "constructor_session=" + a.token } },
+  );
+  assert.equal(file.status, 200);
+  assert.equal(
+    Buffer.from(await file.arrayBuffer())
+      .subarray(0, 2)
+      .toString(),
+    "PK",
+  );
+  const [entry] = (await call(owner, access)).grants;
+  await call(owner, access, 200, "PUT", { ...entry, enabled: false });
+  await call(a, readerUrl(saved), 404);
+  await call(a, readerUrl(saved, "/word"), 404);
+  await call(owner, access, 200, "PUT", grant);
+  await call(owner, access, 409, "PUT", { ...entry, enabled: false });
+  const incomplete = await call(b, base, 200, "POST", {
+    ...sheet,
+    curator: "",
+  });
+  await publish(b, incomplete, true, 400);
+  const withdrawn = await publish(b, last, false);
+  await call(owner, readerUrl(withdrawn), 404);
+
   assert.equal(
     (await call(b, base + "/" + saved.id)).students[1].note,
     "отказ от стипендии",
@@ -159,6 +230,8 @@ test("scholarship sources respect curator assignments and working lists remain p
     students: saved.students.slice(1),
   });
   assert.equal(edited.students.length, 2);
+  assert.deepEqual(await call(a, shared), []);
+  await call(a, readerUrl(saved, "/word"), 404);
   await call(b, base, 409, "POST", saved);
   await call(b, base + "/" + saved.id, 409, "DELETE", {
     revision: saved.revision,

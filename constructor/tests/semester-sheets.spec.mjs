@@ -376,3 +376,24 @@ test("the semester cabinet checks authentication, ownership, revision, file uplo
   assert.equal((await call(record, teacher, "PUT", saved)).status, 404);
   assert.deepEqual((await (await call("", teacher)).json()).data, []);
 });
+
+test("same complete group across forms, matching by name preserves existing members",async()=>{
+ const {rosterAdditions}=await import("../shared/grade-roster.mjs");
+ const {preferredGradeRoster}=await import("../server/grade-rosters.mjs");
+ const records=new Map([
+  ["grade_roster:college:1ПК24А",{names:["Тестова И.А."],fullNames:["Тестова Ирина Александровна"]}],
+  ["grade_roster:college:1ПК24Б",{names:["Учебный Б.В."],fullNames:["Учебный Борис Васильевич"]}],
+  ["grade_roster:college:ТИК26",{group:"ТИК-26",names:["Общая А.А."]}],
+  ["grade_roster:teacher:1ТИК26",{group:"1-ТИК-26",names:["Личная О.В."]}]
+ ]);
+ const store={get:(_,id)=>records.get(id)};
+ const combined=preferredGradeRoster(store,"teacher","1-пк-24");
+ assert.deepEqual(combined.names,["Тестова И.А.","Учебный Б.В."]);
+ assert.equal(combined.fullNames.length,2);
+ assert.deepEqual(rosterAdditions(["Тестова И. А.","Добавлена Ю.В."],combined.fullNames),["Учебный Борис Васильевич"]);
+ assert.deepEqual(rosterAdditions(["Тестова И.А."],["Тестова И.А.","Тестова И.А."]),["Тестова И.А."]);
+ assert.deepEqual(rosterAdditions(combined.fullNames,combined.names),[]);
+ assert.deepEqual(preferredGradeRoster(store,"teacher","1-ТИК-26").names,["Общая А.А."]);
+ records.delete("grade_roster:college:1ПК24Б");
+ assert.equal(preferredGradeRoster(store,"teacher","1-ПК-24"),null);
+});

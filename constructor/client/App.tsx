@@ -325,7 +325,7 @@ function AdminApp() {
               <button type="button" aria-current={view === "shared-sheets" ? "page" : undefined}
                 onClick={() => view !== "shared-sheets" && navigate("shared-sheets")}>Готовые ведомости</button>
             </nav>
-            {view === "scholarships" ? <Scholarships registerFlush={registerFlush} />
+            {view === "scholarships" ? <Scholarships registerFlush={registerFlush} owner={managesTeachers} />
               : view === "shared-sheets" ? <SharedSheets owner={managesTeachers} /> : view === "grade-sheets" ? (
               <GradeSheets registerFlush={registerFlush} canManageCollege={user.role === "owner"} />
             ) : view === "teacher-reports" ? <TeacherReports registerFlush={registerFlush} />

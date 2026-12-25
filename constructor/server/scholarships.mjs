@@ -21,6 +21,7 @@ import {
 import { preferredGradeRoster } from "./grade-rosters.mjs";
 import { canonicalGroup } from "./semester-transfer.mjs";
 
+import { registerScholarshipAccess } from "./scholarship-access.mjs";
 const kind = "scholarship_sheet";
 function text(value, max, required = false) {
   fail(
@@ -252,13 +253,7 @@ export function registerScholarships(
       const roster = preferredGradeRoster(store, req.user.id, group);
       const names = expandRosterNames(
         draft.students.map((s) => s.name),
-        roster?.fullNames ??
-          (canonicalGroup(group) === "1ПК24"
-            ? ["1-ПК-24а", "1-ПК-24б"].flatMap(
-                (g) =>
-                  preferredGradeRoster(store, req.user.id, g)?.fullNames ?? [],
-              )
-            : []),
+        roster?.fullNames ?? [],
       );
       const { students, unmatched } = combineRoster(
         names,
@@ -296,6 +291,17 @@ export function registerScholarships(
       });
     }),
   );
+  registerScholarshipAccess(app, {
+    path,
+    auth,
+    wrap,
+    send,
+    store,
+    kind,
+    take,
+    validate,
+    scholarshipDocx,
+  });
   app.get(
     path + "/:key",
     auth,

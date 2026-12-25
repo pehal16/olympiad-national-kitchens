@@ -29,6 +29,7 @@ import {
   inspectRoster,
   matchSheetRoster,
   readTickets,
+  rosterAdditions,
   rosterInitials,
   rosterNameKey,
 } from "../shared/grade-roster.mjs";
@@ -223,12 +224,12 @@ export default function GradeSheets({
     const formatChanged = fullNames !== !!moduleExamSubject(value);
     if (formatChanged) {
       cancelRosterFill();
-      if (!fullNames && automaticRows.current === current.current.rows) {
+      if (!fullNames) {
         current.current.rows = current.current.rows.map((row) => ({
           ...row,
           name: rosterInitials(row.name) || row.name,
         }));
-        automaticRows.current = current.current.rows;
+        if (automaticRows.current === value.rows) automaticRows.current = current.current.rows;
       }
     }
     changed.current = true;
@@ -353,9 +354,6 @@ export default function GradeSheets({
     sheet &&
     ["exam", "complex-exam", "qualification"].includes(sheet.type);
   const group = sheet?.group || "";
-  const rosterSummary = savedRosters.find(
-    (entry) => groupKey(entry.group) === groupKey(group),
-  );
   const availableGroups = [
     ...new Map(
       [
@@ -496,6 +494,16 @@ export default function GradeSheets({
     return request;
   }
 
+  async function completeRoster() {
+    const snapshot=current.current;
+    if (!snapshot) return;
+    const record: GradeRoster = await api(rosterPath(snapshot.group,undefined,!!moduleExamSubject(snapshot)));
+    if (current.current !== snapshot) return;
+    const names = rosterAdditions(snapshot.rows.map(r=>r.name),record.names);
+    if (names.length) edit({rows:[...snapshot.rows,...names.map(name=>({name,ticket:"",grade:""}))]});
+    setNotice(!record.names.length?"В справочнике нет списка этой группы. Добавьте студентов вручную.":
+      names.length?"Добавлено студентов — "+names.length+".":"Все студенты группы уже в ведомости.");
+  }
   function changeType(type: string) {
     if (!sheet) return;
     const allowed = new Set(gradeOptions(type).map(([key]) => key));
@@ -596,7 +604,8 @@ export default function GradeSheets({
   }
   function addStudent() {
     if (!sheet || newStudent === null || sheet.rows.length >= 200) return;
-    const name = newStudent.trim().replace(/\s+/gu, " ");
+    const entered = newStudent.trim().replace(/\s+/gu, " ");
+    const name = moduleExam ? entered : rosterInitials(entered) || entered;
     if (!/\p{L}/u.test(name)) return setRowError("Введите ФИО студента.");
     if (
       sheet.rows.some((row) => rosterNameKey(row.name) === rosterNameKey(name))
@@ -910,14 +919,11 @@ export default function GradeSheets({
               {rosterLoading && (
                 <small role="status">Загружаем список группы…</small>
               )}
-              {!rosterLoading &&
-                !!rosterSummary?.count &&
-                !sheet.rows.length &&
-                !roster.trim() && (
-                  <Button kind="secondary" onClick={fillGroupRoster}>
-                    Подставить список группы ({rosterSummary.count})
-                  </Button>
-                )}
+              {!rosterLoading && group.trim() && !roster.trim() && (
+                <Button kind="secondary" onClick={() => act(completeRoster)}>
+                  {sheet.rows.length ? "Дополнить из группы" : "Подставить список группы"}
+                </Button>
+              )}
               <Button
                 kind="secondary"
                 disabled={sheet.rows.length >= 200 || newStudent !== null}

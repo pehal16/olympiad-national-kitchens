@@ -62,6 +62,24 @@ export function expandRosterNames(names, fullNames) {
   });
 }
 
+// Consume each match once. Two students can have the same surname and initials.
+// Never infer marks or move an existing row while appending missing names.
+export function rosterAdditions(current, roster) {
+  const remaining = [...current];
+  const missing = [];
+  for (const name of roster) {
+    const key = rosterNameKey(name);
+    let i = remaining.findIndex(n => rosterNameKey(n) === key);
+    const short = rosterNameKey(rosterInitials(name));
+    if (i < 0 && short) i = remaining.findIndex(n =>
+      (!hasFullStudentName(n) || !hasFullStudentName(name)) && rosterNameKey(rosterInitials(n)) === short);
+    if (i < 0) missing.push(name);
+    else remaining.splice(i,1);
+  }
+  if (current.length + missing.length > 200) throw new Error("В списке может быть до 200 студентов.");
+  return missing;
+}
+
 export function matchSheetRoster(previous, incoming, fullNames) {
   const exact = new Map(previous.map((row) => [rosterNameKey(row.name), row]));
   if (!fullNames)

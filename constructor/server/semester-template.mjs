@@ -24,9 +24,12 @@ export function withSemesterPlan(sheet) {
   const plan = findPlan(sheet.group, sheet.year);
   return {
     ...sheet,
-    course: sheet.manualCourse && sheet.course ? sheet.course : plan
-      ? String(plan.course)
-      : sheet.course || semesterCourse(sheet.group, sheet.year),
+    course:
+      sheet.manualCourse && sheet.course
+        ? sheet.course
+        : plan
+          ? String(plan.course)
+          : sheet.course || semesterCourse(sheet.group, sheet.year),
     plannedHours:
       plan?.plannedHours?.[sheet.term - 1] ?? sheet.plannedHours ?? null,
   };
@@ -48,29 +51,11 @@ export function semesterTemplate(store, userId, requestedGroup, term, date) {
   const { year } = currentSemesterPeriod(date);
   const key = groupKey(requestedGroup);
   const plan = findPlan(requestedGroup, year);
-  const direct = preferredGradeRoster(store, userId, requestedGroup);
-  const sharedBeautyRoster = /^1?ТИК26$/u.test(key)
-    ? preferredGradeRoster(
-        store,
-        userId,
-        key.startsWith("1") ? "ТИК-26" : "1-ТИК-26",
-      )
-    : undefined;
-  const roster = direct ?? sharedBeautyRoster;
-  const subgroups =
-    !roster && key === "1ПК24"
-      ? ["1-ПК-24а", "1-ПК-24б"].map((group) =>
-          preferredGradeRoster(store, userId, group),
-        )
-      : [];
-  const names =
-    roster?.names ??
-    (subgroups.length && subgroups.every((record) => record?.names.length)
-      ? subgroups.flatMap((record) => record.names)
-      : []);
+  const roster = preferredGradeRoster(store, userId, requestedGroup);
+  const names = roster?.names ?? [];
   const columns = plan?.semesters[term - 1] ?? [];
   const group =
-    direct?.group ??
+    (key === "1ТИК26" ? "1-ТИК-26" : roster?.group) ??
     plan?.groups.find((label) => groupKey(label) === key) ??
     requestedGroup;
   return {

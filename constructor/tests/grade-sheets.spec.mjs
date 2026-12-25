@@ -374,6 +374,11 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   assert.deepEqual((await (await call(fullGroup, other)).json()).data.names, [
     "Общий Сергей Тимофеевич", "Другой В.Н.",
   ]);
+  const latestRoster=(await (await call(fullGroup,owner)).json()).data;
+  const editedNames=["Общий Сергей Тимофеевич","Новая Анна Викторовна"];
+  const updatedRoster=await call(roster+"/group?scope=college&format=full",owner,{...latestRoster,names:editedNames},"PUT");
+  assert.deepEqual((await updatedRoster.json()).data.names,editedNames);
+  assert.deepEqual((await (await call(sharedGroup,other)).json()).data.names,["Общий С.Т.","Новая А.В."]);
   const made = (
     await (await call("/grade-sheets", owner, {}, "POST", 201)).json()
   ).data;
