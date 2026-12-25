@@ -1,0 +1,96 @@
+button.student-position,
+.sheet-roster-list li button.student-position,
+.stipend-table button.student-position,
+.semester-grade-grid .semester-name button.student-position {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 4px 2px 0;
+  min-height: 32px;
+  min-width: 34px;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  color: #376655;
+  background: #eef6f3;
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  scroll-margin-block: 5rem 1rem;
+}
+button.student-position svg {
+  color: #65877d;
+}
+body button.student-position:is(:hover, :focus-visible),
+body
+  .semester-grade-grid
+  .semester-name
+  button.student-position:is(:hover, :focus-visible) {
+  background: #d9eee7;
+  color: #035840;
+  outline: 2px solid #52957e;
+}
+button.student-position:disabled {
+  opacity: 0.65;
+  cursor: default;
+  touch-action: auto;
+}
+.student-moving {
+  opacity: 0.55;
+}
+.student-moving button.student-position {
+  cursor: grabbing;
+}
+[data-student-drop="before"] {
+  --student-line: inset 0 3px #008168;
+}
+[data-student-drop="after"] {
+  --student-line: inset 0 -3px #008168;
+}
+[data-student-drop]:is(li, div),
+tr[data-student-drop] > :is(th, td),
+.semester-grade-grid tr[data-student-drop] > th:first-child {
+  box-shadow: var(--student-line);
+}
+.student-position-dialog {
+  width: min(22rem, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: 1px solid #d8e4e2;
+  border-radius: 12px;
+  color: #18342c;
+  box-shadow: 0 15px 55px #042b2430;
+}
+.student-position-dialog::backdrop {
+  background: #0b29265c;
+}
+.student-position-dialog form {
+  display: grid;
+  gap: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.student-position-dialog strong {
+  font-size: 1.12rem;
+}
+.student-position-dialog label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+.student-position-dialog input {
+  border: 1px solid #95aba5;
+  border-radius: 5px;
+  padding: 0.55rem;
+  font-size: 1rem;
+  width: 100%;
+}
+.student-position-dialog footer {
+  display: flex;
+  justify-content: end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { StudentPosition } from "./StudentPosition";
 import {
   Plus,
   FileDown,
@@ -1040,7 +1041,10 @@ export default function GradeSheets({
                     <tbody>
                       {sheet.rows.map((row, index) => (
                         <tr key={index}>
-                          <td>{index + 1}</td>
+                          <td>
+                            <StudentPosition rows={sheet.rows} index={index}
+                              change={rows => edit({rows})} />
+                          </td>
                           <td>
                             <input
                               aria-label={`ФИО ${index + 1}`}

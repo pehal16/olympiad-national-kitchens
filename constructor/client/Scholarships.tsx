@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { StudentPosition } from "./StudentPosition";
 import { Download, Eye, Plus, Save, Trash2, X } from "lucide-react";
 import { api, blobRequest, download } from "./api";
 import { newStudent, result } from "../shared/scholarships.mjs";
@@ -713,7 +714,10 @@ export default function Scholarships({
                           n = " " + (i + 1);
                         return (
                           <tr key={i}>
-                            <td>{i + 1}</td>
+                            <td>
+                              <StudentPosition rows={s.students} index={i}
+                                change={students => edit({students})} />
+                            </td>
                             <td>
                               <input
                                 aria-label={"ФИО" + n}

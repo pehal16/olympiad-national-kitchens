@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StudentPosition } from "./StudentPosition";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { Button, IconButton, Input, Modal, Select, Textarea } from "./ui";
@@ -141,6 +142,7 @@ export default function GradeRosterEditor({
             <ol className="sheet-roster-list">
               {names.map((name, index) => (
                 <li key={index}>
+                  <StudentPosition rows={names} index={index} change={setNames} />
                   <input value={name} aria-label={"ФИО в списке группы " + (index+1)} maxLength={160}
                     onChange={e=>setNames(names.map((v,i)=>i===index?e.target.value:v))}/>
                   <IconButton

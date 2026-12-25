@@ -6,6 +6,7 @@ import path from "node:path";
 import { once } from "node:events";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument } from "pdf-lib";
+import { moveRow } from "../shared/grade-roster.mjs";
 import { load } from "cheerio";
 import { blankDocx } from "../server/grade-blank-data.mjs";
 import { formLayouts } from "../server/grade-blank-layout.mjs";
@@ -21,6 +22,21 @@ import {
   hasSheetTemplate,
 } from "../shared/grade-sheet.mjs";
 import { validateSheet, sheetDocx, sheetPdf } from "../server/grade-sheets.mjs";
+
+test("changing a student position keeps complete rows, even with identical names", () => {
+  const first = { name: "А. А.", grade: "5", ticket: "2", competency: "да" };
+  const second = { name: "А. А.", marks: ["4", "3"], excused: 5, unexcused: 1 };
+  const last = { name: "Б. Б.", academic: "+", note: "отличник", autoNote: false };
+  const rows = [first, second, last];
+  const down = moveRow(rows, 0, 2);
+  assert.deepEqual(down, [second, last, first]);
+  assert.equal(down[2], first);
+  assert.deepEqual(rows, [first, second, last]);
+  assert.deepEqual(moveRow(down, 2, 0), rows);
+  assert.deepEqual(moveRow(["А", "Б", "В"], 2, 1), ["А", "В", "Б"]);
+  for (const invalid of [-1, 0, 0.5, NaN, 3]) assert.equal(moveRow(rows, 0, invalid), rows);
+  assert.equal(moveRow(rows, 3, 1), rows);
+});
 
 test("rosters, grade words and template-specific states preserve exact student order", () => {
   assert.deepEqual(

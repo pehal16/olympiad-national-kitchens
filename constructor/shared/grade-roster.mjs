@@ -286,6 +286,20 @@ export function inspectRoster(text) {
   };
 }
 
+/** Move a row intact. Names may be incomplete or repeated during editing.
+ * @template T
+ * @param {T[]} rows
+ * @param {number} from
+ * @param {number} to
+ */
+export function moveRow(rows, from, to) {
+  if (from === to || ![from, to].every(i => Number.isInteger(i) && i >= 0 && i < rows.length))
+    return rows;
+  const next = rows.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
 export function readRoster(text) {
   const { names, skipped, duplicates } = inspectRoster(text);
   if (!names.length || skipped.length) throw Error("Проверьте ФИО в списке.");

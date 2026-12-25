@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-25
 
+## Student order in editable registers (2026-12-25)
+
+- In assessments, semester sheets, scholarships and the group directory, drag the grip beside the row number, click the number to enter a new position, or use Alt+Up/Down on the handle. Move the complete row rather than matching names. Results, tickets, attendance, scholarship overrides and notes travel with the student.
+- Reordering a sheet changes only that draft. Existing save and publication rules apply. Saving an edited directory affects subsequent roster lookups and does not rewrite saved sheets. No read-only or printed form has reorder controls.
+
 ## Complete rosters and read-only scholarship access (2026-12-25)
 
 - Assessment, semester and scholarship editors look up the complete roster via the same helper, including the ТИК-26 alias and the combined 1-ПК-24 subgroups. Semester and ordinary assessment sheets show initials. PM and scholarship forms expand available full names. “Дополнить из группы” appends missing people without replacing existing rows or their results. Directory edits are a separate save. Semester rows have direct rename and remove actions.

@@ -444,4 +444,6 @@
   }
 }
 
-.sheet-roster-list li > input { width: calc(100% - 3.5rem); padding:.45rem; border:1px solid var(--border); border-radius:5px; color:inherit; font:inherit }
+.sheet-roster-list { padding-inline-start: .25rem; list-style: none; }
+.sheet-roster-list li { display: flex; align-items: center; gap: .35rem; }
+.sheet-roster-list li > input { flex:1; min-width:0; padding:.45rem; border:1px solid var(--border); border-radius:5px; color:inherit; font:inherit }

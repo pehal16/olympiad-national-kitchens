@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { StudentPosition } from "./StudentPosition";
+import { moveRow } from "../shared/grade-roster.mjs";
 import type { ClipboardEvent } from "react";
 import {
   ChevronDown,
@@ -698,16 +700,11 @@ export default function SemesterSheets({
   function moveItem(target: "students" | "subjects", from: number, to: number) {
     const active = current.current!;
     if (to < 0 || to >= active[target].length) return;
-    const move = <T,>(values: T[]) => {
-      const result = [...values];
-      result.splice(to, 0, ...result.splice(from, 1));
-      return result;
-    };
+    if (target === "students") return edit({students: moveRow(active.students, from, to)});
     resetGrid();
-    if (target === "students") edit({students: move(active.students)});
-    else edit({
-      subjects: move(active.subjects),
-      students: active.students.map(row => ({...row, marks:move(row.marks)})),
+    edit({
+      subjects: moveRow(active.subjects, from, to),
+      students: active.students.map(row => ({...row, marks:moveRow(row.marks, from, to)})),
     });
   }
   function arrows(target:"students"|"subjects", index:number) {
@@ -1288,9 +1285,10 @@ export default function SemesterSheets({
                     </div>
                     <div>
                       {sheet.students.map((row, r) => (
-                        <div key={r}>
-                          {" "}
+                        <div key={r} data-student-row>
                           <div className="semester-person">
+                            <StudentPosition rows={sheet.students} index={r}
+                              change={students => edit({students})} />
                             {arrows("students",r)}
                             <input
                               aria-label={"Ф.И.О. студента " + (r + 1)}
@@ -1543,7 +1541,8 @@ export default function SemesterSheets({
                         <tr key={r}>
                           <th scope="row">
                             <div className="semester-name" title={row.name}>
-                              <span>{r + 1}</span>
+                              <StudentPosition rows={sheet.students} index={r}
+                                change={students => edit({students})} />
                               <StudentName name={row.name} index={r} change={name=>editStudent(r,{name})}/>
                               <button type="button" className="semester-student-remove" title="Убрать из этой ведомости"
                                 aria-label={"Убрать студента "+(r+1)} onClick={()=>removeStudent(r)}><Trash2 size={15}/></button>
