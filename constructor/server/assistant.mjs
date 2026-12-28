@@ -59,6 +59,7 @@ export function registerAssistant(
   let lastChatReady = 0;
   let lastImageReady = 0;
   let lastQwenReady = 0;
+  let lastOpenAIReady = 0;
   let chat;
   const reading = new Set();
 
@@ -145,6 +146,9 @@ export function registerAssistant(
     workerAuth,
     enabled,
   });
+  const openaiOnline = (user) =>
+    enabled && user?.role === "owner" && user.active && history.online() &&
+    online(false, false, true) && Date.now() - lastOpenAIReady < heartbeatMs;
 
   async function finishWithHistory(job, state, result) {
     if (job.chat) await chat.finish(job, state, result);
@@ -162,6 +166,8 @@ export function registerAssistant(
       if ((req.body?.chatReady ?? req.body?.ready) === true) lastChatReady = at;
       lastImageReady = req.body?.supportsImages === true ? at : 0;
       lastQwenReady = req.body?.qwenReady === true ? at : 0;
+      lastOpenAIReady = req.body?.openaiReady === true &&
+        (req.body.chatReady ?? req.body.ready) === true ? at : 0;
       send(res, {});
     }),
   );
@@ -235,7 +241,7 @@ export function registerAssistant(
     wrap(async (req, res) => {
       const job = jobs.get(req.body?.id);
       fail(
-        job?.chat &&
+        job?.chat && job.input?.provider !== "openai" &&
           !job.work &&
           job.state === "running" &&
           safeEqual(req.body?.lease || "", job.lease),
@@ -298,6 +304,8 @@ export function registerAssistant(
       const supportsWork = req.body?.supportsWork === true;
       const supportsChat = req.body?.supportsChat === true;
       const chatReady = supportsChat && (req.body?.chatReady ?? ready) === true;
+      const openaiReady = chatReady && req.body?.openaiReady === true;
+      lastOpenAIReady = openaiReady ? Date.now() : 0;
       lastReady = ready ? Date.now() : 0;
       if (supportsTests) lastTestReady = lastReady;
       if (supportsWork) lastWorkReady = lastReady;
@@ -311,6 +319,8 @@ export function registerAssistant(
         (item) =>
           item.state === "queued" &&
           (item.chat ? chatReady : ready) &&
+          (item.input.provider !== "openai" ||
+            (openaiReady && openaiOnline(service.store.user(item.actor)))) &&
           (!item.test || (ready && supportsTests)) &&
           (!item.work || (ready && supportsWork)),
       );
@@ -423,7 +433,7 @@ export function registerAssistant(
   app.get(
     api + "/assistant/status",
     auth,
-    wrap((_req, res) => {
+    wrap((req, res) => {
       send(res, {
         enabled,
         online: enabled && online(),
@@ -431,6 +441,7 @@ export function registerAssistant(
         workOnline: enabled && online(false, true),
         chatOnline: enabled && online(false, false, true) && history.online(),
         qwenOnline: enabled && history.online() && Date.now() - lastQwenReady < heartbeatMs,
+        openaiOnline: openaiOnline(req.user),
         historyOnline: history.online(),
         sourceFilesOnline: history.sourceOnline(),
         imageOnline:
@@ -601,6 +612,10 @@ export function registerAssistant(
           else resolve();
         });
       });
+      fail(
+        req.body?.provider !== "openai" || !req.files?.length,
+        "Для OpenAI отправьте только текст сообщения без вложений.",
+      );
       for (const file of req.files || [])
         inspectFile(file.originalname, file.buffer, 32 * 1024 * 1024);
       return await (retainSources ? readChatUploads(req.files) : readLectures(req.files));
@@ -636,6 +651,7 @@ export function registerAssistant(
     jobs,
     enabled,
     online: () => online(false, false, true),
+    openaiOnline,
     prune,
     checkQueue,
     parseMaterials,

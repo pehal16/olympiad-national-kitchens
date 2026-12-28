@@ -63,6 +63,7 @@ import {
   reviseReconciliation,
 } from "../../shared/assistant-reconciliation.mjs";
 import { scanSource } from "./assistant-scan.mjs";
+import { openAIChat } from "./openai-chat.mjs";
 import {
   defaultModel,
   ollamaRequest,
@@ -962,6 +963,7 @@ async function studyMaterials(input, runtime) {
 }
 
 async function generateIntentChat(input, runtime) {
+  if (input.provider === "openai") return runtime.openai.answer(input, runtime);
   if (input.bank) return studyMaterials(input, runtime);
   if (input.imageSearch) return findWebImages(input.imageSearch, runtime);
   if (input.retryIllustration)
@@ -1155,6 +1157,7 @@ async function work() {
       console.error("Локальная история ИИ-чата недоступна.");
     }
   }
+  const openai = openAIChat({ historyFile: history && historyFile });
   let previousStatus;
   const status = (message) => {
     if (previousStatus !== message)
@@ -1176,6 +1179,7 @@ async function work() {
         chatReady: Boolean(history && (ready || qwenReady)),
         supportsImages: Boolean(history && generator),
         qwenReady: Boolean(history && qwenReady),
+        openaiReady: openai.ready,
       });
     } catch {
       // The older cabinet will continue receiving the ordinary claim heartbeat.
@@ -1199,6 +1203,7 @@ async function work() {
           supportsTests: true,
           supportsWork: true,
           supportsChat: true,
+          openaiReady: openai.ready,
           supportsImages: Boolean(history && generator),
         },
         5000,
@@ -1236,6 +1241,7 @@ async function work() {
               const decision = await generateIntentChat(job.input, {
                 job,
                 history,
+                openai,
                 signal: controller.signal,
                 deadline: start + (job.input.bank ? 1_475_000 : 282_000),
                 search: () =>

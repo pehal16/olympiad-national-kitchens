@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-28
 
+## Optional OpenAI text pilot (2026-12-28)
+
+- The owner can explicitly select OpenAI for one text message only when the connected iRU worker advertises the capability. The next message defaults to local processing. The cabinet checks the owner again before dispatch. Existing teachers, files, project actions, web search, Ollama and Qwen remain local to their existing routes.
+- The worker reads OPENAI_API_KEY only from its dedicated ignored .env.openai.local alongside the installed worker at startup. A Git update does not update the installed app. Do not include credentials in a deployment, the cabinet, client bundle, command arguments, test fixtures or logs. After an authorized local credential change restart the worker task and check readiness. A heartbeat does not prove billing or model access.
+- A single Responses request carries the current text and fixed instructions, with store disabled and a 4,000 output token limit. Only a plain answer can be saved to existing local history. There is no automatic retry. A separate openai-requests.sqlite by the local history reserves job IDs and UTC dates before sending, with limits of 10 attempts per UTC day and 100 per UTC month. These limits apply to this worker, not other users of a project.
+- At preparation time the account connection required reauthentication. Tests exercise the protocol on synthetic data. Confirm with one real non-personal owner message after provisioning before reporting activation.
+
 ## Non-attendance footer (2026-12-28)
 
 - The assessment editor and the Word/PDF footers (including the professional module protocol) count explicit Н/А together with Не явился, once per row, in roster order. Missing marks and non-admission do not enter this list. Individual marks and curator transfers still distinguish Н/А.

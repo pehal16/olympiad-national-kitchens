@@ -7,8 +7,10 @@ import {
   chatEditFields,
   chatEfforts,
   maxAssistantRules,
+  maxChatAnswer,
   maxChatMessage,
   readChatDecision,
+  readConversationText,
   referencesChatMaterial,
 } from "../shared/assistant-chat.mjs";
 import {
@@ -58,6 +60,29 @@ import { imageSearchLinks, webImageRequest, nextImageRequest } from "./assistant
 import { fail, id } from "./util.mjs";
 
 const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
+const openaiErrors = {
+  budget: "Лимит запросов к OpenAI исчерпан. Доступно до 10 запросов в день и 100 в месяц по UTC.",
+  offline: "Нет соединения с OpenAI. Проверьте доступ к сервису на компьютере колледжа.",
+  auth: "OpenAI отклонил доступ. Проверьте подключение ключа и доступ к модели.",
+  busy: "OpenAI временно ограничил запросы. Попробуйте позже.",
+  invalid: "Не удалось получить готовый ответ от OpenAI.",
+  timeout: "Время ожидания ответа OpenAI истекло. Запрос не повторялся.",
+  quota: "Проверьте баланс и лимиты проекта OpenAI.",
+  blocked: "Запрос к OpenAI отклонён. Проверьте текст сообщения.",
+};
+
+function openaiReply(value, message) {
+  if (value?.backend === "openai") {
+    if (value.action === "answer") {
+      const text = readConversationText(value.text, message);
+      const answer = "OpenAI · GPT-5 mini\n\n" + text;
+      if (text && answer.length <= maxChatAnswer) return answer;
+    }
+    if (value.action === "unavailable" && typeof value.reason === "string" &&
+        Object.hasOwn(openaiErrors, value.reason)) return openaiErrors[value.reason];
+  }
+  return openaiErrors.invalid;
+}
 const normalize = (value) => value.toLowerCase().replace(/ё/g, "е").trim();
 const links = (projects) => projects.map(({ id, title }) => ({ id, title }));
 const freshSubject =
@@ -269,6 +294,7 @@ export function registerAssistantChat(
     jobs,
     enabled,
     online,
+    openaiOnline,
     prune,
     checkQueue,
     parseMaterials,
@@ -658,6 +684,15 @@ export function registerAssistantChat(
       const uploads = retain ? parsed : [];
       const incoming = retain ? uploads.map(({ document }) => document) : parsed;
       if (res.destroyed) return;
+      const provider = req.body?.provider;
+      fail(provider === undefined || provider === "openai", "Неизвестный режим чата.");
+      if (provider === "openai") {
+        fail(user.role === "owner", "Режим OpenAI доступен только владельцу.", 403);
+        fail(openaiOnline(user), "OpenAI сейчас недоступен.", 503);
+        fail(!req.params.illustrationTurn && !incoming.length &&
+          [undefined, false, "false"].includes(req.body.webSearch),
+          "Для OpenAI отправьте только текст сообщения без поиска и вложений.");
+      }
       const original = req.body?.instruction;
       fail(
         original === undefined ||
@@ -670,6 +705,10 @@ export function registerAssistantChat(
           ? "Изучи приложенные материалы полностью."
           : "");
       fail(text, "Напишите сообщение или прикрепите лекцию.");
+      if (provider === "openai") {
+        fail(!/\bsk-[a-zA-Z0-9_-]{20,}|\bBearer\s+[a-zA-Z0-9._-]{16,}/i.test(text),
+          "В сообщении обнаружен возможный ключ доступа. Удалите его перед отправкой.");
+      }
       const effort = req.body?.effort;
       const requestedWebSearch = req.body?.webSearch;
       const webSearch = requestedWebSearch === true || requestedWebSearch === "true";
@@ -702,6 +741,27 @@ export function registerAssistantChat(
         "Дождитесь ответа или остановите запрос.",
         409,
       );
+      const title = thread.messages.length
+        ? thread.title
+        : text.replace(/\s+/g, " ").slice(0, 84);
+      if (provider === "openai") {
+        fail(!thread.clarification && !pending,
+          "Завершите уточнение или откройте новый чат для OpenAI.", 409);
+        // One explicitly selected turn only. Never build a local project or file context.
+        const job = enqueue({
+          actor: user.id,
+          chat: { threadId: thread.id },
+          input: { kind: "chat", intentV2: true, provider, message: text },
+        });
+        try {
+          const updated = await append(thread, "user", text, { title, pendingId: job.id });
+          resume(job);
+          return send(res.status(202), detail(updated));
+        } catch (error) {
+          jobs.delete(job.id);
+          throw error;
+        }
+      }
       const targetId =
         req.body?.projectId === undefined
           ? thread.target?.id
@@ -730,9 +790,6 @@ export function registerAssistantChat(
         .filter(({ score }) => score > 0)
         .slice(0, 2)
         .map(({ project }) => project);
-      const title = thread.messages.length
-        ? thread.title
-        : text.replace(/\s+/g, " ").slice(0, 84);
       const attachments = incoming.map(({ title }) => title);
       const previousDocument = thread.messages.findLast(
         (item) => item.artifact,
@@ -1108,6 +1165,11 @@ export function registerAssistantChat(
       const thread = await jobThread(job);
       const user = ownerOf(job);
       if (!thread || !user) return false;
+      if (job.input.provider === "openai") {
+        // The external provider returns plain text only, never an action for the cabinet.
+        await settle(job, openaiReply(value, job.input.message));
+        return false;
+      }
       if (job.input.bank) {
         if (value?.action !== "bank") {
           await settle(job, "Не удалось завершить разбор файлов на компьютере колледжа. Повторите запрос.", {}, { retry: job.input.message });

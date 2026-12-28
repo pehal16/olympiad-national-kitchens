@@ -342,6 +342,15 @@
 .chat-composer .error {
   margin: 0;
 }
+.chat-openai-notice {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #704310;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
 .chat-send {
   margin-inline-start: auto;
 }

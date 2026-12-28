@@ -144,6 +144,10 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     supportsImages: true,
   };
   await call(worker + "/claim", heartbeat, null);
+  const paidWorker = { ...heartbeat, chatReady: true, openaiReady: true };
+  await call(worker + "/pulse", paidWorker, null);
+  assert.equal((await call("/assistant/status")).openaiOnline, false, "history offline");
+  await call(worker + "/pulse", heartbeat, null);
   await call(chats, undefined, owner, 503);
   syncing = pump();
   for (
@@ -579,6 +583,99 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
       { id: job.id, lease: job.lease, ...response },
       null,
     );
+  const paid = { provider: "openai", instruction: "Объясни, что такое обыкновенная дробь." };
+  await t.test("OpenAI requires one owner opt-in and receives only that message", async (t) => {
+    const endpoint = chats + "/message";
+    await call(endpoint, paid, owner, 503);
+    await call(worker + "/pulse", paidWorker, null);
+    assert.equal((await call("/assistant/status")).openaiOnline, true);
+    assert.equal((await call("/assistant/status", undefined, reader)).openaiOnline, false);
+    await call(endpoint, paid, reader, 403);
+    await call(endpoint, { ...paid, instruction: "   " }, owner, 400);
+    await call(endpoint, { ...paid, provider: "other" }, owner, 400);
+    await call(endpoint, { ...paid, webSearch: true }, owner, 400);
+    const withFile = new FormData();
+    withFile.set("instruction", "Местная лекция.");
+    withFile.set("projectId", project.id);
+    withFile.set("provider", "openai");
+    withFile.append("lectures", new Blob(["Этот материал остаётся на компьютере колледжа."]), "lecture.txt");
+    await call(endpoint, withFile, owner, 400);
+    withFile.delete("provider");
+    const local = await call(endpoint, withFile, owner, 202);
+    const thread = chats + "/" + local.id;
+    const localJob = await claim();
+    assert.equal(localJob.input.teacherRules, updatedRules);
+    assert.equal(localJob.input.attachments.length, 1);
+    await complete(localJob, { decision: { action: "answer", text: "Лекция получена." } });
+
+    const status = async () => (await call("/assistant/status")).openaiOnline;
+    assert.equal(await status(), false, "legacy claim cannot enable OpenAI");
+    await call(worker + "/claim", paidWorker, null);
+    assert.equal(await status(), true);
+    const now = Date.now();
+    const clock = t.mock.method(Date, "now", () => now + 20_001);
+    try {
+      assert.equal(await status(), false, "expired capability");
+    } finally {
+      clock.mock.restore();
+    }
+    await call(worker + "/pulse", paidWorker, null);
+    await call(thread + "/turns/turn_fake/retry-image", paid, owner, 400);
+    for (const prefix of ["sk-", "Bearer "]) {
+      await call(thread + "/message", {
+        ...paid, instruction: "Текст с " + prefix + "x".repeat(26),
+      }, owner, 400);
+    }
+    assert.equal((await call(thread)).messages.length, 2, "blocked messages never reach history");
+    const form = new FormData();
+    form.set("provider", "openai");
+    form.set("instruction", paid.instruction);
+    const pending = await call(thread + "/message", form, owner, 202);
+    assert.equal(pending.pending.state, "queued");
+    assert.equal(await claim(), null, "old workers cannot claim paid jobs");
+    const { job } = await call(worker + "/claim", paidWorker, null);
+    assert.deepEqual(job.input, {
+      kind: "chat", intentV2: true, provider: "openai", message: paid.instruction,
+    });
+    const lease = { id: job.id, lease: job.lease };
+    await call(worker + "/evidence", lease, null, 409);
+    await call(worker + "/web-search", lease, null, 409);
+    assert.equal((await call(worker + "/progress", { ...lease, stage: "generate" }, null)).active, true);
+    const response = { decision: { action: "answer", backend: "openai", text: "Пример дроби — 1/2." } };
+    await complete(job, response);
+    await complete(job, response);
+    const received = await call(thread);
+    assert.equal(received.messages.length, 4);
+    assert.equal(received.messages.at(-1).text, "OpenAI · GPT-5 mini\n\nПример дроби — 1/2.");
+    assert.deepEqual(received.materials, local.materials);
+    assert.equal(received.target.id, project.id);
+    await call(thread, undefined, reader, 404);
+
+    for (const [decision, expected] of [
+      [{ action: "unavailable", reason: "budget", text: "закрытая диагностика" }, /10 запросов в день и 100 в месяц по UTC/u],
+      [{ action: "answer", text: "А".repeat(16_000) }, /Не удалось/u],
+      [{ action: "unavailable", reason: "закрытая диагностика" }, /Не удалось/u],
+      [{ action: "create", instruction: "Создай тест по химии" }, /Не удалось/u],
+      [{ action: "answer", backend: "local", text: "закрытая диагностика" }, /Не удалось/u],
+    ]) {
+      await call(thread + "/message", paid, owner, 202);
+      const next = (await call(worker + "/claim", paidWorker, null)).job;
+      await complete(next, { decision: { backend: "openai", ...decision } });
+      const failed = await call(thread);
+      assert.equal(failed.pending, null);
+      assert.equal(failed.proposal, null);
+      const last = failed.messages.at(-1);
+      assert.match(last.text, expected);
+      assert.doesNotMatch(last.text, /закрытая диагностика/u);
+      assert.equal(last.retry, undefined);
+    }
+    await ask(thread, "Что такое знаменатель?");
+    const next = (await call(worker + "/claim", paidWorker, null)).job;
+    assert.equal(next.input.provider, undefined, "subsequent turn returns to the local worker");
+    assert.equal(next.input.attachments.length, 1);
+    await complete(next, { decision: { action: "answer", text: "Число под чертой дроби." } });
+    await call(thread, {}, owner, 200, "DELETE");
+  });
   const original = "Подготовь один вопрос для зачёта";
   const subject = "По сравнению обыкновенных дробей, для первого курса.";
   const question = "По какой теме подготовить работу?";
@@ -596,6 +693,8 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   await complete(initialWork, { clarify: question });
   const awaiting = await call(continuousRoute);
   assert.equal(awaiting.pending.state, "clarify");
+  await call(worker + "/pulse", paidWorker, null);
+  await call(continuousRoute + "/message", paid, owner, 409);
   assert.equal(awaiting.messages.at(-1).text, question);
   assert.equal(awaiting.clarification, undefined);
   const saved = localHistory.perform({

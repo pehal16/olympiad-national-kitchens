@@ -191,6 +191,7 @@ if ($Mode -eq 'Install') {
     $sources = @{
         $PSCommandPath = $installedStarter
         (Join-Path $PSScriptRoot 'worker.mjs') = $workerScript
+        (Join-Path $PSScriptRoot 'openai-chat.mjs') = (Join-Path $installedScripts 'openai-chat.mjs')
         (Join-Path $PSScriptRoot 'assistant-scan.mjs') = (Join-Path $installedScripts 'assistant-scan.mjs')
         (Join-Path $PSScriptRoot 'Read-AssistantScan.ps1') = (Join-Path $installedScripts 'Read-AssistantScan.ps1')
         (Join-Path $PSScriptRoot '..\..\shared\assistant.mjs') = (Join-Path $app 'shared\assistant.mjs')
