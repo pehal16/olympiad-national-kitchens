@@ -16,7 +16,7 @@ import {
   period,
   semesterTransfer,
 } from "./semester-transfer.mjs";
-import { semesterLabel, semesterYear } from "../shared/semester-sheet.mjs";
+import { semesterLabel, semesterMarkLabel, semesterYear } from "../shared/semester-sheet.mjs";
 
 const kinds = new Map([
   ["grade", "grade_sheet"],
@@ -50,7 +50,7 @@ function preview(kind, s) {
   const rows = (semester ? s.students : s.rows).map((row, i) => [
     rosterInitials(row.name) || "Студент № " + (i + 1),
     ...(semester
-      ? [...row.marks, row.excused, row.unexcused]
+      ? [...row.marks.map(semesterMarkLabel), row.excused, row.unexcused]
       : [
           ...(tickets ? [row.ticket] : []),
           gradeLabel(row.grade),

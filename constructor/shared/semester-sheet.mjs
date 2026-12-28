@@ -1,3 +1,5 @@
+import { isUnattestedMark } from "./grade-sheet.mjs";
+
 export const SEMESTER_MARKS = [
   "",
   "5",
@@ -51,8 +53,6 @@ const aliases = new Map([
   ["не зачтено", "н/зач."],
   ["н/з", "н/зач."],
   ["н/зач", "н/зач."],
-  ["не аттестован", "н/а"],
-  ["не аттестована", "н/а"],
   ["неявка", "н/я"],
   ["не явился", "н/я"],
   ["не явилась", "н/я"],
@@ -71,7 +71,13 @@ export function semesterMark(value) {
     .replace(/\s+/gu, " ");
   if (/^[-–—]+$/u.test(text)) return "";
   if (SEMESTER_MARKS.includes(text)) return text;
+  if (isUnattestedMark(text)) return "н/а";
   return aliases.get(text.replace(/\.$/u, "")) ?? null;
+}
+
+// Keep the existing lower-case status in saved registers and count keys.
+export function semesterMarkLabel(mark) {
+  return mark === "н/а" ? "Н/А" : mark;
 }
 
 export function semesterYear(value) {

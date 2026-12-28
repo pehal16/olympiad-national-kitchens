@@ -17,6 +17,9 @@ import {
   readGrades,
   readTicketGrades,
   gradeLabel,
+  gradeOptions,
+  gradeWords,
+  sheetSummary,
   numberWords,
   SHEET_TYPES,
   hasSheetTemplate,
@@ -81,6 +84,58 @@ test("rosters, grade words and template-specific states preserve exact student o
     assert.ok(contents.includes(type === "credit" ? "зачтено" : "5 (отлично)"));
     assert.ok(contents.includes("Вторая дисциплина"));
     assert.match(contents, /Дисциплина <тест>/u);
+  }
+});
+
+test("Н/А is an explicit grade, distinct from a missing result, absence or non-admission", () => {
+  const variants = [
+    "Н/А", "н\\а", "н.а.", "н / а", "Н/A", "N/A", "неаттестация",
+    "неатестация", "не аттестована", "не аттестован",
+  ];
+  for (const [type] of SHEET_TYPES) {
+    assert.ok(gradeOptions(type).some(([key, text]) => key === "unattested" && text === "Н/А"));
+    assert.deepEqual(
+      readGrades(variants.join("\n"), type, variants.length),
+      variants.map(() => "unattested"),
+    );
+  }
+  assert.equal(gradeWords("unattested"), "не аттестован");
+  assert.equal(gradeLabel("unattested"), "Н/А");
+  assert.deepEqual(readTicketGrades("№ 17А н / а\n—\tН/А\n2;5\n12 не аттестован", "exam", 4), {
+    tickets: ["17А", "", "2", "12"],
+    grades: ["unattested", "unattested", "5", "unattested"],
+  });
+  assert.throws(() => readGrades("н/а\nн/а 5", "credit"), /строке 2/u);
+  const summary = sheetSummary({
+    rows: ["unattested", "excluded", "absent", "", "2"].map((grade) => ({ name: grade, grade })),
+  });
+  assert.equal(summary.counts.unattested, 1);
+  assert.equal(summary.counts["2"], 1);
+  assert.deepEqual(summary.absent, ["absent"]);
+  assert.equal(summary.admitted, 4);
+  assert.equal(summary.missing, 1);
+});
+
+test("all supplied assessment blanks and the module protocol print Н/А in Word and PDF", async () => {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  for (const [type] of SHEET_TYPES) {
+    const sheet = validateSheet({
+      ...blankSheet("Проверяющий А.Б."),
+      type,
+      subjects: type === "qualification" ? ["ПМ.01 Практика"] : ["Учебная дисциплина"],
+      rows: [{ name: "Примерова Анна Викторовна", grade: "unattested", ticket: "" }],
+    });
+    const xml = strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]);
+    assert.match(load(xml, { xml: true })("w\\:t").text(), /Н\/А/u, type);
+    const task = getDocument({ data: new Uint8Array(await sheetPdf(sheet)), verbosity: 0 });
+    try {
+      const pdf = await task.promise;
+      const page = await pdf.getPage(1);
+      const text = (await page.getTextContent()).items.map((item) => item.str).join("");
+      assert.match(text, /Н\/А/u, type);
+    } finally {
+      await task.destroy();
+    }
   }
 });
 
@@ -404,6 +459,7 @@ test("private saved sheets reject foreign access and stale revisions and downloa
       i === 0 ? "absent" : i === 1 ? "excluded" : ["2", "3", "4", "5"][i % 4],
     ticket: "",
   }));
+  rows[2].grade = "unattested";
   const saved = (
     await (
       await call(
@@ -431,6 +487,21 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   }, "PUT")).json()).data;
   assert.equal(moduleSaved.secondDate, "2026-12-10");
   await call("/grade-sheets/preview", owner, moduleSaved);
+  const images = "/grade-sheets/preview?format=images";
+  const before = (await (await call("/grade-sheets", other)).json()).data;
+  const rendered = await call(images, other, { ...moduleSaved, rows: moduleSaved.rows.map(r => ({...r, grade: "unattested"})) });
+  assert.match(rendered.headers.get("cache-control"), /no-store/);
+  const {pages} = (await rendered.json()).data;
+  assert.equal(pages.length, 2);
+  for (const png of pages) {
+    const bytes = Buffer.from(png, "base64");
+    assert.ok(bytes.length > 15000);
+    assert.equal(bytes.subarray(1, 4).toString(), "PNG");
+    assert.ok(bytes.readUInt32BE(16) >= 960);
+  }
+  assert.deepEqual((await (await call("/grade-sheets", other)).json()).data, before);
+  await call(images, other, { ...moduleSaved, rows: [{ name: "А.", grade: "invalid" }] }, "POST", 400);
+  assert.equal((await fetch(base + images, { method: "POST" })).status, 401);
   await call("/grade-sheets/" + moduleDraft.id + "/export/docx", owner, undefined, "GET", 400);
   await call("/grade-sheets/" + moduleDraft.id, owner, {
     ...moduleSaved, rows:[{name:"Проверочная Анна Борисовна",grade:"4",ticket:""}],
@@ -490,6 +561,7 @@ test("private saved sheets reject foreign access and stale revisions and downloa
   assert.equal(second.getPageCount(), 2);
   const reopened = (await (await call("/grade-sheets/" + made.id)).json()).data;
   assert.equal(reopened.rows[0].grade, "absent");
+  assert.equal(reopened.rows[2].grade, "unattested");
   assert.equal(reopened.rows.length, 52);
   const bytes = await (
     await call("/grade-sheets/" + made.id + "/export/docx")

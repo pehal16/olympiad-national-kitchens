@@ -322,6 +322,22 @@ test("empty marks, missing tickets, missing attendance and incomplete module pro
   assert.equal(missingForPublication("semester", term).length, 2);
 });
 
+test("Н/А completes an exam without a ticket or module result and transfers as a status", () => {
+  const sheet = {
+    ...blankSheet("Педагог"), group: "1", specialty: "Специальность",
+    subjects: ["ОП.01 Право"], date: "2026-12-10",
+    rows: [{name: "Примеров Иван Иванович", grade: "unattested", ticket: ""}],
+  };
+  assert.deepEqual(missingForPublication("grade", sheet), []);
+  const term = {subjects: sheet.subjects, students: [{name: "Примеров И.И.", marks: [""]}]};
+  const result = semesterTransfer(term, [sheet]);
+  assert.deepEqual(result.students[0].marks, ["н/а"]);
+  assert.deepEqual(result.review.issues, []);
+  assert.deepEqual(missingForPublication("grade", {
+    ...sheet, subjects: ["ПМ.01 Модуль"], chair: "Председатель", deputy: "Заместитель",
+  }), []);
+});
+
 test("transfer respects existing marks, subject codes, duplicates, conflicting full names and statuses", () => {
   const students = [
     "Первый И.И.",

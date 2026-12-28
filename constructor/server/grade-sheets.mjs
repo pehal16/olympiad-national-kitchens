@@ -9,6 +9,7 @@ import {
 import { fail, id } from "./util.mjs";
 import { hasFullStudentName } from "../shared/grade-roster.mjs";
 import { registerGradeRosters } from "./grade-rosters.mjs";
+import { previewImages } from "./grade-preview.mjs";
 import { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
 export { sheetDocx, sheetPdf } from "./grade-blank-render.mjs";
 
@@ -150,6 +151,12 @@ export function registerGradeSheets(app, { api, auth, wrap, send, store }) {
     auth,
     wrap(async (req, res) => {
       const pdf = await sheetPdf(validateSheet(req.body));
+      if (req.query.format === "images") {
+        res.set("Cache-Control", "private, no-store");
+        const pages = await previewImages(pdf, () => res.destroyed);
+        if (pages && !res.destroyed) send(res, { pages });
+        return;
+      }
       res
         .type("application/pdf")
         .set("Cache-Control", "private, no-store")

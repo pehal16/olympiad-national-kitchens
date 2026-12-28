@@ -8,6 +8,7 @@ import ExcelJS from "exceljs";
 import { createApp, API } from "../server/index.mjs";
 import { exportSemesterWorkbook } from "../server/semester-export.mjs";
 import { inspectSemesterWorkbook } from "../server/semester-import.mjs";
+import { semesterTransfer } from "../server/semester-transfer.mjs";
 import {
   blankSemester,
   currentSemesterPeriod,
@@ -85,6 +86,43 @@ test("semester metrics track explicit grades, missing results, and known attenda
   );
   assert.throws(() => readSemesterPaste("4\t6", 1, 2), /значение/u);
   assert.throws(() => readSemesterPaste("4\t5", 1, 1), /диапазон/iu);
+});
+
+test("Н/А is a recorded non-numeric result in paste, semester transfer and the Excel round trip", async () => {
+  const accepted = [
+    "Н/А", "н/а", "Н / А", "Н.А.", "не аттестован", "не аттестована", "неаттестация",
+  ];
+  assert.deepEqual(
+    readSemesterPaste(accepted.join("\t"), 1, accepted.length),
+    [accepted.map(() => "н/а")],
+  );
+  assert.throws(() => readSemesterPaste("н", 1, 1), /значение/u);
+  const draft = structuredClone(example);
+  draft.students[0].marks[0] = "";
+  const { students, review } = semesterTransfer(draft, [{
+    type: "exam",
+    subjects: [draft.subjects[0]],
+    rows: [{ name: draft.students[0].name, grade: "unattested" }],
+  }]);
+  assert.deepEqual(review.changes, [{ r: 0, col: 0, mark: "н/а" }]);
+  draft.students = students;
+  const stats = semesterSummary(draft);
+  assert.equal(stats.grades.counts[""], 0);
+  assert.equal(stats.subjects[0].counts["н/а"], 1);
+  assert.equal(stats.subjects[0].passRate, 2 / 3);
+  assert.equal(stats.subjects[0].average, 3.5);
+  assert.equal(stats.groupPassRate, 1 / 3);
+  assert.equal(stats.students[0].average, 4);
+  const buffer = await exportSemesterWorkbook(draft);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer);
+  const sheet = book.getWorksheet("Ведомость");
+  assert.equal(sheet.getCell("C8").value, "Н/А");
+  assert.ok(sheet.getCell("C8").dataValidation.formulae[0].includes("Н/А"));
+  assert.equal(sheet.getCell("C16").result, 1);
+  assert.equal(book.getWorksheet("Показатели").getCell("H15").result, 1);
+  const inspected = await inspectSemesterWorkbook(buffer);
+  assert.equal(inspected.tabs[0].draft.students[0].marks[0], "н/а");
 });
 
 test("Excel export uses a printable register and leaves both attendance columns empty", async () => {

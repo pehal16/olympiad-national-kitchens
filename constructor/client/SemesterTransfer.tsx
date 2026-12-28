@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { semesterLabel } from "../shared/semester-sheet.mjs";
+import { semesterLabel, semesterMarkLabel } from "../shared/semester-sheet.mjs";
 import { api } from "./api";
 import { Button, Modal } from "./ui";
 import type { Sheet } from "./SemesterSheets";
@@ -199,7 +199,7 @@ export function SemesterTransfer({
                           <td>{sheet.students[r].name}</td>
                           <td>{sheet.subjects[col]}</td>
                           <td>
-                            <strong>{mark}</strong>
+                            <strong>{semesterMarkLabel(mark)}</strong>
                           </td>
                         </tr>
                       ))}

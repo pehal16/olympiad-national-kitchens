@@ -8,11 +8,13 @@ export async function api(
   body?: unknown,
   method?: string,
   participant?: string,
+  signal?: AbortSignal,
 ): Promise<any> {
   const multipart = body instanceof FormData;
   const response = await fetch(BASE + path, {
     method: method || (body === undefined ? "GET" : "POST"),
     credentials: "same-origin",
+    signal,
     headers: {
       ...(multipart
         ? {}
@@ -53,8 +55,10 @@ export async function blobRequest(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    const p = await response.json();
-    throw new Error(p.error);
+    const p = await response.json().catch(() => null);
+    throw Object.assign(new Error(p?.error || "Сервер не смог подготовить файл."), {
+      status: response.status,
+    });
   }
   return response.blob();
 }

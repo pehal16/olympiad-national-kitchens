@@ -18,6 +18,7 @@ import {
   gradeOptions,
   gradeWords,
   hasSheetTemplate,
+  isUnattestedMark,
   moduleExamSubject,
   readGrades,
   readTicketGrades,
@@ -79,14 +80,25 @@ function GradeInput({
           data-sheet-grade=""
           inputMode="numeric"
           placeholder="2–5"
+          title="Введите оценку или нажмите Н для отметки Н/А"
           pattern="[2-5]"
           value={numeric ? value : ""}
           onChange={(event) => {
             const entered = event.target.value.trim();
             if (/^[2-5]?$/u.test(entered)) onChange(entered);
+            else if (/^н$/iu.test(entered) || isUnattestedMark(entered))
+              onChange("unattested");
           }}
           onFocus={(event) => event.target.select()}
           onKeyDown={(event) => {
+            if (
+              value === "unattested" &&
+              ["Backspace", "Delete"].includes(event.key)
+            ) {
+              event.preventDefault();
+              onChange("");
+              return;
+            }
             if (
               event.key !== "Enter" &&
               event.key !== "ArrowDown" &&
@@ -997,17 +1009,19 @@ export default function GradeSheets({
                       rows={4}
                       placeholder={
                         pasteKind === "both"
-                          ? "007А\t5\n12\t4\n—\t3"
+                          ? "007А\t5\n12\t4\n—\tН/А"
                           : pasteKind === "tickets"
                             ? "007А\n12\n—"
                             : sheet.type === "credit"
-                              ? "зачтено\nне зачтено\nн/я"
-                              : "5\n4\n3"
+                              ? "зачтено\nне зачтено\nН/А"
+                              : "5\n4\nН/А"
                       }
                     />
                     <p>
                       Одна строка на студента, в порядке списка. Пустая ячейка
                       или тире очистят соответствующее поле.
+                      {pasteKind !== "tickets" &&
+                        " Для неаттестации укажите Н/А."}
                       {pasteKind === "both" &&
                         " Вставьте две колонки из Excel или введите пары вроде «007А 5»."}
                     </p>
@@ -1157,6 +1171,8 @@ export default function GradeSheets({
                 <p className="sheet-summary">
                   Допущено {summary.admitted}. Оценок не заполнено{" "}
                   {summary.missing}. Не явились {summary.counts.absent}.
+                  {summary.counts.unattested > 0 &&
+                    " Не аттестованы " + summary.counts.unattested + "."}
                 </p>
               </>
             )}

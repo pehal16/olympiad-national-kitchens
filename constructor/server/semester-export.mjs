@@ -4,6 +4,7 @@ import {
   SEMESTER_ABSENCE_HEADERS,
   SEMESTER_GRADE_TOTALS as markKinds,
   semesterLabel,
+  semesterMarkLabel,
   semesterPersonHours,
   semesterSummary,
 } from "../shared/semester-sheet.mjs";
@@ -246,6 +247,7 @@ export async function exportSemesterWorkbook(sheet) {
   report.getColumn(fixed + 9).hidden = true;
   report.getColumn(fixed + 10).hidden = true;
 
+  const options = SEMESTER_MARKS.filter(Boolean).map(semesterMarkLabel).join(",");
   sheet.students.forEach((student, i) => {
     const r = first + i,
       stats = counts.students[i];
@@ -255,7 +257,7 @@ export async function exportSemesterWorkbook(sheet) {
       i + 1,
       student.name,
       ...student.marks.map((mark) =>
-        /^[2-5]$/u.test(mark) ? Number(mark) : mark || null,
+        /^[2-5]$/u.test(mark) ? Number(mark) : semesterMarkLabel(mark) || null,
       ),
     ];
     // Keep dropdowns on grade cells only. Printed headings repeat via pageSetup.
@@ -263,7 +265,7 @@ export async function exportSemesterWorkbook(sheet) {
       report.getCell(r, column).dataValidation = {
         type: "list",
         allowBlank: true,
-        formulae: ['"' + SEMESTER_MARKS.filter(Boolean).join(",") + '"'],
+        formulae: ['"' + options + '"'],
         showErrorMessage: true,
         errorTitle: "Проверьте оценку",
         error: "Введите число от 2 до 5 или выберите статус из списка.",
@@ -312,12 +314,12 @@ export async function exportSemesterWorkbook(sheet) {
   const footer = last + 2;
   for (const [i, mark] of [...markKinds, "н/а"].entries()) {
     const row = footer + i;
-    labeledCell(report, row, 1, 2, `Количество «${mark}»`);
+    labeledCell(report, row, 1, 2, `Количество «${semesterMarkLabel(mark)}»`);
     sheet.subjects.forEach((_, index) => {
       const col = report.getColumn(index + 3).letter;
       formula(
         report.getCell(row, index + 3),
-        `COUNTIF(${col}${first}:${col}${last},${mark === "н/а" ? '"н/а"' : mark})`,
+        `COUNTIF(${col}${first}:${col}${last},${mark === "н/а" ? '"Н/А"' : mark})`,
         counts.subjects[index].counts[mark],
       );
     });
@@ -455,7 +457,7 @@ export async function exportSemesterWorkbook(sheet) {
     "2",
     "Зачт.",
     "Н/зач.",
-    "н/а",
+    "Н/А",
     "н/я",
     "н/д",
     "осв.",
@@ -477,7 +479,7 @@ export async function exportSemesterWorkbook(sheet) {
       (mark, j) =>
         formula(
           summary.getCell(r, j + 2),
-          `COUNTIF(${range},${/^[2-5]$/u.test(mark) ? mark : '"' + mark + '"'})`,
+          `COUNTIF(${range},${/^[2-5]$/u.test(mark) ? mark : '"' + semesterMarkLabel(mark) + '"'})`,
           result.counts[mark],
         ),
     );

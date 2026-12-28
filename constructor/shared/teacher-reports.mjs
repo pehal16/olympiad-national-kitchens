@@ -1,4 +1,5 @@
 import { rosterInitials, groupKey } from "./grade-roster.mjs";
+import { isUnattestedMark } from "./grade-sheet.mjs";
 export const months = [
   "Сентябрь",
   "Октябрь",
@@ -48,11 +49,15 @@ export function hoursLine(term, group = "", title = "") {
   };
 }
 export function gradesLine(term, group = "", title = "", students = []) {
+  const classified = students.map(({ name, grade }) => ({
+    name,
+    grade: grade === "unattested" || isUnattestedMark(grade) ? "н/а" : grade,
+  }));
   const counts = ["2", "3", "4", "5", "н/а"].map(
-    (mark) => students.filter((s) => s.grade === mark).length,
+    (mark) => classified.filter((s) => s.grade === mark).length,
   );
   const names = (pattern) =>
-    students
+    classified
       .filter((s) => pattern.test(s.grade))
       .map((s) => rosterInitials(s.name) || s.name)
       .join(", ");

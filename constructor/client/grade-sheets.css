@@ -412,7 +412,9 @@
   width: 6.25rem;
   min-width: 6.25rem;
 }
+.sheet-paper-view { min-width: 0; }
 .sheet-paper-scroll {
+  min-width: 0;
   height: min(66vh, 720px);
   overflow: auto;
   border: 1px solid #dce5e0;
@@ -427,7 +429,26 @@
   margin: 0 0 8px;
   font-size: 13px;
 }
-.sheet-pdf-pages canvas {
+.sheet-paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .75rem;
+  font-size: .81rem;
+  color: #425f55;
+  margin-bottom: 6px;
+}
+.sheet-paper-actions button {
+  border: none;
+  background: transparent;
+  padding: 3px 0;
+  font: inherit;
+  color: #075f4b;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sheet-pdf-pages :is(canvas,img) {
   display: block;
   width: min(100%, 210mm);
   height: auto;
@@ -435,7 +456,7 @@
   background: white;
   box-shadow: 0 2px 12px #0002;
 }
-.sheet-pdf-pages canvas:last-child {
+.sheet-pdf-pages :is(canvas,img):last-child {
   margin-bottom: 0;
 }
 @media (max-width: 520px) {

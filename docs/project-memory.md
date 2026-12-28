@@ -1,6 +1,12 @@
 # Project Memory
 
-Last updated: 2026-12-25
+Last updated: 2026-12-28
+
+## Non-attestation and browser-independent sheet preview (2026-12-28)
+
+- All assessment forms accept `unattested` and print «Н/А». Semester records retain their existing «н/а» key. Direct entry with «Н», pasted columns, the curator transfer, reports, Excel and scholarship suggestions distinguish this status from a missing mark, absence and non-admission. Only numeric exam marks require tickets or a module outcome.
+- The grade editor can display PNG pages of the same generated PDF when the browser cannot load PDF.js or its worker, times out or paints a blank page. «Показать как изображение» also switches manually. The authenticated, uncached preview request only accepts validated sheet data, never arbitrary PDF files. It does not save or publish the sheet. The print and Word templates are unchanged.
+- Verification used newly approved synthetic teachers with missing browser features, blocked worker and module loads, and a failed request followed by retry. The cause on the reporting teacher's device was not directly observed.
 
 ## Student order in editable registers (2026-12-25)
 

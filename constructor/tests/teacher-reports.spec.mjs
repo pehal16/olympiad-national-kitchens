@@ -123,6 +123,19 @@ test("student performance percentages use the whole class, keep unclassified res
     "68,8",
   );
 });
+test("Н/А in either source fills the report's non-attested column by name", () => {
+  for (const grade of ["unattested", "н/а", "Н/А"]) {
+    const line = gradesLine(1, "Группа", "Предмет", [
+      { name: "Примеров А.Б.", grade },
+      { name: "Учебная И.В.", grade: "4" },
+    ]);
+    assert.deepEqual(line.counts, [0, 0, 1, 0, 1]);
+    assert.equal(line.absent, "Примеров А.Б.");
+    assert.equal(results(line).missing, 0);
+    assert.equal(results(line).pass, "50");
+  }
+});
+
 test("Word keeps original header grids, signatures and dynamic rows without external references", () => {
   const b = setupBook();
   for (const [kind, term, columns] of [

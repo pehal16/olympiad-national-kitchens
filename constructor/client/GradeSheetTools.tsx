@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { FileDown, Printer } from "lucide-react";
 import { Button, Input, Modal, Select, Textarea } from "./ui";
 import { blankSheet } from "../shared/grade-sheet.mjs";
@@ -7,7 +7,7 @@ import {
   parseTicket,
   rosterNameKey,
 } from "../shared/grade-roster.mjs";
-const GradeSheetPaper = lazy(() => import("./GradeSheetPaper"));
+import GradeSheetPaper from "./GradeSheetPaper";
 
 type Subject = { code: string; title: string };
 export type Plan = {
@@ -227,11 +227,7 @@ type PreviewSheet = Omit<ReturnType<typeof blankSheet>, "rows"> & {
   rows: { name: string; grade: string; ticket: string }[];
 };
 export function PrintableGradeSheet({ sheet }: { sheet: PreviewSheet }) {
-  return (
-    <Suspense fallback={<p role="status">Открываем исходный бланк…</p>}>
-      <GradeSheetPaper key={sheet.type} sheet={sheet} />
-    </Suspense>
-  );
+  return <GradeSheetPaper key={sheet.type} sheet={sheet} />;
 }
 export function GradeSheetPreview({
   sheet,

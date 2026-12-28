@@ -270,7 +270,7 @@ test("scholarship grade suggestions, empty or mixed results and manual decisions
   assert.equal(result({}, r).academic, "");
   for (const marks of ["", "5 пропуск", "зачт.", "5 н/я", "5 н/д"])
     assert.equal(result({}, { ...r, marks }).academic, "");
-  for (const marks of ["5 2", "5 н/а", "5 н/зач."])
+  for (const marks of ["5 2", "5 н/а", "5 Н/А", "5 н/зач."])
     assert.equal(result({}, { ...r, marks }).academic, "-");
   assert.equal(result({ expected: 3 }, { ...r, marks: "5 5" }).academic, "");
   assert.equal(

@@ -40,6 +40,8 @@ import {
   SEMESTER_MARKS,
   semesterCourse,
   semesterLabel,
+  semesterMark,
+  semesterMarkLabel,
   semesterNumber,
   semesterPersonHours,
   semesterStudent,
@@ -129,7 +131,7 @@ const formLabels: Record<string, string> = {
 
 const markOptions = SEMESTER_MARKS.map((mark) => (
   <option key={mark} value={mark}>
-    {mark || "—"}
+    {mark === "н/а" ? "Н/А — не аттестован" : mark || "—"}
   </option>
 ));
 const route = "/semester-sheets";
@@ -173,7 +175,7 @@ function AggregateReview({ report }: { report: AggregateTab }) {
                 "3",
                 "4",
                 "5",
-                "н/а",
+                "Н/А",
                 "Успеваемость",
                 "Доля «4» и «5»",
                 "Проверка",
@@ -286,7 +288,7 @@ function RegisterPreview({
                 <td>{r + 1}</td>
                 <th scope="row">{student.name}</th>
                 {student.marks.map((mark, c) => (
-                  <td key={c}>{mark}</td>
+                  <td key={c}>{semesterMarkLabel(mark)}</td>
                 ))}
                 {SEMESTER_GRADE_TOTALS.map((mark) => (
                   <td key={mark}>{stats.students[r].counts[mark]}</td>
@@ -306,7 +308,7 @@ function RegisterPreview({
             {[...SEMESTER_GRADE_TOTALS, "н/а"].map((mark) => (
               <tr key={mark}>
                 <th scope="row" colSpan={2}>
-                  Количество «{mark}»
+                  Количество «{semesterMarkLabel(mark)}»
                 </th>
                 {sheet.subjects.map((_, i) => (
                   <td key={i}>{stats.subjects[i].counts[mark]}</td>
@@ -1564,14 +1566,16 @@ export default function SemesterSheets({
                                   aria-label={`Оценка, студент ${r + 1}, дисциплина ${c + 1}`}
                                   inputMode="numeric"
                                   placeholder="—"
-                                  value={value}
+                                  title="Введите 2–5, нажмите Н для Н/А или выберите статус"
+                                  value={semesterMarkLabel(value)}
                                   onFocus={(event) => {
                                     setColumn(c);
                                     event.currentTarget.select();
                                   }}
                                   onChange={(event) => {
-                                    const mark = event.currentTarget.value;
-                                    if (!/^[2-5]?$/u.test(mark)) return;
+                                    const entered = event.currentTarget.value;
+                                    const mark = /^[нН]$/u.test(entered) ? "н/а" : semesterMark(entered);
+                                    if (mark === null) return;
                                     editMark(r, c, mark);
                                     if (mark) advance(r, c);
                                   }}
@@ -1600,11 +1604,12 @@ export default function SemesterSheets({
                                       return;
                                     const { key } = event;
                                     if (
-                                      /^[2-5]$/u.test(key) ||
+                                      /^[2-5нН]$/u.test(key) ||
                                       key === "Enter"
                                     ) {
                                       event.preventDefault();
-                                      if (key !== "Enter") editMark(r, c, key);
+                                      if (key !== "Enter")
+                                        editMark(r, c, /^[нН]$/u.test(key) ? "н/а" : key);
                                       advance(
                                         r,
                                         c,
@@ -1715,7 +1720,7 @@ export default function SemesterSheets({
               <div className="semester-hints">
                 {cellCount > 0 && (
                   <small>
-                    2–5 или выбор из списка · Стрелки для перехода · Ctrl+V для
+                    2–5 · Клавиша «Н» для Н/А · Стрелки для перехода · Ctrl+V для
                     вставки из Excel
                   </small>
                 )}
@@ -1770,7 +1775,7 @@ export default function SemesterSheets({
                   )}
                 </dl>
                 <p className="semester-help">
-                  Пустых оценок: {stats.grades.counts[""]}. Студентов с «2» или
+                  Отметок «Н/А» — {stats.grades.counts["н/а"]}. Пустых оценок: {stats.grades.counts[""]}. Студентов с «2» или
                   «н/зач.»: {stats.failingStudents}. С пропусками оценок или
                   статусами для проверки: {stats.reviewStudents}.
                 </p>
@@ -1792,6 +1797,7 @@ export default function SemesterSheets({
                               "4",
                               "3",
                               "2",
+                              "Н/А",
                               "Пусто",
                               "Средний балл",
                               "Успеваемость",
@@ -1809,7 +1815,7 @@ export default function SemesterSheets({
                             return (
                               <tr key={i}>
                                 <th scope="row">{title}</th>
-                                {["5", "4", "3", "2", ""].map((mark) => (
+                                {["5", "4", "3", "2", "н/а", ""].map((mark) => (
                                   <td key={mark}>{result.counts[mark]}</td>
                                 ))}
                                 <td>{mean(result.average)}</td>
@@ -1839,7 +1845,7 @@ export default function SemesterSheets({
                     часы и пропуски каждого студента.
                   </p>
                   <p>
-                    Оценки переносятся из журнала. Поля «н/а», «зачт.» и «осв.»
+                    Оценки переносятся из журнала. Поля «Н/А», «зачт.» и «осв.»
                     предусмотрены правилами колледжа. Поля пропусков ведутся в
                     часах.{" "}
                     <a

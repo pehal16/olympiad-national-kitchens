@@ -50,6 +50,7 @@ export const GRADE_WORDS = {
   2: "неудовлетворительно",
   pass: "зачтено",
   fail: "не зачтено",
+  unattested: "не аттестован",
   absent: "не явился",
   excluded: "не допущен",
 };
@@ -57,6 +58,7 @@ export function gradeWords(value) {
   return GRADE_WORDS[value] || "";
 }
 export function gradeLabel(value) {
+  if (value === "unattested") return "Н/А";
   return /^[2-5]$/u.test(value)
     ? `${value} (${GRADE_WORDS[value]})`
     : GRADE_WORDS[value] || "";
@@ -66,6 +68,7 @@ export function gradeOptions(type) {
   return [
     ["", "—"],
     ...keys.map((key) => [key, gradeLabel(key)]),
+    ["unattested", "Н/А"],
     ["absent", "Не явился"],
     ["excluded", "Не допущен"],
   ];
@@ -88,6 +91,14 @@ export function blankSheet(teacher = "") {
     rows: [],
   };
 }
+// One spelling rule for an individual cell and for a ticket followed by a mark.
+const unattested = /(?:[нhn] *[./\\] *[аa]|не *атт?ест(?:ация|ован[ао]?))\.?/iu;
+const unattestedCell = new RegExp("^" + unattested.source + "$", "iu");
+const ticketSeparator = new RegExp("\\s+(?=(?:[2-5–—-]|" + unattested.source + ")$)", "iu");
+export function isUnattestedMark(value) {
+  return unattestedCell.test(String(value ?? "").trim().replace(/\s+/gu, " "));
+}
+
 export function readGrades(text, type, expected) {
   const aliases = {
     зачтено: "pass",
@@ -118,6 +129,7 @@ export function readGrades(text, type, expected) {
     );
   return cells.map((cell, index) => {
     const value = cell.trim().toLocaleLowerCase("ru");
+    if (isUnattestedMark(value)) return "unattested";
     const grade = /^[-–—]$/u.test(value) ? "" : aliases[value] || value;
     if (!allowed.has(grade))
       throw Error(`Неизвестная оценка в строке ${index + 1}.`);
@@ -136,7 +148,7 @@ export function readTicketGrades(text, type, expected) {
   for (const [index, row] of rows.entries()) {
     const cells = /[\t;,]/u.test(row)
       ? row.split(/[\t;,]/u)
-      : row.trim().split(/\s+(?=[2-5]\s*$|[-–—]\s*$)/u);
+      : row.trim().split(ticketSeparator);
     if (row.trim() && cells.length !== 2)
       throw Error(
         "В строке " +
