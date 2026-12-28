@@ -1170,9 +1170,9 @@ export default function GradeSheets({
                 </div>
                 <p className="sheet-summary">
                   Допущено {summary.admitted}. Оценок не заполнено{" "}
-                  {summary.missing}. Не явились {summary.counts.absent}.
+                  {summary.missing}. Не явились {summary.absent.length}
                   {summary.counts.unattested > 0 &&
-                    " Не аттестованы " + summary.counts.unattested + "."}
+                    " (из них Н/А — " + summary.counts.unattested + ")"}.
                 </p>
               </>
             )}

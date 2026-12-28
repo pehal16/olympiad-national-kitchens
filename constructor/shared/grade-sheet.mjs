@@ -240,8 +240,9 @@ export function sheetSummary(sheet) {
     counts,
     admitted: sheet.rows.length - counts.excluded,
     missing: sheet.rows.filter((row) => !row.grade).length,
+    // The printed footer combines both statuses. Keep the original marks for transfers.
     absent: sheet.rows
-      .filter((row) => row.grade === "absent")
+      .filter((row) => row.grade === "absent" || row.grade === "unattested")
       .map((row) => row.name),
   };
 }

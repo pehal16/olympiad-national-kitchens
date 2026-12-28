@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-28
 
+## Non-attendance footer (2026-12-28)
+
+- The assessment editor and the Word/PDF footers (including the professional module protocol) count explicit Н/А together with Не явился, once per row, in roster order. Missing marks and non-admission do not enter this list. Individual marks and curator transfers still distinguish Н/А.
+- If names would overflow the supplied footer, keep the count in words. Names and statuses remain in the table. Tests cover a mixed pair on every form and a crowded list on the original A4 templates.
+
 ## Printing partial performance records (2026-12-28)
 
 - A teacher can download a draft performance report for one or both semesters with missing results. The UI reports coverage and the filename marks a draft. Missing results remain unclassified. Percentages in this report use the recorded class size, or the number of entered results provisionally if the size is unknown. An empty row has no percentages. Excess results over a known class size, missing report rows and stale revisions still block export. The Word template and hours reporting rules are unchanged.

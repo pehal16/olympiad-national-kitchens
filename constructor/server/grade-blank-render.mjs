@@ -241,13 +241,19 @@ function collectPages(sheet) {
         numberWords(admitted),
         ...marks.map((key) => (counts[key] ? numberWords(counts[key]) : "")),
       ];
-      values.push(
-        absent.length
-          ? numberWords(absent.length) + ", " + absent.map(shortName).join(", ")
-          : "",
-      );
       for (const [i, value] of values.entries())
         put(value, footerBox(layout.totals[i]), 11, "Итоги");
+      if (absent.length) {
+        // Like the module protocol, keep the count if the names exceed the fixed line.
+        const count = numberWords(absent.length);
+        put(
+          count + ", " + absent.map(shortName).join(", "),
+          footerBox(layout.totals[values.length]),
+          11,
+          "Итоги",
+          { shorthand: count },
+        );
+      }
     }
     for (const [index, box] of layout.signatures.entries())
       put(names[index] || "", footerBox(box), 11, "ФИО преподавателя");

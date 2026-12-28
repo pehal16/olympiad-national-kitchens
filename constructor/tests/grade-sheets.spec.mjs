@@ -111,7 +111,8 @@ test("Н/А is an explicit grade, distinct from a missing result, absence or non
   });
   assert.equal(summary.counts.unattested, 1);
   assert.equal(summary.counts["2"], 1);
-  assert.deepEqual(summary.absent, ["absent"]);
+  assert.equal(summary.counts.absent, 1);
+  assert.deepEqual(summary.absent, ["unattested", "absent"]);
   assert.equal(summary.admitted, 4);
   assert.equal(summary.missing, 1);
 });
@@ -123,19 +124,43 @@ test("all supplied assessment blanks and the module protocol print Н/А in Word
       ...blankSheet("Проверяющий А.Б."),
       type,
       subjects: type === "qualification" ? ["ПМ.01 Практика"] : ["Учебная дисциплина"],
-      rows: [{ name: "Примерова Анна Викторовна", grade: "unattested", ticket: "" }],
+      rows: [
+        { name: "Лин Анна Викторовна", grade: "unattested", ticket: "" },
+        { name: "Рой Иван Петрович", grade: "absent", ticket: "" },
+      ],
     });
     const xml = strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]);
-    assert.match(load(xml, { xml: true })("w\\:t").text(), /Н\/А/u, type);
+    const word = load(xml, { xml: true })("w\\:t").text();
+    const footer = /два,\s*Лин[^,]*,\s*Рой/u;
+    assert.match(word, /Н\/А/u, type);
+    assert.match(word, footer, type);
     const task = getDocument({ data: new Uint8Array(await sheetPdf(sheet)), verbosity: 0 });
     try {
       const pdf = await task.promise;
-      const page = await pdf.getPage(1);
-      const text = (await page.getTextContent()).items.map((item) => item.str).join("");
+      let text = "";
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        text += (await page.getTextContent()).items.map((item) => item.str).join("");
+      }
       assert.match(text, /Н\/А/u, type);
+      assert.match(text, footer, type);
     } finally {
       await task.destroy();
     }
+  }
+});
+
+test("a long list of non-attestations still prints with its count in the footer", async () => {
+  const rows = Array.from({ length: 30 }, (_, i) => ({
+    name: "Проверочный" + (i + 1) + " Иван Петрович", grade: i ? "unattested" : "", ticket: "",
+  }));
+  for (const type of Object.keys(formLayouts)) {
+    const sheet = { ...blankSheet(), type, rows };
+    const xml = strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]);
+    const text = load(xml, { xml: true })("w\\:t").text();
+    assert.equal(text.match(/Н\/А/gu)?.length, 29, type);
+    assert.ok(text.includes("двадцать девять"), type);
+    assert.equal((await PDFDocument.load(await sheetPdf(sheet))).getPageCount(), 1, type);
   }
 });
 
