@@ -1,3 +1,4 @@
+import { semesterColumns } from "../shared/semester-columns.mjs";
 import curriculum from "../shared/semester-curriculum.json" with { type: "json" };
 import { groupKey } from "../shared/grade-roster.mjs";
 import {
@@ -30,8 +31,9 @@ export function withSemesterPlan(sheet) {
         : plan
           ? String(plan.course)
           : sheet.course || semesterCourse(sheet.group, sheet.year),
-    plannedHours:
+    plannedHours: sheet.manualPlannedHours ? sheet.plannedHours ?? null :
       plan?.plannedHours?.[sheet.term - 1] ?? sheet.plannedHours ?? null,
+    ...(sheet.subjects ? { subjectDetails: semesterColumns(sheet, plan?.semesters?.[sheet.term - 1]) } : {}),
   };
 }
 

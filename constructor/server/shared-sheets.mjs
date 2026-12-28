@@ -1,3 +1,4 @@
+import { semesterCaptions } from "../shared/semester-columns.mjs";
 import { groupRegister } from "./group-register.mjs";
 import { fail } from "./util.mjs";
 import { registerScholarships } from "./scholarships.mjs";
@@ -41,7 +42,7 @@ function preview(kind, s) {
   const tickets =
     !semester && !module && ["exam", "complex-exam"].includes(s.type);
   const columns = semester
-    ? [...s.subjects, "Уваж. (ч)", "Неуваж. (ч)"]
+    ? [...semesterCaptions(s), "Уваж. (ч)", "Неуваж. (ч)"]
     : [
         ...(tickets ? ["Билет"] : []),
         "Результат",

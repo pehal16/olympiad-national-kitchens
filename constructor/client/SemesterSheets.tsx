@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SemesterColumn, HoursPair, type ColumnInfo } from "./SemesterColumn";
+import { semesterColumns, semesterCaptions, placeColumn, activityLabel, columnFromPlan } from "../shared/semester-columns.mjs";
+import { reportPlan } from "../shared/report-tariff.mjs";
 import { StudentPosition } from "./StudentPosition";
 import { moveRow } from "../shared/grade-roster.mjs";
 import type { ClipboardEvent } from "react";
 import {
   ChevronDown,
   Maximize2,
+  Pencil,
   Minimize2,
   Pin,
   ArrowDown,
@@ -77,6 +81,8 @@ export type Sheet = {
   end: string;
   hours: number | null;
   plannedHours: number | null;
+  manualPlannedHours?: boolean;
+  subjectDetails?: ColumnInfo[];
   subjects: string[];
   students: Student[];
 };
@@ -122,15 +128,7 @@ type Template = {
   source: { title: string; url: string; coverage: string } | null;
 };
 type SemesterOptions = { year: string; term: number; groups: string[] };
-const formLabels: Record<string, string> = {
-  semester: "Семестровая оценка",
-  credit: "Зачёт",
-  differentiated: "Дифзачёт",
-  exam: "Экзамен",
-  "complex-credit": "Комплексный зачёт",
-  "complex-exam": "Комплексный экзамен",
-  qualification: "Квалификационный экзамен",
-};
+
 
 const markOptions = SEMESTER_MARKS.map((mark) => (
   <option key={mark} value={mark}>
@@ -274,7 +272,7 @@ function RegisterPreview({
                 Ф.И.О. студента
               </th>
               {[
-                ...sheet.subjects,
+                ...semesterCaptions(sheet),
                 ...SEMESTER_GRADE_TOTALS.map((mark) => `Кол-во «${mark}»`),
                 "Средний балл",
                 ...SEMESTER_ABSENCE_HEADERS,
@@ -382,6 +380,7 @@ export default function SemesterSheets({
   const [pinned, setPinned] = useState(false);
   const [across, setAcross] = useState(false);
   const [column, setColumn] = useState(0);
+  const [editing, setEditing] = useState<number|null>(null);
   const [showAttendance, setShowAttendance] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -404,7 +403,7 @@ export default function SemesterSheets({
   const reportFailure = (cause: unknown) => setError((cause as Error).message);
 
   useEffect(() => {
-    if (!expanded && !showPreview) return;
+    if (editing !== null || (!expanded && !showPreview)) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (showPreview) setShowPreview(false);
@@ -412,7 +411,7 @@ export default function SemesterSheets({
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [expanded, showPreview]);
+  }, [expanded, showPreview, editing]);
 
   function resetGrid() {
     setColumn(0);
@@ -566,6 +565,31 @@ export default function SemesterSheets({
     void run(async () => {
       try {
         const result = await getTemplate(group, term);
+        // A teacher can enter columns or students before choosing the first group.
+        // Keep that draft and fill only the missing parts from the catalog.
+        if (!snapshot.id && !snapshot.group && (snapshot.subjects.length ||
+            snapshot.students.length || snapshot.manualPlannedHours || snapshot.manualCourse ||
+            snapshot.specialty || snapshot.start || snapshot.end || snapshot.hours !== null)) {
+          const draft = result.draft;
+          const custom = snapshot.subjects.length > 0;
+          const subjects = custom ? snapshot.subjects : draft.subjects;
+          const people = snapshot.students.length ? snapshot.students : draft.students;
+          replace({
+            ...snapshot, group: draft.group, term, subjects,
+            subjectDetails: custom ? semesterColumns(snapshot) : draft.subjectDetails,
+            students: people.map(row => ({
+              ...row, marks: snapshot.students.length && custom ? row.marks : subjects.map(()=>""),
+            })),
+            specialty: snapshot.specialty || draft.specialty,
+            course: snapshot.manualCourse ? snapshot.course : draft.course,
+            plannedHours: snapshot.manualPlannedHours ? snapshot.plannedHours : draft.plannedHours,
+          }, true);
+          setTemplate(result);
+          setCustomGroup(false);
+          setGuided(true);
+          setNotice("Группа выбрана. Введённые вручную данные оставлены в этой ведомости.");
+          return;
+        }
         const sameGroup =
           groupKey(snapshot.group) === groupKey(result.draft.group);
         const separate = !snapshot.id && (startSeparate.current || !!snapshot.label?.trim());
@@ -583,7 +607,10 @@ export default function SemesterSheets({
         );
         const manuallyChanged =
           template &&
-          (snapshot.subjects.length !== template.draft.subjects.length ||
+          (snapshot.manualPlannedHours || snapshot.manualCourse ||
+            snapshot.specialty !== template.draft.specialty ||
+            JSON.stringify(snapshot.subjectDetails) !== JSON.stringify(template.draft.subjectDetails) ||
+            snapshot.subjects.length !== template.draft.subjects.length ||
             snapshot.subjects.some(
               (title, i) => title !== template.draft.subjects[i],
             ) ||
@@ -593,6 +620,7 @@ export default function SemesterSheets({
             ));
         if (
           snapshot.id ||
+          (!template && (snapshot.subjects.length || snapshot.students.length || snapshot.manualPlannedHours)) ||
           hasResults ||
           manuallyChanged ||
           (snapshot.group && snapshot.curator && !sameGroup) ||
@@ -649,9 +677,10 @@ export default function SemesterSheets({
     rosterRequest.current = task;
     return task;
   }
-  function appendSubjects(titles: string[]) {
+  function appendSubjects(titles: string[], fromPlan = false) {
     if (!sheet) return;
     const known = new Set(sheet.subjects.map(rosterNameKey));
+    if (fromPlan) for (const info of columns) if (info.planTitle) known.add(rosterNameKey(info.planTitle));
     const added = titles
       .map((title) => title.trim())
       .filter((title) => {
@@ -670,6 +699,7 @@ export default function SemesterSheets({
     }
     edit({
       subjects: [...sheet.subjects, ...added],
+      subjectDetails: [...columns,...added.map(title=>columnFromPlan(planRows.find(row=>row.title===title)))],
       students: sheet.students.map((row) => ({
         ...row,
         marks: [...row.marks, ...added.map(() => "")],
@@ -689,8 +719,8 @@ export default function SemesterSheets({
         "Для выбранной группы, семестра и учебного года нет подтверждённого плана.",
       );
     setTemplate(result);
-    edit({ plannedHours: result.draft.plannedHours });
-    appendSubjects(result.draft.subjects);
+    if (!sheet.manualPlannedHours) edit({ plannedHours: result.draft.plannedHours });
+    appendSubjects(result.draft.subjects, true);
   }
   function removeSubject(index: number) {
     if (
@@ -702,6 +732,7 @@ export default function SemesterSheets({
     setColumn(0);
     edit({
       subjects: sheet.subjects.filter((_, i) => i !== index),
+      subjectDetails: columns.filter((_, i) => i !== index),
       students: sheet.students.map((row) => ({
         ...row,
         marks: row.marks.filter((_, i) => i !== index),
@@ -715,6 +746,7 @@ export default function SemesterSheets({
     resetGrid();
     edit({
       subjects: moveRow(active.subjects, from, to),
+      subjectDetails: moveRow(columns, from, to),
       students: active.students.map(row => ({...row, marks:moveRow(row.marks, from, to)})),
     });
   }
@@ -874,16 +906,9 @@ export default function SemesterSheets({
     download(file,filename);
   }
   const stats = useMemo(() => (sheet ? semesterSummary(sheet) : null), [sheet]);
-  const subjectForms = useMemo(
-    () =>
-      new Map(
-        template?.draft.subjects.map((title, index) => [
-          title,
-          template.forms[index],
-        ]) ?? [],
-      ),
-    [template],
-  );
+  const plan = reportPlan(Number(semesterYear(sheet.year).slice(0,4)),sheet.group,sheet.term);
+  const planRows: {title:string;kind?:string;hours?:number|null}[] = plan?.all ?? [];
+  const columns: ColumnInfo[] = semesterColumns(sheet,planRows);
   const canExport = !!(
     sheet?.group &&
     semesterYear(sheet.year) &&
@@ -1103,7 +1128,7 @@ export default function SemesterSheets({
                   onChange={(value: string) =>
                     guided || sheet.year === options.year
                       ? chooseTemplate(sheet.group, Number(value))
-                      : edit({ term: Number(value), plannedHours: null })
+                      : edit({ term: Number(value), plannedHours: null, manualPlannedHours:false })
                   }
                 />
                 <Input
@@ -1177,6 +1202,7 @@ export default function SemesterSheets({
                         edit({
                           year,
                           manualCourse: false,
+                          manualPlannedHours: false,
                           course:
                             semesterCourse(sheet.group, year) || sheet.course,
                           plannedHours: null,
@@ -1214,19 +1240,15 @@ export default function SemesterSheets({
                       onChange={(specialty: string) => edit({ specialty })}
                       maxLength={200}
                     />
-                    <label className="field">
-                      <span>Проведено часов на студента</span>
-                      <input
-                        type="number"
-                        value={sheet.hours ?? ""}
-                        min={0}
-                        max={10000}
-                        step={1}
-                        onChange={(event) =>
-                          edit({ hours: hours(event.currentTarget.value) })
-                        }
-                      />
-                    </label>
+                    <div className="semester-planned-edit">
+                      <HoursPair label="План на студента" value={sheet.plannedHours}
+                        onChange={plannedHours=>edit({plannedHours,manualPlannedHours:true})}/>
+                      {sheet.manualPlannedHours && plan?.plannedHours!=null && <Button onClick={()=>edit({
+                        plannedHours:plan.plannedHours,manualPlannedHours:false,
+                      })}>Вернуть по плану · {plan.plannedHours} ч</Button>}
+                    </div>
+                    <HoursPair label="Проведено на студента" value={sheet.hours}
+                      onChange={hours=>edit({hours})}/>
                   </div>
                 </details>
                 <details
@@ -1279,7 +1301,10 @@ export default function SemesterSheets({
                         <div key={i}>
                           {" "}
                           <div className="semester-column">
-                            {arrows("subjects",i)}
+                            <div className="semester-order-controls">
+                              {arrows("subjects",i)}
+                              <IconButton title={"Настроить графу "+(i+1)} onClick={()=>setEditing(i)}><Pencil size={14}/></IconButton>
+                            </div>
                             <textarea
                               aria-label={`Дисциплина ${i + 1}`}
                               key={title}
@@ -1396,6 +1421,10 @@ export default function SemesterSheets({
                   )}
                 </div>
                 <footer className="semester-actions semester-quick">
+                  <Button kind="secondary" disabled={sheet.subjects.length>=MAX_SEMESTER_SUBJECTS}
+                    onClick={()=>setEditing(sheet.subjects.length)}>
+                    <Plus size={16}/> Предмет или занятие
+                  </Button>
                   <SemesterTransfer sheet={sheet} prepare={async()=>{
                     setBusy(true);
                     try { await save(); return current.current!; }
@@ -1515,7 +1544,7 @@ export default function SemesterSheets({
                   </button>
                 </div>
               )}
-              {sheet.students.length > 0 && (
+              {(sheet.students.length > 0 || sheet.subjects.length > 0) && (
                 <div
                   ref={grid}
                   className={
@@ -1540,15 +1569,15 @@ export default function SemesterSheets({
                               type="button"
                               className="semester-subject"
                               title={title}
-                              onClick={() => jumpToSubject(i)}
+                              onClick={() => sheet.students.length ? jumpToSubject(i) : setEditing(i)}
                             >
                               {title}
                             </button>
-                            {formLabels[subjectForms.get(title) || ""] && (
-                              <small className="semester-form-note">
-                                {formLabels[subjectForms.get(title) || ""]}
-                              </small>
-                            )}
+                            <button type="button" className="semester-change-column"
+                              title={[title, activityLabel(columns[i]), "Изменить графу"].filter(Boolean).join(" · ")}
+                              aria-label={"Изменить графу "+(i+1)+" · "+title} onClick={()=>setEditing(i)}>
+                              <Pencil size={13}/><span>{activityLabel(columns[i]) || "Изменить"}</span>
+                            </button>
                           </th>
                         ))}
                         <th scope="col">Средний балл</th>
@@ -1737,7 +1766,7 @@ export default function SemesterSheets({
               )}
               {sheet.subjects.length > 0 && !sheet.students.length && (
                 <p className="semester-help">
-                  Графы: {sheet.subjects.join(" · ")}
+                  Графы можно настроить до добавления студентов. Нажмите на карандаш под названием.
                 </p>
               )}
               <div className="semester-hints">
@@ -1902,6 +1931,18 @@ export default function SemesterSheets({
           </fieldset>
         )}
       </section>
+      {editing!==null && <SemesterColumn index={editing} initial={sheet.subjects[editing]}
+        info={columns[editing]??columnFromPlan(null)} plan={planRows}
+        close={()=>setEditing(null)}
+        commit={(title,info)=>{
+          edit(placeColumn(sheet,editing,title,info));
+          setEditing(null);
+          setColumn(editing);
+          requestAnimationFrame(()=>grid.current?.querySelectorAll(".semester-change-column")[editing]?.scrollIntoView({block:"nearest",inline:"nearest"}));
+          setError("");
+          setNotice(editing===sheet.subjects.length?"Графа добавлена.":"Графа изменена. Оценки остались в тех же строках.");
+        }}
+        remove={()=>{removeSubject(editing);setEditing(null);}}/>}
       {showPreview && canExport && stats && (
         <Modal
           title="Предпросмотр семестровой ведомости"

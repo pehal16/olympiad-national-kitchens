@@ -48,6 +48,7 @@ import type { Catalog, Plan } from "./GradeSheetTools";
 import GradeRosterEditor, { rosterPath } from "./GradeRosterEditor";
 import type { GradeRoster, RosterSummary } from "./GradeRosterEditor";
 import "./grade-sheets.css";
+import { SheetSubjects } from "./SheetSubjects";
 import { printSheet } from "./print-sheet";
 import { PublishSheet } from "./SharedSheets";
 
@@ -61,6 +62,7 @@ type Sheet = Omit<ReturnType<typeof blankSheet>, "rows"> & {
   id: string;
   revision: number;
   rows: Student[];
+  manualSpecialty?: boolean;
 };
 function GradeInput({
   index,
@@ -413,7 +415,7 @@ export default function GradeSheets({
       sheet &&
       plan &&
       !manual &&
-      (catalogMode || !sheet.specialty) &&
+      !sheet.manualSpecialty && (catalogMode || !sheet.specialty) &&
       sheet.specialty !== plan.specialty
     )
       edit({ specialty: plan.specialty });
@@ -434,7 +436,8 @@ export default function GradeSheets({
     const previousPlan = findPlan(value.group);
     const match = findPlan(group);
     const replaceAutomaticRows = automaticRows.current === value.rows;
-    if (match || previousPlan) setManual(false);
+    const ownSubjects = !value.assessmentKey && value.subjects.some(s=>s.trim());
+    if (match || previousPlan) setManual(ownSubjects);
     if (replaceAutomaticRows) {
       automaticRows.current = null;
       setBatch("");
@@ -444,9 +447,15 @@ export default function GradeSheets({
       group,
       ...(replaceAutomaticRows ? { rows: [] } : {}),
       ...(match
-        ? { specialty: match.specialty, ...selectionFor(match, value.type) }
+        ? {
+            ...(!value.manualSpecialty && {specialty: match.specialty}),
+            ...(!ownSubjects && selectionFor(match, value.type)),
+          }
         : previousPlan
-          ? { specialty: "", subjects: [""], assessmentKey: "" }
+          ? {
+              ...(!value.manualSpecialty && {specialty:""}),
+              ...(!ownSubjects && {subjects:[""],assessmentKey:""}),
+            }
           : {}),
     });
     if (availableGroups.some((name) => groupKey(name) === key))
@@ -651,7 +660,7 @@ export default function GradeSheets({
           prepare={({group:g,type,subject})=>void act(async()=>{
             await create();
             const found=findPlan(g);
-            edit({group:g,type,specialty:found?.specialty||"",subjects:subject?.subjects||[""],assessmentKey:subject?.key||""});
+            edit({group:g,type,manualSpecialty:false,specialty:found?.specialty||"",subjects:subject?.subjects||[""],assessmentKey:subject?.key||""});
             if(!subject) setManual(true);
             await fillGroupRoster();
           })}/>
@@ -804,17 +813,15 @@ export default function GradeSheets({
                       edit({
                         assessmentKey,
                         subjects,
-                        specialty: plan.specialty,
+                        ...(!sheet.manualSpecialty && { specialty: plan.specialty }),
                       })
                     }
                   />
                 )}
-                {catalogMode && (
-                  <Button kind="secondary" onClick={() => {
-                    setManual(true);
-                    edit({assessmentKey: ""});
-                  }}>Исправить предмет и вид аттестации</Button>
-                )}
+                <SheetSubjects subjects={sheet.subjects} plan={plan} commit={(subjects) => {
+                  setManual(true);
+                  edit({ subjects, assessmentKey: "" });
+                }} />
                 {!catalogMode && (
                   <>
                     <small>Изменения действуют только для этой ведомости. Вид бланка выбирается выше.</small>
@@ -835,7 +842,7 @@ export default function GradeSheets({
                     onClick={() => {
                       setManual(false);
                       edit({
-                        specialty: plan.specialty,
+                        ...(!sheet.manualSpecialty && { specialty: plan.specialty }),
                         subjects: [""],
                         assessmentKey: "",
                       });
@@ -898,7 +905,7 @@ export default function GradeSheets({
               {plan && (
                 <p className="sheet-specialty">
                   <span className="sheet-program-label">
-                    Специальность / профессия
+                    По учебному плану
                   </span>
                   {plan.specialty}
                 </p>
@@ -914,16 +921,15 @@ export default function GradeSheets({
                 </small>
               )}
               <div className="sheets-form">
-                {!catalogMode && (
-                  <>
-                    <Input
-                      label="Специальность / профессия"
-                      value={sheet.specialty}
-                      maxLength={240}
-                      onChange={(specialty: string) => edit({ specialty })}
-                    />
-                  </>
-                )}
+                <Input
+                  label="Специальность / профессия"
+                  value={sheet.specialty}
+                  maxLength={240}
+                  onChange={(specialty: string) => edit({ specialty, manualSpecialty: true })}
+                />
+                {sheet.manualSpecialty && plan && <Button onClick={() =>
+                  edit({ specialty: plan.specialty, manualSpecialty: false })
+                }>Вернуть специальность из плана</Button>}
               </div>
             </details>
             <PublishSheet kind="grade" sheet={sheet} dirty={dirty} busy={busy}

@@ -134,6 +134,22 @@
 .sheet-group-fields {
   margin-bottom: 10px;
 }
+.sheet-subject-editor, .sheet-subject-editor-row {
+  display: grid;
+  gap: .6rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.sheet-subject-editor-row {
+  padding: .65rem;
+  background: #f4f8f7;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+}
+.sheet-subject-editor .actions {display:flex; align-items:center; gap:.4rem; flex-wrap:wrap}
+.sheet-subject-editor > .actions {position:sticky;bottom:-1rem;background:#fff;border-top:1px solid var(--border);padding:.6rem 0}
+.sheet-subject-editor .actions b {margin-right:auto}
+.sheet-subject-editor :is(select,textarea) {min-width:0; width:100%; font:inherit}
 .sheet-subject:empty {
   display: none;
 }

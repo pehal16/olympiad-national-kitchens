@@ -56,6 +56,20 @@ export function validateSemesterSheet(input) {
       input.students.length <= MAX_SEMESTER_STUDENTS,
     "Добавьте до 200 учащихся.",
   );
+  let subjectDetails;
+  if (input.subjectDetails !== undefined) {
+    fail(Array.isArray(input.subjectDetails) && input.subjectDetails.length === subjects.length,
+      "Проверьте количество граф и видов занятий.");
+    subjectDetails = input.subjectDetails.map(info => {
+      fail(info && typeof info.print === "boolean", "Проверьте параметры графы.");
+      return {
+        activity: text(info.activity, 100),
+        hours: hours(info.hours),
+        print: info.print,
+        ...(info.planTitle ? {planTitle: text(info.planTitle, MAX_SEMESTER_SUBJECT_TITLE, true)} : {}),
+      };
+    });
+  }
   const students = input.students.map((student) => {
     fail(
       student &&
@@ -116,6 +130,8 @@ export function validateSemesterSheet(input) {
     end,
     hours: hours(input.hours),
     plannedHours: hours(input.plannedHours ?? null),
+    ...(input.manualPlannedHours === true ? {manualPlannedHours:true} : {}),
+    ...(subjectDetails ? {subjectDetails} : {}),
     subjects,
     students,
   };
@@ -125,14 +141,14 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
   const route = api + "/semester-sheets";
   const privateResponse = (res, value) =>
     send(res.set("Cache-Control", "private, no-store"), value);
-  const pick = (req) => {
+  const pick = (req, applyPlan = true) => {
     const record = store.get(kind, req.params.key);
     fail(
       record && record.owner === req.user.id,
       "Семестровая ведомость не найдена.",
       404,
     );
-    return withSemesterPlan(record);
+    return applyPlan ? withSemesterPlan(record) : record;
   };
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -247,13 +263,23 @@ export function registerSemesterSheets(app, { api, auth, wrap, send, store }) {
     wrap((req, res) => {
       const values = withSemesterPlan(validateSemesterSheet(req.body));
       const saved = store.transaction(() => {
-        const current = pick(req);
+        const current = pick(req, false);
         fail(
           req.body.revision === current.revision,
           "Ведомость изменена в другой вкладке. Откройте свежую редакцию.",
           409,
         );
         if (current.label && req.body.label === undefined) values.label = current.label;
+        // An old editor cannot carry manual column metadata through a reorder.
+        if (req.body.subjectDetails === undefined && current.subjectDetails) {
+          fail(JSON.stringify(values.subjects) === JSON.stringify(current.subjects),
+            "Обновите страницу перед изменением состава дисциплин.", 409);
+          values.subjectDetails = current.subjectDetails;
+        }
+        if (current.manualPlannedHours && req.body.manualPlannedHours === undefined) {
+          values.manualPlannedHours = true;
+          values.plannedHours = current.plannedHours;
+        }
         return store.put(kind, current.id, current.owner, values);
       });
       privateResponse(res, saved);

@@ -563,6 +563,43 @@
   font: inherit;
   padding: 0;
 }
+.column-edit, .column-time, .semester-planned-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .65rem;
+}
+.column-time {grid-template-columns: repeat(2, minmax(0, 1fr))}
+.column-edit .field,.column-time .field {min-width:0;margin:0}
+.column-edit :is(input, select, textarea), .column-time input {min-width:0;width:100%}
+.modal:has(.column-edit) {width:42rem;padding:1.1rem}
+.modal:has(.column-edit) header {margin-bottom:.7rem;padding-bottom:.6rem}
+.column-edit .actions {position:sticky;bottom:-1.1rem;background:white;border-top:1px solid var(--border);padding:.6rem 0}
+.column-edit .actions .button {padding:.45rem .58rem;font-size:.88rem}
+.column-edit .actions,.column-choices,.column-print {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.4rem;
+  align-items:center;
+}
+.column-print {flex-wrap:nowrap;cursor:pointer;font-size:.9rem}
+.column-edit .column-print input {width:1rem;min-height:1rem;height:1rem;accent-color:var(--accent);flex:none}
+.column-choices button,.semester-change-column {
+  border:1px solid #bed7ce;
+  border-radius:.45rem;
+  background:white;
+  color:#075743;
+  cursor:pointer;
+  padding:.3rem .55rem;
+  font-size:.85rem;
+}
+.column-choices button[aria-pressed=true] {background:var(--accent);color:white}
+.column-example {border-left:3px solid var(--accent);background:#f0f7f4;padding:.45rem .8rem;overflow-wrap:anywhere}
+.column-example small,.column-edit small {color:#526760}
+.semester-change-column {display:flex;align-items:center;gap:.22rem;max-width:8rem;margin:.22rem auto 0;font-size:.74rem;padding:.16rem .32rem}
+.semester-change-column span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.semester-change-column svg {flex-shrink:0}
+.semester-change-column:hover, .column-choices button[aria-pressed=false]:hover {background:#d6ece2}
+.semester-order-controls {display:grid;justify-items:center;gap:.2rem}
 .semester-subject:hover {
   text-decoration: underline;
 }

@@ -75,6 +75,7 @@ export function validateSheet(input) {
     number: clean(input.number, 40),
     group: clean(input.group, 80),
     specialty: clean(input.specialty, 240),
+    ...(input.manualSpecialty === true ? { manualSpecialty: true } : {}),
     subjects: list(input.subjects, 12, 400),
     teachers: list(input.teachers, 6),
     chair: clean(input.chair ?? "", 240),

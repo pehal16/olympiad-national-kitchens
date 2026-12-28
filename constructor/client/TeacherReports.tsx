@@ -36,6 +36,7 @@ import {
   withPlanTariff,
 } from "../shared/report-tariff.mjs";
 import "./teacher-reports.css";
+import { activityNames } from "../shared/semester-columns.mjs";
 
 type Mode = keyof typeof formats;
 type Common = { group: string; subject: string; term: number };
@@ -127,21 +128,23 @@ function Numeric({
   label,
   change,
   count = false,
+  pairs = false,
 }: {
   value: number | null;
   label: string;
   change: (v: number | null) => void;
   count?: boolean;
+  pairs?: boolean;
 }) {
   return (
     <input
       type="number"
       min="0"
-      max={count ? 500 : 10000}
-      step={count ? 1 : 0.01}
+      max={count ? 500 : pairs ? 5000 : 10000}
+      step={count ? 1 : pairs ? 0.005 : 0.01}
       aria-label={label}
       placeholder="—"
-      value={value ?? ""}
+      value={value == null ? "" : pairs ? value/2 : value}
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
@@ -161,7 +164,7 @@ function Numeric({
       onChange={(e) => {
         const n = e.target.valueAsNumber;
         if (!e.target.value) change(count ? 0 : null);
-        else if (e.target.validity.valid) change(n);
+        else if (e.target.validity.valid) change(pairs ? Math.round(n*200)/100 : n);
       }}
     />
   );
@@ -282,7 +285,8 @@ export default function TeacherReports({
   const [group, setGroup] = useState(""),
     [subject, setSubject] = useState("");
   const [preview, setPreview] = useState(false),
-    [showSub, setShowSub] = useState(false);
+    [showSub, setShowSub] = useState(false),
+    [pairs, setPairs] = useState(false);
   const [details, setDetails] = useState<number | null>(null),
     [pick, setPick] = useState(false);
   const [checks, setChecks] = useState<number[]>([]);
@@ -402,9 +406,10 @@ export default function TeacherReports({
   const data = graded ? book.grades : book.hours;
   const visible = data
     .map((r, i) => ({ r, i }))
-    .filter(({ r }) => annual || r.term === term);
+    .filter(({ r }) => r.term === term);
+  const hasRows = annual ? book.hours.length > 0 : visible.length > 0;
   const totals = loadTotals(
-    book.hours.filter((r) => annual || r.term === term),
+    book.hours.filter((r) => r.term === term),
   );
   const {errors: problemsList, warnings} = reviewReport(book, mode, term);
   const draftNotice = !problemsList.length && warnings.length > 0 && (
@@ -452,17 +457,19 @@ export default function TeacherReports({
     const entries = selected.map((s) =>
       graded
         ? { ...s.data }
-        : (newReportHours(year, term, s.data.group, s.title) as Hours),
+        : ({
+            ...newReportHours(year, term, s.data.group, s.title),
+            ...(manual && !titles.includes(s.title) && !tariffHint(year,s.data.group,term,s.title)
+              ? {subject:s.title} : {}),
+          } as Hours),
     );
     const next = [...existing];
     for (const row of entries) {
       const idx = next.findIndex((r) => same(r, row));
       if (idx < 0) next.push(row);
       else if (manual) {
-        setError(
-          "Эта дисциплина уже добавлена. Выберите её строку для изменения.",
-        );
-        return;
+        if (!window.confirm("Такая строка уже есть. Добавить ещё одну с отдельными данными?")) return;
+        next.push(row);
       } else if (
         graded &&
         window.confirm(
@@ -533,7 +540,7 @@ export default function TeacherReports({
         Сохранить
       </Button>
       <Button
-        disabled={busy || !visible.length}
+        disabled={busy || !hasRows}
         onClick={() => {
           setError("");
           setPreview(true);
@@ -544,7 +551,7 @@ export default function TeacherReports({
       </Button>
       <Button
         kind="primary"
-        disabled={busy || !visible.length}
+        disabled={busy || !hasRows}
         onClick={() => run(exportWord)}
       >
         <Download size={16} />
@@ -667,15 +674,16 @@ export default function TeacherReports({
           )}
         </div>
         {!preview && !pick && alerts}
-        {annual ? (
+        {annual && (
           <>
             <div className="tr-summary">
               {[1, 2].map((t) => (
                 <Button
                   key={t}
+                  kind={t === term ? "primary" : ""}
                   onClick={() => {
                     setTerm(t);
-                    setMode("term");
+                    setSubject("");
                     setError("");
                   }}
                 >
@@ -688,23 +696,18 @@ export default function TeacherReports({
               ))}
               <strong>
                 {annualTotal(book.hours) == null ? "Внесено" : "Всего за год"} ·{" "}
-                {display(totals.actual) || "—"} ч
+                {display(loadTotals(book.hours).actual) || "—"} ч
               </strong>
             </div>
-            <p>
-              Обе таблицы собираются из семестров. Откройте нужный семестр,
-              чтобы изменить часы или объединить предметы по полному названию.
-            </p>
-            {visible.length > 0 && annualTotal(book.hours) == null && (
+            <p>Выберите семестр для редактирования. Изменения сразу попадут в оба отчёта.</p>
+            {hasRows && annualTotal(book.hours) == null && (
               <p className="tr-warning">
                 Данные за год неполные. В отчёт войдут только внесённые часы.
               </p>
             )}
-            {visible.length > 0 && (
-              <Preview book={book} mode={mode} term={term} />
-            )}
+            <strong>Редактирование · {term === 1 ? "I" : "II"} семестр</strong>
           </>
-        ) : (
+        )}
           <>
             <form
               className="tr-add"
@@ -714,6 +717,7 @@ export default function TeacherReports({
                 const title = subject.trim(),
                   name = group.trim();
                 const row = gradesLine(term, name, title) as Grades;
+                if (!titles.includes(title)) row.subject = title;
                 if (
                   graded &&
                   year === currentYear &&
@@ -773,7 +777,7 @@ export default function TeacherReports({
                 />
               </label>
               <datalist id="report-subjects">
-                {[...new Set([...titles, ...special])].map((s) => (
+                {[...new Set([...titles, ...special, ...activityNames])].map((s) => (
                   <option
                     key={s}
                     value={s}
@@ -846,6 +850,10 @@ export default function TeacherReports({
                         />
                         Показать замены
                       </label>
+                      <label>
+                        <input type="checkbox" checked={pairs} onChange={e=>setPairs(e.target.checked)} />
+                        Вводить по месяцам в парах (1 пара = 2 ч)
+                      </label>
                     </>
                   )}
                 </div>
@@ -872,13 +880,13 @@ export default function TeacherReports({
                               (showSub ? monthLabels : [""]).map((s) => (
                                 <th key={m + s}>
                                   {m}
-                                  <small>{s}</small>
+                                  <small>{[s, pairs ? "пары" : "ч"].filter(Boolean).join(", ")}</small>
                                 </th>
                               )),
                             )}
-                            <th>Итого</th>
+                            <th>Итого, ч</th>
                             <th title="Факт минус тариф с учётом замен">
-                              Разница
+                              Разница, ч
                             </th>
                           </>
                         )}
@@ -958,10 +966,11 @@ export default function TeacherReports({
                                       label={
                                         periodMonths(term)[m] +
                                         " · " +
-                                        monthLabels[k] +
+                                        monthLabels[k] + (pairs ? ", пары" : ", ч") +
                                         " · строка " +
                                         (i + 1)
                                       }
+                                      pairs={pairs}
                                       value={v}
                                       change={(n) =>
                                         update(i, {
@@ -1028,7 +1037,7 @@ export default function TeacherReports({
                     {!graded && (
                       <tfoot>
                         <tr>
-                          <td>Всего</td>
+                          <td>Всего, ч</td>
                           <td>{display(totals.tariff)}</td>
                           {periodMonths(term).flatMap((_, m) =>
                             monthLabels
@@ -1063,7 +1072,10 @@ export default function TeacherReports({
               </>
             )}
           </>
-        )}
+        {annual && hasRows && <details open className="tr-year-output">
+          <summary>Итоговые таблицы за год</summary>
+          <Preview book={book} mode={mode} term={term} />
+        </details>}
       </fieldset>
       {pick && (
         <Modal
@@ -1145,11 +1157,18 @@ export default function TeacherReports({
             <label>
               Предмет в таблице
               <input
+                list="report-row-titles"
                 maxLength={400}
                 value={entry.subject}
-                onChange={(e) => update(details, { subject: e.target.value })}
+                onChange={(e) => update(details, {
+                  subject: e.target.value,
+                  ...("title" in entry && entry.title === entry.subject ? {title:e.target.value} : {}),
+                })}
               />
             </label>
+            <datalist id="report-row-titles">
+              {[...new Set([...(reportPlan(year,entry.group,term)?.all??[]).map((row:{title:string})=>row.title),...activityNames])].map(s=><option key={s} value={s}/>)}
+            </datalist>
             {"months" in entry ? (
               <>
                 <label>
@@ -1160,12 +1179,14 @@ export default function TeacherReports({
                       update(details, { category: e.target.value })
                     }
                   >
-                    <option value="">Дисциплина</option>
+                    <option value="">Дисциплина или своё название</option>
                     {special.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
                 </label>
+                {entry.category && <small>Часы суммируются в разделе «{entry.category}».
+                  Для отдельной строки со своим названием выберите «Дисциплина или своё название».</small>}
                 {!entry.category && (
                   <label>
                     Полное название для годового отчёта
@@ -1177,6 +1198,11 @@ export default function TeacherReports({
                       }
                     />
                   </label>
+                )}
+                {!entry.category && entry.title !== entry.subject && (
+                  <Button onClick={() => update(details, { title: entry.subject })}>
+                    Использовать название из таблицы
+                  </Button>
                 )}
                 <label>
                   Снято по прямой замене · ФИО

@@ -31,7 +31,7 @@ for (const plan of curriculum.plans) {
         else lookup.set(id, row);
       }
     }
-    return { rows, all, lookup, semester: (plan.course - 1) * 2 + index + 1 };
+    return { rows, all, lookup, plannedHours: plan.plannedHours?.[index] ?? null, semester: (plan.course - 1) * 2 + index + 1 };
   });
   for (const group of plan.groups) groups.set(groupKey(group), terms);
 }

@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-28
 
+## Editable semester columns and teaching reports (2026-12-28)
+
+- In the constructor, teachers can add and edit individual semester columns before or after selecting a roster. The pencil opens a plan picker, a free title and activity, hours or pairs, and optional print details. A pair represents two academic hours. Planned and actual hours per student remain separate from the per-column values.
+- The existing subject strings and mark arrays stay compatible with earlier sheets. Optional subjectDetails follow column positions, including when titles repeat. The manualPlannedHours and manualSpecialty flags preserve local overrides. Older sheets get plan defaults on read. Restoring defaults, renaming, moving and removing a column apply to that sheet only. Only explicitly enabled caption details appear on the preview, the shared view and both Excel worksheets.
+- Assessment sheets support individual subject selection, ordering and custom specialty names. Keep the approved layouts, including the single ПМ code required for a module protocol. Annual reports edit either semester in place. Pairs are an input option for monthly figures, while totals, saved numbers and Word exports stay in hours. No curriculum, roster, access or database migration is involved.
+
 ## Cabinet helper and OpenAI authoring (2026-12-28)
 
 - The signed-in cabinet includes Поварёнок, a guide with permission-aware links, docked chat and local worksheet tools. The editor prepares an assessment, semester register or scholarship list with existing roster and curriculum code. Marks and tickets are supplied by the teacher, parsed locally, previewed against the current roster and applied explicitly to the current draft. The helper never decides grades, publishes a sheet or forwards editor state to a model.

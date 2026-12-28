@@ -1,3 +1,4 @@
+import { semesterCaptions } from "../shared/semester-columns.mjs";
 import ExcelJS from "exceljs";
 import {
   SEMESTER_MARKS,
@@ -111,7 +112,8 @@ export async function exportSemesterWorkbook(sheet) {
   const letter = (index) => report.getColumn(fixed + index).letter;
   const totalCols = fixed + 10;
   const printCols = fixed + 8;
-  const captions = sheet.subjects.map(printCaption);
+  const headings = semesterCaptions(sheet);
+  const captions = headings.map(printCaption);
   const widths = captions.map((lines) =>
     Math.max(4.5, 2.45 * lines.length + 0.8),
   );
@@ -475,7 +477,7 @@ export async function exportSemesterWorkbook(sheet) {
   summary.getColumn(1).width = 44;
   for (let c = 2; c <= 15; c++) summary.getColumn(c).width = c <= 12 ? 10 : 16;
   styleHeader(summary.getRow(14));
-  sheet.subjects.forEach((title, i) => {
+  headings.forEach((title, i) => {
     const r = i + 15;
     const result = counts.subjects[i];
     const col = report.getColumn(i + 3).letter;
@@ -512,7 +514,7 @@ export async function exportSemesterWorkbook(sheet) {
     summary,
     15,
     14 + sheet.subjects.length,
-    sheet.subjects.map((title) => (title.length > 55 ? 40 : 25)),
+    headings.map((title) => (title.length > 55 ? 40 : 25)),
     15,
   );
   summary.views = [{ state: "frozen", xSplit: 1, ySplit: 0 }];
