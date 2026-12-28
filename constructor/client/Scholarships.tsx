@@ -167,6 +167,8 @@ function Preview({
     </dialog>
   );
 }
+import {ChefTools} from "./ChefSlot";
+import {ChefCreate} from "./ChefSheet";
 export default function Scholarships({
   registerFlush,
   owner,
@@ -360,6 +362,10 @@ export default function Scholarships({
     s?.students.filter((r) => !hasFullStudentName(r.name)).length ?? 0;
   return (
     <div className="stipend">
+      <ChefTools>
+        {tab==="personal" ? <ChefCreate mode="scholarship" groups={options.groups} busy={busy}
+          prepare={({group})=>prepare(group)}/> : <p>Для создания ведомости откройте «Мои списки».</p>}
+      </ChefTools>
       <div className="stipend-tools">
         <h1>Стипендии</h1>
         <nav aria-label="Списки на стипендию" className="stipend-tabs">

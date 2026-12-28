@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import {ChefTools} from "./ChefSlot";
+import {ChefCreate,ChefMarks} from "./ChefSheet";
 import { StudentPosition } from "./StudentPosition";
 import {
   Plus,
@@ -282,7 +284,10 @@ export default function GradeSheets({
   }
   async function create() {
     await save();
-    setSheet(await api("/grade-sheets", {}));
+    const created = await api("/grade-sheets", {});
+    setSheet(created);
+    current.current = created;
+    changed.current = false;
     setShowBatch(false);
     setDirty(false);
     typingRoster.current = false;
@@ -637,6 +642,20 @@ export default function GradeSheets({
     (!catalogMode || !!sheet.assessmentKey);
   return (
     <div className={"sheets-layout" + (sheet ? " sheets-with-paper" : "")}>
+      <ChefTools>
+        {sheet?.rows.length ? <ChefMarks key={JSON.stringify([sheet.id,group,sheet.type,sheet.subjects])}
+          rows={sheet.rows} type={sheet.type} group={group} subjects={sheet.subjects} tickets={!!ticket}
+          busy={busy||rosterLoading} apply={rows=>{edit({rows});setNotice("Проверьте оценки перед сохранением.");}}/> : null}
+        <ChefCreate mode="assessment" groups={availableGroups} busy={busy || rosterLoading}
+          options={(g,t)=>{const found=findPlan(g);return found?assessmentOptions(found,t):[];}}
+          prepare={({group:g,type,subject})=>void act(async()=>{
+            await create();
+            const found=findPlan(g);
+            edit({group:g,type,specialty:found?.specialty||"",subjects:subject?.subjects||[""],assessmentKey:subject?.key||""});
+            if(!subject) setManual(true);
+            await fillGroupRoster();
+          })}/>
+      </ChefTools>
       <aside className="panel sheets-list">
         <Button onClick={() => act(create)} disabled={busy}>
           <Plus size={18} /> Новая ведомость

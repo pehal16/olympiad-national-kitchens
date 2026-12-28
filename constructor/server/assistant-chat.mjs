@@ -1,3 +1,4 @@
+import { cabinetContext, readCabinetResult } from "./assistant-cabinet.mjs";
 import { createHash } from "node:crypto";
 import { cabinetHost } from "../shared/platform-origin.js";
 import express from "express";
@@ -338,8 +339,8 @@ export function registerAssistantChat(
     return save(thread, { ...data, messages }, extra.sources?.map(({ id }) => id));
   }
 
-  async function appendUser(thread, text, data, attachments, uploads) {
-    if (!uploads.length) return append(thread, "user", text, data, { attachments });
+  async function appendUser(thread, text, data, attachments, uploads, flags = {}) {
+    if (!uploads.length) return append(thread, "user", text, data, { attachments, ...flags });
     const sources = uploads.map(({ document }) => ({
       id: document.sourceId, title: document.title, mime: document.mime,
       size: document.size, hash: document.hash,
@@ -350,7 +351,7 @@ export function registerAssistantChat(
       }
       return await append(thread, "user", text, {
         ...data, sourceFiles: [...(thread.sourceFiles || []), ...sources],
-      }, { attachments, sources: sources.map(({ id, title }) => ({ id, title })) });
+      }, { ...flags, attachments, sources: sources.map(({ id, title }) => ({ id, title })) });
     } catch (error) {
       await Promise.allSettled(sources.map(({ id }) => history.dropSource(thread.owner, thread.id, id)));
       throw error;
@@ -691,9 +692,9 @@ export function registerAssistantChat(
       if (provider === "openai") {
         fail(user.role === "owner", "Режим OpenAI доступен только владельцу.", 403);
         fail(openaiOnline(user), "OpenAI сейчас недоступен.", 503);
-        fail(!req.params.illustrationTurn && !incoming.length &&
+        fail(!req.params.illustrationTurn && (!incoming.length || req.body.cabinet) &&
           [undefined, false, "false"].includes(req.body.webSearch),
-          "Для OpenAI отправьте только текст сообщения без поиска и вложений.");
+          "Поиск в интернете и иллюстрации доступны в локальном режиме.");
       }
       const original = req.body?.instruction;
       fail(
@@ -749,14 +750,19 @@ export function registerAssistantChat(
       if (provider === "openai") {
         fail(!thread.clarification && !pending,
           "Завершите уточнение или откройте новый чат для OpenAI.", 409);
-        // One explicitly selected turn only. Never build a local project or file context.
+        const enhanced = req.body.cabinet !== undefined;
+        const cabinet = enhanced ? cabinetContext(thread, incoming, req.body.cabinet, text) : undefined;
+        const saveDraft = enhanced && req.body.saveDraft === "yes";
+        // Old clients still send one isolated text. Do not infer consent from history.
         const job = enqueue({
           actor: user.id,
-          chat: { threadId: thread.id },
-          input: { kind: "chat", intentV2: true, provider, message: text },
+          chat: { threadId: thread.id, saveDraft },
+          input: { kind: "chat", intentV2: true, provider, message: text, ...(cabinet ? { cabinet } : {}) },
         });
         try {
-          const updated = await append(thread, "user", text, { title, pendingId: job.id });
+          const updated = await appendUser(thread, text, {
+            title, pendingId: job.id, ...(incoming.length ? { materials: incoming } : {}),
+          }, incoming.map(d => d.title), uploads, enhanced ? { openai: true } : {});
           resume(job);
           return send(res.status(202), detail(updated));
         } catch (error) {
@@ -1168,7 +1174,47 @@ export function registerAssistantChat(
       const user = ownerOf(job);
       if (!thread || !user) return false;
       if (job.input.provider === "openai") {
-        // The external provider returns plain text only, never an action for the cabinet.
+        if (user.role !== "owner") {
+          await settle(job, "Доступ к OpenAI изменён.");
+          return false;
+        }
+        if (job.input.cabinet && value?.backend === "openai" && value.action === "cabinet") {
+          const answer = readCabinetResult(value.result, job.input.message);
+          if (!answer) {
+            await settle(job, "Ответ OpenAI не прошёл проверку структуры или ключей. Сократите задание или уточните требования. Работа не сохранена.");
+            return false;
+          }
+          const prefix = "OpenAI · " + openAIModel.label + "\n\n";
+          if (!answer.work) {
+            await settle(job, prefix + answer.text, {}, { openai: true, ...(answer.artifact ? {artifact:answer.artifact} : {}) });
+            return false;
+          }
+          const { work, count, data } = answer;
+          const file = assignmentFile(data, assignmentIntent(job.input.message));
+          const lastWork = { ...summaryOfWork(work), action:"create", turnId:job.replyId, instruction:job.input.message };
+          const note = "Заданий — " + count + ", туров — " + work.groups.length + ". Проверьте содержание и ключи перед проведением.";
+          if (!job.chat.saveDraft) {
+            await settle(job, prefix + note, {
+              proposal: {id:id("proposal"), action:"create", work}, lastWork:{...lastWork,state:"draft"},
+            }, { openai:true, ...file });
+            return false;
+          }
+          // Exactly one new private draft. The model cannot choose a project ID,
+          // edit a saved work, publish, share, write marks or invoke a tool.
+          const key = "assistant-openai-create:" + user.id;
+          const projects = store.transaction(() => {
+            const previous = store.request(key, job.id);
+            if (previous) return JSON.parse(previous).map(pid => service.get(user, "project", pid));
+            const result = createAssistantProjects(service, user, work);
+            store.request(key, job.id, result.map(p => p.id));
+            return result;
+          });
+          await settle(job, prefix + "Сохранил личный черновик «" + work.title + "». " + note, {
+            target: links(projects)[0], proposal:null,
+            lastWork:{ ...lastWork, state:"saved", projectId:projects[0].id },
+          }, { openai:true, projects:links(projects), ...file });
+          return false;
+        }
         await settle(job, openaiReply(value, job.input.message));
         return false;
       }

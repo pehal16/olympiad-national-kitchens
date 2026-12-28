@@ -49,6 +49,8 @@ import {
   semesterYear,
 } from "../shared/semester-sheet.mjs";
 import "./semester-sheets.css";
+import {ChefTools} from "./ChefSlot";
+import {ChefCreate,ChefMarks} from "./ChefSheet";
 import { SemesterTransfer } from "./SemesterTransfer";
 import { printSheet } from "./print-sheet";
 import { missingForPublication } from "../shared/sheet-completion.mjs";
@@ -899,6 +901,20 @@ export default function SemesterSheets({
   const cellCount = sheet.subjects.length * sheet.students.length;
   return (
     <div className={"semester-layout" + (expanded ? " semester-expanded" : "")}>
+      <ChefTools>
+        {sheet.students.length>0 && sheet.subjects.length>0 && <ChefMarks
+          key={JSON.stringify([sheet.id,sheet.group,sheet.term,sheet.subjects])}
+          rows={sheet.students} type="semester" group={sheet.group} subjects={sheet.subjects}
+          busy={busy} apply={students=>edit({students})}/>}
+        <ChefCreate mode="semester" groups={options.groups} busy={busy} defaultTerm={sheet.term}
+          prepare={({group,term})=>void run(async()=>{
+            const result=await getTemplate(group,term);
+            await open(result.draft,[],true);
+            setTemplate(result);
+            startSeparate.current=true;
+            setNotice("Подготовлена новая ведомость. Проверьте студентов и предметы.");
+          })}/>
+      </ChefTools>
       <section className="panel semester-editor" aria-busy={busy}>
         <header className="semester-heading">
           <h1>Семестровые ведомости</h1>

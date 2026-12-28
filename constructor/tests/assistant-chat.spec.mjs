@@ -584,7 +584,7 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
       null,
     );
   const paid = { provider: "openai", instruction: "Объясни, что такое обыкновенная дробь." };
-  await t.test("OpenAI requires one owner opt-in and receives only that message", async (t) => {
+  await t.test("OpenAI isolates legacy messages and validates owner-selected memory, uploads and draft creation", async (t) => {
     const endpoint = chats + "/message";
     await call(endpoint, paid, owner, 503);
     await call(worker + "/pulse", paidWorker, null);
@@ -678,6 +678,52 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     assert.equal(next.input.provider, undefined, "subsequent turn returns to the local worker");
     assert.equal(next.input.attachments.length, 1);
     await complete(next, { decision: { action: "answer", text: "Число под чертой дроби." } });
+    const file = new FormData();
+    file.set("provider","openai");
+    file.set("cabinet","recent-files");
+    file.set("saveDraft","yes");
+    file.set("instruction","Создай олимпиаду из одного вопроса по лекции");
+    file.append("lectures", new Blob(["Наибольшее число в ряду 3, 5, 7 равно семи."]), "lecture.txt");
+    await call(thread+"/message",file,owner,202);
+    const author=(await call(worker+"/claim",paidWorker,null)).job;
+    assert.deepEqual(author.input.cabinet.memory,[], "local history and old single-turn requests stay private");
+    assert.match(author.input.cabinet.documents[0],/равно семи/u);
+    assert.doesNotMatch(JSON.stringify(author.input),/lecture.txt|знаменатель/u);
+    const result={kind:"olympiad", text:"Вопрос по ряду чисел.",title:"Ряд чисел",sections:[],
+      rounds:[{title:"Сравнение чисел",minutes:10,questions:[
+        {type:"single_choice",prompt:"Какое число наибольшее?",items:["3","5","7"],targets:[],answer:[2],points:2,explanation:"Семь больше пяти и трёх."}
+      ]}]};
+    const done={decision:{action:"cabinet",backend:"openai",result}};
+    const before=(await call("/projects")).length;
+    await complete(author, done);
+    await complete(author, done);
+    const created=(await call(thread)).messages.at(-1);
+    assert.equal(created.projects?.length,1,created.text);
+    assert.equal((await call("/projects")).length,before+1);
+    const draft=await call("/projects/"+created.projects[0].id);
+    assert.equal(draft.kind,"olympiad");
+    assert.equal(draft.rounds[0].seconds,600);
+    assert.equal(draft.rounds[0].questions[0].key.optionId,"i2");
+    assert.notEqual(draft.id,project.id);
+    for (const v of ["teacher","student","quiz"]) {
+      const dl=await download(thread+"/turns/"+created.id+"/document?variant="+v);
+      assert.equal(dl.status,200);
+      assert.ok((await dl.arrayBuffer()).byteLength>500);
+    }
+    await call(thread+"/message",{...paid,cabinet:"recent",instruction:"А теперь в формате экзамена"},owner,202);
+    const follow=(await call(worker+"/claim",paidWorker,null)).job;
+    assert.equal(follow.input.cabinet.memory.length,2);
+    assert.match(follow.input.cabinet.memory.at(-1).text,/Какое число наибольшее/u);
+    assert.deepEqual(follow.input.cabinet.documents,[]);
+    await complete(follow,{decision:{...done.decision,result:{...result,kind:"exam"}}});
+    assert.equal((await call(thread)).proposal.action,"create");
+    assert.equal((await call("/projects")).length,before+1,"preview does not create");
+    await call(thread+"/message",{...paid,cabinet:"fresh-files"},owner,202);
+    const fresh=(await call(worker+"/claim",paidWorker,null)).job;
+    assert.deepEqual(fresh.input.cabinet.memory,[]);
+    assert.equal(fresh.input.cabinet.documents.length,1);
+    await complete(fresh,{decision:{...done.decision,result:{...result,kind:"publish"}}});
+    assert.match((await call(thread)).messages.at(-1).text,/не прошёл проверку/u);
     await call(thread, {}, owner, 200, "DELETE");
   });
   const original = "Подготовь один вопрос для зачёта";

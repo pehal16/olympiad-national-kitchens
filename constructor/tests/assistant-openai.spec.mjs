@@ -89,6 +89,30 @@ test("each explicit job sends only its text, with no storage, redirect, tools or
   assert.ok(!params.body.includes("private_"));
 });
 
+test("enhanced requests keep a strict response schema and context allowlist", async t=>{
+  const {options, runtime, provisionFixture}=scenario(t);
+  provisionFixture();
+  const calls=[];
+  const result={kind:"reply",title:"",text:"Ньютон.",rounds:[],sections:[]};
+  options.request=async (_,params)=>{
+    calls.push(JSON.parse(params.body));
+    return Response.json(output(JSON.stringify(result)));
+  };
+  const ai=openAIChat(options);
+  const cabinet={memory:[{role:"user",text:"О физике"}],documents:["Текст лекции"]};
+  for (const extra of [{scope:{}},{memory:[{role:"user",text:"Урок",private:true}]}])
+    assert.equal((await ai.answer({...input,cabinet:{...cabinet,...extra}},runtime())).reason,"invalid");
+  assert.equal((await ai.answer({...input,cabinet:{...cabinet,documents:["Bearer "+"q".repeat(25)]}},runtime())).reason,"blocked");
+  const job=runtime();
+  assert.deepEqual(await ai.answer({...input,cabinet},job),{backend:"openai",action:"cabinet",result});
+  assert.equal((await ai.answer({...input,cabinet},job)).reason,"busy");
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].text.format.strict,true);
+  assert.equal(calls[0].store,false);
+  assert.equal(calls[0].tools,undefined);
+  assert.deepEqual(JSON.parse(calls[0].input),{...cabinet,request:input.message.trim()});
+});
+
 test("billing, connectivity, incomplete answers, and cancellation never replay or copy provider errors", async (t) => {
   const { options, runtime, provisionFixture } = scenario(t);
   provisionFixture();

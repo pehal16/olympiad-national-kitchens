@@ -195,19 +195,26 @@ function Draft({
 }
 
 export default function AssistantChat({
+  embedded = false,
+  initialMessage = "",
   initialProject,
   onOpen,
 }: {
   initialProject: string;
+  embedded?: boolean;
+  initialMessage?: string;
   onOpen: (id: string) => void;
 }) {
-  const initialThread =
+  const initialThread = embedded ? "" :
     new URLSearchParams(location.search).get("thread") || "";
   const [thread, setThread] = useState<Thread | null>(null);
   const [threads, setThreads] = useState<Link[]>([]);
   const [projects, setProjects] = useState<Link[]>([]);
   const [selected, setSelected] = useState(initialProject);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage);
+  const [remember, setRemember] = useState(true);
+  const [useMaterials, setUseMaterials] = useState(false);
+  const [saveDraft, setSaveDraft] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<boolean | null>(null);
   const [qwenOnline, setQwenOnline] = useState(false);
@@ -233,6 +240,7 @@ export default function AssistantChat({
   const composer = useRef<HTMLTextAreaElement>(null);
 
   function setAddress(id: string) {
+    if (embedded) return;
     const url = new URL(location.href);
     url.searchParams.set("view", "chat");
     if (id) url.searchParams.set("thread", id);
@@ -399,7 +407,7 @@ export default function AssistantChat({
       loading ||
       isWorking ||
       !status ||
-      (askOpenAI && (!openaiOnline || shortcut !== undefined || files.length || thread?.pending)) ||
+      (askOpenAI && (!openaiOnline || shortcut !== undefined || thread?.pending)) ||
       (!instruction.trim() && !files.length)
     )
       return;
@@ -410,7 +418,9 @@ export default function AssistantChat({
     form.set("instruction", instruction);
     if (askOpenAI) {
       form.set("provider", "openai");
-      setAskOpenAI(false);
+      form.set("cabinet", (remember ? "recent" : "fresh") + (files.length || (useMaterials && thread?.materials?.length) ? "-files" : ""));
+      if (saveDraft) form.set("saveDraft", "yes");
+      for (const file of files) form.append("lectures", file);
     } else {
       form.set("projectId", selected);
       if (qwenOnline) {
@@ -425,6 +435,7 @@ export default function AssistantChat({
       );
       setMessage("");
       setFiles([]);
+      setUseMaterials(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -574,7 +585,7 @@ export default function AssistantChat({
   };
 
   return (
-    <div className="chat-layout">
+    <div className={embedded ? "chat-layout chat-docked" : "chat-layout"}>
       <aside className="chat-sidebar">
         <div className="chat-sidebar-top">
           <Button
@@ -705,11 +716,18 @@ export default function AssistantChat({
             <p role="status">Открываем чат…</p>
           ) : !thread?.messages.length ? (
             <div className="chat-welcome">
-              <h2>Чем помочь?</h2>
+              <h2>{embedded ? "Что подготовить?" : "Чем помочь?"}</h2>
               <p>
                 Задайте вопрос, продолжите разговор или прикрепите материалы для работы.
               </p>
               <div className="chat-suggestions">
+                {openaiOnline && <Button onClick={() => {
+                  setAskOpenAI(true);
+                  setWebSearch(false);
+                  setUseMaterials(false);
+                  if (!message) setMessage("Создай олимпиаду из двух туров с тестом и заданием на соответствие по теме ");
+                  composer.current?.focus();
+                }}>Олимпиада с OpenAI</Button>}
                 <Button
                   onClick={() =>
                     suggestion(
@@ -1007,10 +1025,18 @@ export default function AssistantChat({
           }}
         >
           {askOpenAI ? (
-            <p id="chat-openai-notice" className="chat-openai-notice" role="status">
+            <div id="chat-openai-notice" className="chat-openai-notice">
               <strong>Платный ответ {openAIModel.label}.</strong>{" "}
-              В OpenAI уйдёт только это сообщение. Не указывайте персональные данные.
-            </p>
+              {files.length ? "В OpenAI уйдут запрос и текст новых файлов." : "В OpenAI уйдёт запрос."} Не указывайте личные данные.
+              <div className="chat-openai-controls">
+                <label><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Учитывать до 12 реплик OpenAI этого чата</label>
+                <label><input type="checkbox" checked={saveDraft} onChange={e => setSaveDraft(e.target.checked)} />Созданную работу сохранить новым черновиком</label>
+                {!files.length && !!thread?.materials?.length && (
+                  <label><input type="checkbox" checked={useMaterials} onChange={e => setUseMaterials(e.target.checked)} />
+                    Передать текст файлов из чата ({thread.materials.join(", ")})</label>
+                )}
+              </div>
+            </div>
           ) : (
             <label className="chat-target">
               <span>Работа для чата</span>
@@ -1089,21 +1115,18 @@ export default function AssistantChat({
             <input
               type="file"
               hidden
-              disabled={askOpenAI}
               ref={fileInput}
               multiple
-              accept={sourceFilesOnline ? ".xlsx,.pdf,.png,.jpg,.jpeg,.docx,.txt,.md" : ".pdf,.docx,.txt,.md"}
+              accept={askOpenAI ? ".xlsx,.pdf,.docx,.txt,.md" : sourceFilesOnline ? ".xlsx,.pdf,.png,.jpg,.jpeg,.docx,.txt,.md" : ".pdf,.docx,.txt,.md"}
               onChange={(event) => attach(event.target.files)}
             />
-            {!askOpenAI && (
               <Button
-                title={sourceFilesOnline ? "Excel, Word, PDF, PNG, JPG, TXT или MD" : "PDF, DOCX, TXT или MD"}
+                title={askOpenAI ? "Текст документов до 60 000 символов, без сканов и личных данных" : sourceFilesOnline ? "Excel, Word, PDF, PNG, JPG, TXT или MD" : "PDF, DOCX, TXT или MD"}
                 disabled={busy || loading || isWorking}
                 onClick={() => fileInput.current?.click()}
               >
                 <Paperclip size={17} /> Прикрепить файлы
               </Button>
-            )}
             {!askOpenAI && (files.length > 0 || Boolean(thread?.materials?.length)) && !message.trim() && !isWorking && (
               <Button disabled={busy || loading}
                 onClick={() => suggestion("Составь банк из 10 заданий по всем загруженным материалам. Перепроверь каждое задание.")}>
@@ -1146,17 +1169,16 @@ export default function AssistantChat({
                 className={askOpenAI ? "button chat-web-active" : "button"}
                 aria-pressed={askOpenAI}
                 title={
-                  files.length
-                    ? "Уберите вложения для отправки в OpenAI"
-                    : thread?.pending
+                  thread?.pending
                       ? "Завершите текущий запрос"
                       : askOpenAI
                         ? "Вернуться к локальному помощнику"
                         : "Платный ответ " + openAIModel.label + " на одно сообщение"
                 }
-                disabled={busy || loading || Boolean(thread?.pending) || files.length > 0}
+                disabled={busy || loading || Boolean(thread?.pending)}
                 onClick={() => {
                   setWebSearch(false);
+                  setUseMaterials(false);
                   setAskOpenAI(!askOpenAI);
                   composer.current?.focus();
                 }}

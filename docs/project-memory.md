@@ -2,7 +2,14 @@
 
 Last updated: 2026-12-28
 
-## Optional OpenAI text pilot (2026-12-28)
+## Cabinet helper and OpenAI authoring (2026-12-28)
+
+- The signed-in cabinet includes Поварёнок, a guide with permission-aware links, docked chat and local worksheet tools. The editor prepares an assessment, semester register or scholarship list with existing roster and curriculum code. Marks and tickets are supplied by the teacher, parsed locally, previewed against the current roster and applied explicitly to the current draft. The helper never decides grades, publishes a sheet or forwards editor state to a model.
+- The owner explicitly selects OpenAI per turn. Only enhanced OpenAI exchanges from this thread are eligible for context (12 messages, 32,000 characters). The owner can omit them. Newly attached source text is indicated before sending. Reusing previously attached files requires opting in separately. Maximum 5 files and 60,000 characters total. Scans stay on the local route. Keep personal information out of external requests. Pattern checks cannot identify every instance of personal data.
+- Install both openai-chat.mjs and openai-cabinet.mjs in the iRU worker together. Original files and history stay in the existing local history store. The Responses API receives selected text, with store disabled and no tool access. Enhanced structured responses have a 16,000 output-token ceiling and use the same local reservation limits as the pilot. Legacy requests keep the isolated text protocol.
+- Server validation rebuilds supported questions and answer keys. A test, multi-round olympiad or exam (test with assessment rounds) becomes a new private project when the save checkbox is enabled. Otherwise use the existing preview/apply path. Word and offline HTML use the same assignment. Edits requested through this mode produce a new version without overwriting the original. The teacher reviews the substance, answer keys and suitability before conducting a session. No automated pedagogical approval is implied.
+
+## Optional OpenAI text pilot (2026-12-28, legacy clients)
 
 - The owner can explicitly select OpenAI for one text message only when the connected iRU worker advertises the capability. The next message defaults to local processing. The cabinet checks the owner again before dispatch. Existing teachers, files, project actions, web search, Ollama and Qwen remain local to their existing routes.
 - The worker reads OPENAI_API_KEY only from its dedicated ignored .env.openai.local alongside the installed worker at startup. A Git update does not update the installed app. Do not include credentials in a deployment, the cabinet, client bundle, command arguments, test fixtures or logs. After an authorized local credential change restart the worker task and check readiness. A heartbeat does not prove billing or model access.

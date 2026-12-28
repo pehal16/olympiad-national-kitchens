@@ -1,3 +1,4 @@
+import Chef from "./Chef";
 import {
   useState,
   useEffect,
@@ -300,6 +301,7 @@ function AdminApp() {
           </IconButton>
         </div>
       </header>
+      <Chef key={user.id} view={view} project={key} canPeople={canInvite || canRecover} navigate={navigate}>
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
@@ -595,6 +597,7 @@ function AdminApp() {
         {view === "settings" && <SettingsPage user={user} />}
         {view === "system" && (managesTeachers ? <Suspense fallback={<p>Проверяем систему…</p>}><SystemStatus /></Suspense> : <p>Раздел доступен только владельцу платформы.</p>)}
       </main>
+      </Chef>
       {creating && (
         <Modal title="Создать проект" onClose={() => setCreating(false)}>
           <Input label="Название" value={title} onChange={setTitle} autoFocus />

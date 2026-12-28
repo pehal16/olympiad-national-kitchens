@@ -1,3 +1,4 @@
+import { cabinetFormat, cabinetInput, cabinetInstructions } from "./openai-cabinet.mjs";
 import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -50,7 +51,7 @@ function reserve(file, jobId, now) {
   }
 }
 
-function parseResponse(data, message) {
+function parseResponse(data, message, enhanced) {
   if (data?.status !== "completed" || !Array.isArray(data.output))
     return unavailable("invalid");
   const texts = [];
@@ -60,6 +61,13 @@ function parseResponse(data, message) {
       if (part.type === "refusal") return unavailable("blocked");
       if (part.type === "output_text" && typeof part.text === "string") texts.push(part.text);
     }
+  }
+  if (enhanced) {
+    try {
+      const raw = texts.join("");
+      if (raw.length > 70000) return unavailable("invalid");
+      return { action: "cabinet", backend: "openai", result: JSON.parse(raw) };
+    } catch { return unavailable("invalid"); }
   }
   const text = readConversationText(texts.join("\n\n"), message);
   return text && text.length <= maxChatAnswer - 64
@@ -79,13 +87,15 @@ export function openAIChat({
     if (runtime.signal.aborted) return null;
     const message = typeof input.message === "string" ? input.message.trim() : "";
     const jobId = runtime.job.id;
-    if (input.provider !== "openai" || input.kind !== "chat" || input.intentV2 !== true ||
-        Object.keys(input).length !== 4 || typeof jobId !== "string" || !jobId || jobId.length > 100 ||
+    const enhanced = Object.hasOwn(input, "cabinet");
+    const payload = enhanced ? cabinetInput(message, input.cabinet) : message;
+    if (!payload || input.provider !== "openai" || input.kind !== "chat" || input.intentV2 !== true ||
+        Object.keys(input).length !== (enhanced ? 5 : 4) || typeof jobId !== "string" || !jobId || jobId.length > 100 ||
         !message || message.length > maxChatMessage) return unavailable("invalid");
-    if (/\bsk-[a-zA-Z0-9_-]{20,}|\bBearer\s+[a-zA-Z0-9._-]{16,}/i.test(message))
+    if (/\bsk-[a-zA-Z0-9_-]{20,}|\bBearer\s+[a-zA-Z0-9._-]{16,}/i.test(payload))
       return unavailable("blocked");
     runtime.setStage("generate");
-    const timeout = Math.min(90_000, runtime.deadline - Date.now());
+    const timeout = Math.min(enhanced ? 180_000 : 90_000, runtime.deadline - Date.now());
     if (timeout < 1000) return unavailable("timeout");
     const signal = AbortSignal.any([runtime.signal, AbortSignal.timeout(timeout)]);
     try {
@@ -97,8 +107,10 @@ export function openAIChat({
         redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: JSON.stringify({
-          model: openAIModel.id, instructions, input: message, store: false,
-          reasoning: { effort: "medium" }, max_output_tokens: 4000,
+          model: openAIModel.id, instructions: enhanced ? cabinetInstructions : instructions,
+          input: payload, store: false, reasoning: { effort: "medium" },
+          max_output_tokens: enhanced ? 16000 : 4000,
+          ...(enhanced ? { text: { format: cabinetFormat } } : {}),
         }),
       });
       if (runtime.signal.aborted) return null;
@@ -109,7 +121,7 @@ export function openAIChat({
         return unavailable(data?.error?.code === "insufficient_quota" ? "quota" : "busy");
       }
       if (!response.ok) return unavailable(response.status >= 500 ? "busy" : "invalid");
-      const result = parseResponse(await response.json(), message);
+      const result = parseResponse(await response.json(), message, enhanced);
       return runtime.signal.aborted ? null : result;
     } catch {
       if (runtime.signal.aborted) return null;

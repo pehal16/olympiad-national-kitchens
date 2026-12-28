@@ -614,7 +614,8 @@ export function registerAssistant(
         });
       });
       fail(
-        req.body?.provider !== "openai" || !req.files?.length,
+        req.body?.provider !== "openai" || !req.files?.length ||
+          (req.user?.role === "owner" && ["recent-files","fresh-files"].includes(req.body?.cabinet)),
         "Для OpenAI отправьте только текст сообщения без вложений.",
       );
       for (const file of req.files || [])
