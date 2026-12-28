@@ -21,7 +21,7 @@ import {
   loadTotals,
   months,
   periodMonths,
-  problems,
+  reviewReport,
   reportTables,
   results,
   special,
@@ -406,7 +406,13 @@ export default function TeacherReports({
   const totals = loadTotals(
     book.hours.filter((r) => annual || r.term === term),
   );
-  const problemsList = problems(book, mode, term);
+  const {errors: problemsList, warnings} = reviewReport(book, mode, term);
+  const draftNotice = !problemsList.length && warnings.length > 0 && (
+    <p className="tr-warning" role="status">
+      {warnings[0]} Можно скачать черновик для печати. Проценты рассчитаны от численности
+      группы, а если она не указана — по внесённым результатам.
+    </p>
+  );
   const monthly = reportTables(book, "term", term)[0];
   const footer = "footer" in monthly ? monthly.footer : [];
   const plan = reportPlan(year, group, term);
@@ -486,9 +492,14 @@ export default function TeacherReports({
     setPick(false);
   }
   async function exportWord(both = false) {
-    if (problemsList.length) {
-      setError(problemsList[0]);
-      return;
+    let draft = false;
+    for (const part of both ? [1, 2] : [term]) {
+      const review = reviewReport(book, mode, part);
+      if (review.errors.length) {
+        setError((both ? part + " семестр. " : "") + review.errors[0]);
+        return;
+      }
+      if (review.warnings.length) draft = true;
     }
     await save();
     const active = current.current!;
@@ -511,6 +522,7 @@ export default function TeacherReports({
         fullYear(year) +
         (active.title.trim() ? " — " + active.title.trim().replace(/[\\/:*?"<>|]/g, "-") : "") +
         (annual ? "" : both ? " — оба семестра" : " — " + term + " семестр") +
+        (draft ? " — черновик" : "") +
         ".docx",
     );
   }
@@ -536,7 +548,7 @@ export default function TeacherReports({
         onClick={() => run(exportWord)}
       >
         <Download size={16} />
-        Скачать Word
+        {graded && warnings.length ? "Черновик для печати (Word)" : "Скачать Word"}
       </Button>
     </>
   );
@@ -837,6 +849,7 @@ export default function TeacherReports({
                     </>
                   )}
                 </div>
+                {draftNotice}
                 <div className="tr-scroll">
                   <table aria-label={labels[mode]}>
                     <thead>
@@ -1221,6 +1234,7 @@ export default function TeacherReports({
           onClose={() => setPreview(false)}
         >
           <Preview book={book} mode={mode} term={term} />
+          {draftNotice}
           {alerts}
           <div className="tr-actions">
             {!annual && data.some((r) => r.term !== term) && (
@@ -1241,7 +1255,7 @@ export default function TeacherReports({
               onClick={() => run(exportWord)}
             >
               <Download size={16} />
-              Скачать Word
+              {graded && warnings.length ? "Черновик для печати (Word)" : "Скачать Word"}
             </Button>
           </div>
         </Modal>

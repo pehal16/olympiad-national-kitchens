@@ -9,6 +9,7 @@ import { createApp, API } from "../server/index.mjs";
 import { exportSemesterWorkbook } from "../server/semester-export.mjs";
 import { inspectSemesterWorkbook } from "../server/semester-import.mjs";
 import { semesterTransfer } from "../server/semester-transfer.mjs";
+import { missingForPublication } from "../shared/sheet-completion.mjs";
 import {
   blankSemester,
   currentSemesterPeriod,
@@ -74,8 +75,14 @@ test("semester metrics track explicit grades, missing results, and known attenda
   const draft = structuredClone(example);
   draft.students[0].marks[0] = "";
   draft.students[0].unexcused = null;
-  assert.equal(semesterSummary(draft).groupPassRate, null);
-  assert.equal(semesterSummary(draft).attendanceRate, null);
+  draft.students[0].excused = 15;
+  const partial = semesterSummary(draft);
+  assert.equal(partial.gradedRows, 2);
+  assert.equal(partial.groupPassRate, 1 / 2);
+  assert.equal(partial.groupQualityRate, 1 / 2);
+  assert.equal(partial.attendanceRows, 2);
+  assert.equal(partial.attendanceRate, 1 - 6 / 60);
+  assert.equal(partial.students[0].missed, null);
   assert.equal(semesterSummary({ ...example, hours: 1 }).attendanceRate, null);
   assert.deepEqual(
     readSemesterPaste("5\t\tосв.\r\nн/а\tзачтено\t3\r\n", 2, 3),
@@ -125,6 +132,57 @@ test("Н/А is a recorded non-numeric result in paste, semester transfer and the
   assert.equal(inspected.tabs[0].draft.students[0].marks[0], "н/а");
 });
 
+test("blank rows stay blank while completed students and individual subjects contribute to the Excel results", async () => {
+  const draft = structuredClone(example);
+  draft.students[0].marks = ["", "", ""];
+  draft.students[0].unexcused = null;
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await exportSemesterWorkbook(draft));
+  const page = book.getWorksheet("Ведомость");
+  const totals = book.getWorksheet("Показатели");
+  assert.equal(page.getCell("C8").value, null);
+  assert.equal(page.getCell("N8").result, undefined);
+  assert.match(page.getCell("N8").formula, /^IF\(COUNTBLANK\(C8:E8\)>0,"",/u);
+  assert.equal(page.getCell("N9").result, 0);
+  assert.equal(page.getCell("N10").result, 1);
+  assert.equal(totals.getCell("B2").result, 3);
+  assert.equal(totals.getCell("H4").formula, "COUNT('Ведомость'!N8:N10)");
+  assert.equal(totals.getCell("H4").result, 2);
+  assert.match(totals.getCell("B4").formula, /B3\/H4/u);
+  assert.equal(totals.getCell("B4").result, 0.5);
+  assert.equal(totals.getCell("B5").result, 0.5);
+  assert.equal(totals.getCell("B6").result, 3);
+  assert.equal(totals.getCell("H5").formula, "COUNT('Ведомость'!M8:M10)");
+  assert.equal(totals.getCell("H5").result, 0);
+  assert.match(totals.getCell("B7").formula, /B8\*H5/u);
+  assert.equal(totals.getCell("B7").result, undefined);
+  assert.match(page.getCell("A19").text, /2 из 3/u);
+  assert.equal(page.getCell("E19").result, 0.5);
+  assert.equal(page.getCell("E20").result, 0.5);
+
+  // No complete student row yet, but individual marks must still be useful.
+  draft.students[1].marks = ["3", "", ""];
+  draft.students[2].marks = ["5", "", ""];
+  const stats = semesterSummary(draft);
+  assert.equal(stats.gradedRows, 0);
+  assert.equal(stats.groupPassRate, null);
+  assert.equal(stats.groupQualityRate, null);
+  assert.equal(stats.grades.average, 4);
+  assert.equal(stats.subjects[0].passRate, 1);
+  assert.equal(stats.subjects[0].qualityRate, 0.5);
+  const early = new ExcelJS.Workbook();
+  await early.xlsx.load(await exportSemesterWorkbook(draft));
+  const summary = early.getWorksheet("Показатели");
+  assert.equal(summary.getCell("H4").result, 0);
+  assert.equal(summary.getCell("B4").result, undefined);
+  assert.equal(summary.getCell("B5").result, undefined);
+  assert.equal(summary.getCell("B13").result, 4);
+  assert.equal(summary.getCell("N15").result, 1);
+  assert.equal(summary.getCell("O15").result, 0.5);
+  assert.equal(summary.getCell("N16").result, undefined);
+  assert.match(early.getWorksheet("Ведомость").getCell("A19").text, /0 из 3/u);
+});
+
 test("Excel export uses a printable register and leaves both attendance columns empty", async () => {
   const buffer = await exportSemesterWorkbook(example);
   const book = new ExcelJS.Workbook();
@@ -159,6 +217,8 @@ test("Excel export uses a printable register and leaves both attendance columns 
   const totals = book.getWorksheet("Показатели");
   assert.equal(totals.views[0].ySplit || 0, 0);
   assert.equal(totals.getCell("B4").result, 2 / 3);
+  assert.equal(totals.getCell("H4").result, 3);
+  assert.equal(sheet.getCell("A19").text, "Успеваемость группы, %");
   assert.match(totals.getCell("B4").formula, /COUNTBLANK/u);
   assert.equal(totals.getCell("B7").result, undefined);
   assert.equal(totals.getCell("B9").result, undefined);
@@ -400,8 +460,23 @@ test("the semester cabinet checks authentication, ownership, revision, file uplo
   assert.equal(inspected.status, 200);
   assert.equal((await inspected.json()).data.tabs[0].draft.students.length, 3);
   assert.equal((await (await call("", teacher)).json()).data.length, 1);
-  const second = (await (await call("", teacher, "POST", { ...example, label: "Отделение 2" })).json()).data;
+  const draft = structuredClone(example);
+  draft.students[0].marks[0] = "";
+  draft.students[1].excused = null;
+  const second = (await (await call("", teacher, "POST", {
+    ...draft, label: "Отделение 2", hours: null, start: "", end: "",
+  })).json()).data;
   assert.notEqual(second.id, saved.id);
+  assert.ok(missingForPublication("semester", second).length);
+  const print = await call(`/${second.id}/xlsx?revision=${second.revision}`, teacher);
+  assert.equal(print.status, 200);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await print.arrayBuffer());
+  assert.equal(workbook.getWorksheet("Показатели").getCell("B4").result, 0.5);
+  const reopened = (await (await call("/" + second.id, teacher)).json()).data;
+  assert.ok(!reopened.published);
+  assert.equal(reopened.students[0].marks[0], "");
+  assert.equal(reopened.hours, null);
   const entries = (await (await call("", teacher)).json()).data;
   assert.equal(entries.length, 2);
   assert.equal(entries.find(s => s.id === second.id).label, "Отделение 2");

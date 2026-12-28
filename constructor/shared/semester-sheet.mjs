@@ -176,7 +176,8 @@ export function resultCounts(marks) {
 }
 
 export function semesterSummary(sheet) {
-  let passedStudents = 0,
+  let gradedRows = 0,
+    passedStudents = 0,
     qualityStudents = 0,
     failingStudents = 0,
     reviewStudents = 0;
@@ -188,18 +189,28 @@ export function semesterSummary(sheet) {
     const { counts, passing, quality } = result;
     const failed = counts["2"] + counts["н/зач."] > 0;
     const review = counts["н/а"] + counts["н/я"] + counts["н/д"] > 0;
-    const complete = !counts[""] && passing > 0 && !failed && !review;
+    // A recorded failure or Н/А counts in the denominator. A blank does not.
+    const graded =
+      sheet.subjects.length > 0 &&
+      student.marks.length === sheet.subjects.length &&
+      !counts[""];
+    if (graded) gradedRows++;
+    const complete = graded && passing > 0 && !failed && !review;
     const strong = complete && quality > 0 && !counts["3"];
     if (complete) passedStudents++;
     if (strong) qualityStudents++;
     if (failed) failingStudents++;
     if (review || counts[""]) reviewStudents++;
-    const attendance = student.excused !== null && student.unexcused !== null;
-    if (attendance) attendanceRows++;
-    excused += student.excused ?? 0;
-    unexcused += student.unexcused ?? 0;
+    const attendance =
+      Number.isFinite(student.excused) && Number.isFinite(student.unexcused);
+    if (attendance) {
+      attendanceRows++;
+      excused += student.excused;
+      unexcused += student.unexcused;
+    }
     return {
       ...result,
+      graded,
       complete,
       strong,
       failed,
@@ -211,28 +222,29 @@ export function semesterSummary(sheet) {
     sheet.students.flatMap((student) => student.marks),
   );
   const total = sheet.students.length;
-  const records = total > 0 && sheet.subjects.length > 0 && !grades.counts[""];
   const hoursConsistent =
-    sheet.hours > 0 && students.every((row) => row.missed <= sheet.hours);
+    sheet.hours > 0 &&
+    students.every((row) => row.missed === null || row.missed <= sheet.hours);
   return {
     students,
     grades,
     total,
+    gradedRows,
     passedStudents,
     qualityStudents,
     failingStudents,
     reviewStudents,
-    groupPassRate: records ? passedStudents / total : null,
-    groupQualityRate: records ? qualityStudents / total : null,
+    groupPassRate: gradedRows ? passedStudents / gradedRows : null,
+    groupQualityRate: gradedRows ? qualityStudents / gradedRows : null,
     subjects: sheet.subjects.map((_, index) =>
       resultCounts(sheet.students.map((student) => student.marks[index])),
     ),
     attendanceRows,
-    excused,
-    unexcused,
+    excused: attendanceRows ? excused : null,
+    unexcused: attendanceRows ? unexcused : null,
     attendanceRate:
-      total > 0 && attendanceRows === total && hoursConsistent
-        ? 1 - (excused + unexcused) / (sheet.hours * total)
+      attendanceRows && hoursConsistent
+        ? 1 - (excused + unexcused) / (sheet.hours * attendanceRows)
         : null,
   };
 }

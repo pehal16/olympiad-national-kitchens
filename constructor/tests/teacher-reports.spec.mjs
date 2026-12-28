@@ -15,6 +15,7 @@ import {
   annualRows,
   reportTables,
   problems,
+  reviewReport,
 } from "../shared/teacher-reports.mjs";
 import { exportReport, validateReport } from "../server/teacher-reports.mjs";
 const setupBook = () => {
@@ -114,15 +115,44 @@ test("student performance percentages use the whole class, keep unclassified res
   assert.equal(results(r).missing, 3);
   assert.equal(r.best, "Иванов А.Б., Петров А.Б.");
   assert.equal(r.absent, "Никитин А.Б.");
-  assert.throws(
-    () => exportReport({ ...b, grades: [r] }, "grades", 1),
-    /не распределено/u,
-  );
+  assert.equal(results(r).recorded, 4);
+  assert.equal(results(r).quality, "28,6");
+  const draft = { ...b, grades: [r] };
+  assert.deepEqual(problems(draft, "grades", 1), []);
+  assert.match(reviewReport(draft, "grades", 1).warnings[0], /учтено 4 из 7/u);
+  const xml = strFromU8(unzipSync(exportReport(draft, "grades", 1))["word/document.xml"]);
+  assert.match(xml, /28,6/u);
+  assert.match(xml, /Никитин/u);
   assert.equal(
     results({ ...r, total: 16, counts: [0, 5, 10, 1, 0] }).quality,
     "68,8",
   );
 });
+test("partial reports print on either semester without converting blanks to results", () => {
+  const book = setupBook();
+  const row = book.grades[1];
+  row.total = 15;
+  assert.equal(results(row).missing, 1);
+  assert.equal(results(row).pass, "80");
+  const xml = term => strFromU8(unzipSync(exportReport(book, "grades", term))["word/document.xml"]);
+  assert.match(xml(0), /85,7/u);
+  assert.match(xml(0), /60/u);
+  assert.match(xml(2), /80/u);
+  row.total = 0;
+  assert.equal(results(row).pass, "85,7");
+  assert.equal(results(row).cells[1], "");
+  assert.ok(reviewReport(book, "grades", 2).warnings.length);
+  assert.match(xml(2), /85,7/u);
+  row.total = 13;
+  assert.throws(() => xml(0), /лишних оценок/u);
+  row.counts.fill(0);
+  assert.equal(results(row).pass, "");
+  assert.equal(results(row).quality, "");
+  assert.ok(xml(2));
+  book.grades.pop();
+  assert.throws(() => xml(0), /Добавьте хотя бы одну строку/u);
+});
+
 test("Н/А in either source fills the report's non-attested column by name", () => {
   for (const grade of ["unattested", "н/а", "Н/А"]) {
     const line = gradesLine(1, "Группа", "Предмет", [
@@ -284,4 +314,16 @@ test("report data is scoped by teacher and year, with conflict protection and ch
   assert.ok(
     unzipSync(new Uint8Array(await file.arrayBuffer()))["word/document.xml"],
   );
+  b.grades[0].total = 15;
+  const partial = await call(teacher, "/2026", { ...b, revision: 1 });
+  assert.equal(partial.status, 200);
+  for (const term of [0, 1]) {
+    const path = "/2026/docx?mode=grades&term=" + term + "&revision=";
+    assert.equal((await call(teacher, path + 1)).status, 409);
+    assert.equal((await call(owner, path + 2)).status, 404);
+    const exported = await call(teacher, path + 2);
+    assert.equal(exported.status, 200);
+    const xml = strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))["word/document.xml"]);
+    assert.match(xml, /80/u);
+  }
 });

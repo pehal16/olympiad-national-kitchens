@@ -75,16 +75,21 @@ export function results(row) {
   const [two, three, four, five, na] = row.counts;
   const quality = four + five,
     pass = quality + three;
+  const recorded = sum(row.counts);
+  // Official percentages use the class size. While it is unknown, show a
+  // provisional calculation without writing an invented size into the form.
+  const base = row.total || recorded;
   const pct = (n) =>
-    row.total ? display(Math.round((1000 * n) / row.total) / 10) : "";
-  const pair = (n) => [n, pct(n)];
+    recorded && recorded <= base ? display(Math.round((1000 * n) / base) / 10) : "";
+  const pair = (n) => [recorded ? n : "", pct(n)];
   return {
-    missing: row.total - sum(row.counts),
+    recorded,
+    missing: row.total ? row.total - recorded : 0,
     quality: pct(quality),
     pass: pct(pass),
     cells: [
       row.group,
-      row.total,
+      row.total || "",
       row.subject,
       ...pair(two),
       ...pair(three),
@@ -244,34 +249,31 @@ export function reportTables(book, mode, term) {
     },
   ];
 }
-export function problems(book, mode, term) {
+export function reviewReport(book, mode, term) {
   const rows = (mode === "grades" ? book.grades : book.hours).filter(
     (r) => mode === "year" || r.term === term,
   );
-  if (!rows.length) return ["Добавьте хотя бы одну строку."];
-  const issues = [];
-  if (!book.teacher.trim()) issues.push("Укажите ФИО преподавателя.");
+  const errors = [], warnings = [];
+  if (!rows.length) return { errors: ["Добавьте хотя бы одну строку."], warnings };
+  const incomplete = mode === "grades" ? warnings : errors;
+  if (!book.teacher.trim()) incomplete.push("Укажите ФИО преподавателя.");
   for (const [i, r] of rows.entries()) {
     const label = (r.group || "Строка " + (i + 1)) + " " + r.subject;
     if (!r.subject.trim() || (!r.group.trim() && !r.category))
-      issues.push("Заполните группу и предмет в строке " + (i + 1) + ".");
+      incomplete.push("Заполните группу и предмет в строке " + (i + 1) + ".");
     if (mode === "grades") {
-      const { missing } = results(r);
-      if (!r.total || missing)
-        issues.push(
-          label +
-            " — " +
-            (!r.total
-              ? "нет численности"
-              : missing > 0
-                ? "не распределено " + missing
-                : "лишних оценок " + -missing) +
-            ".",
-        );
+      const { recorded, missing } = results(r);
+      if (missing < 0) errors.push(label + " — лишних оценок " + -missing + ".");
+      else if (!r.total) warnings.push(label + " — укажите численность группы.");
+      else if (missing) warnings.push(label + " — учтено " + recorded + " из " + r.total + ".");
     } else if (r.months.some(([fact, , sub]) => sub > (fact ?? 0)))
-      issues.push(
+      errors.push(
         label + " — часы по замене превышают фактически проведённые.",
       );
   }
-  return issues;
+  return { errors, warnings };
+}
+
+export function problems(book, mode, term) {
+  return reviewReport(book, mode, term).errors;
 }

@@ -290,10 +290,11 @@ export async function exportSemesterWorkbook(sheet) {
       stats.missed,
     );
     const pass = [3, 4, 5].map((mark) => `${countCols[mark]}${r}`).join("+");
+    // COUNT on this hidden column must include a recorded zero but skip a draft row.
     formula(
       cell(9),
-      `IF(AND(COUNTBLANK(${range})=0,${pass}+COUNTIF(${range},"зачт.")>0,${countCols["2"]}${r}+COUNTIF(${range},"н/*")=0),1,0)`,
-      Number(stats.complete),
+      `IF(COUNTBLANK(${range})>0,"",IF(AND(${pass}+COUNTIF(${range},"зачт.")>0,${countCols["2"]}${r}+COUNTIF(${range},"н/*")=0),1,0))`,
+      stats.graded ? Number(stats.complete) : null,
     );
     formula(
       cell(10),
@@ -331,13 +332,20 @@ export async function exportSemesterWorkbook(sheet) {
   }
   labeledCell(report, footer + 6, 1, 4, "Студентов по списку");
   formula(report.getCell(footer + 6, 5), "'Показатели'!B2", counts.total);
-  labeledCell(report, footer + 7, 1, 4, "Успеваемость группы, %");
+  for (const [offset, label] of [[7, "Успеваемость группы"], [8, "Качество знаний"]]) {
+    const caption = labeledCell(report, footer + offset, 1, 4, "");
+    formula(
+      caption,
+      `"${label}, %"&IF('Показатели'!H4<'Показатели'!B2," ("&'Показатели'!H4&" из "&'Показатели'!B2&")","")`,
+      label + ", %" + (counts.gradedRows < counts.total
+        ? ` (${counts.gradedRows} из ${counts.total})` : ""),
+    );
+  }
   formula(
     report.getCell(footer + 7, 5),
     `IF('Показатели'!B4="","",'Показатели'!B4)`,
     counts.groupPassRate,
   );
-  labeledCell(report, footer + 8, 1, 4, "Качество знаний, %");
   formula(
     report.getCell(footer + 8, 5),
     `IF('Показатели'!B5="","",'Показатели'!B5)`,
@@ -369,26 +377,20 @@ export async function exportSemesterWorkbook(sheet) {
     ["Все дисциплины сданы", `SUM(${absenceRange(9)})`, counts.passedStudents],
     [
       "Успеваемость группы",
-      `IF(COUNTBLANK(${groupRange})>0,"",B3/B2)`,
+      `IF(COUNTBLANK(${groupRange})>0,IF(H4=0,"",B3/H4),B3/B2)`,
       counts.groupPassRate,
       "0.0%",
     ],
     [
       "Качество знаний в группе",
-      `IF(COUNTBLANK(${groupRange})>0,"",SUM(${absenceRange(10)})/B2)`,
+      `IF(H4=0,"",SUM(${absenceRange(10)})/H4)`,
       counts.groupQualityRate,
       "0.0%",
     ],
     ["Пустых оценок", `COUNTBLANK(${groupRange})`, counts.grades.counts[""]],
     [
       "Посещаемость",
-      "IF(OR(B8<=0,COUNT(" +
-        totalRange +
-        ")<>B2,MAX(" +
-        totalRange +
-        ')>B8),"",1-SUM(' +
-        totalRange +
-        ")/(B8*B2))",
+      `IF(OR(B8<=0,H5=0,MAX(${totalRange})>B8),"",1-SUM(${totalRange})/(B8*H5))`,
       counts.attendanceRate,
       "0.0%",
     ],
@@ -418,6 +420,10 @@ export async function exportSemesterWorkbook(sheet) {
     summary.getCell("H2").value = sheet.plannedHours;
     formula(summary.getCell("H3"), "B2*H2", personHours);
   }
+  labeledCell(summary, 4, 4, 7, "Студентов со всеми оценками");
+  formula(summary.getCell("H4"), `COUNT(${absenceRange(9)})`, counts.gradedRows);
+  labeledCell(summary, 5, 4, 7, "Студентов с данными о пропусках");
+  formula(summary.getCell("H5"), `COUNT(${totalRange})`, counts.attendanceRows);
   rows.forEach(([label, expression, result, format], i) => {
     const r = i + 2;
     summary.getCell(r, 1).value = label;
@@ -427,9 +433,9 @@ export async function exportSemesterWorkbook(sheet) {
     if (format) cell.numFmt = format;
   });
   summary.getCell("A11").value =
-    "Групповые проценты появляются после заполнения всех оценок. Качество группы учитывает студентов без «3» и с хотя бы одной оценкой «4» или «5».";
+    "Успеваемость и качество знаний рассчитаны по студентам с результатами по всем дисциплинам. До заполнения всей группы проценты предварительные.";
   summary.getCell("A12").value =
-    "Графы пропусков оставлены для заполнения. Посещаемость рассчитывается при заполнении проведённых часов и обеих граф пропусков у каждого студента.";
+    "Для посещаемости укажите проведённые часы и обе графы пропусков. Учитываются только заполненные пары. Если пропусков нет, укажите 0.";
   for (const r of [11, 12]) {
     summary.mergeCells(r, 1, r, 9);
     summary.getRow(r).height = 30;

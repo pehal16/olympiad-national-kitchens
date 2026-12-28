@@ -51,6 +51,7 @@ import {
 import "./semester-sheets.css";
 import { SemesterTransfer } from "./SemesterTransfer";
 import { printSheet } from "./print-sheet";
+import { missingForPublication } from "../shared/sheet-completion.mjs";
 import { PublishSheet } from "./SharedSheets";
 
 type Student = {
@@ -321,6 +322,12 @@ function RegisterPreview({
         <dl className="semester-paper-totals">
           <dt>Студентов по списку</dt>
           <dd>{stats.total}</dd>
+          {stats.gradedRows < stats.total && (
+            <>
+              <dt>Учтено в процентах</dt>
+              <dd>{stats.gradedRows} из {stats.total}</dd>
+            </>
+          )}
           <dt>Успеваемость группы</dt>
           <dd>{percent(stats.groupPassRate)}</dd>
           <dt>Качество знаний</dt>
@@ -1749,7 +1756,17 @@ export default function SemesterSheets({
                 <summary>
                   Показатели группы · Средний балл {mean(stats.grades.average)}{" "}
                   · Успеваемость {percent(stats.groupPassRate)}
+                  {stats.gradedRows < stats.total &&
+                    ` · Учтено ${stats.gradedRows} из ${stats.total} студентов`}
                 </summary>
+                {stats.gradedRows < stats.total && (
+                  <p className="semester-help">
+                    {stats.gradedRows
+                      ? "Предварительные проценты по группе учитывают только студентов с результатами по всем дисциплинам."
+                      : "Для процентов по группе заполните все дисциплины хотя бы у одного студента."}{" "}
+                    Средний балл и показатели по дисциплинам уже учитывают введённые оценки.
+                  </p>
+                )}
                 <dl className="semester-metrics">
                   <div>
                     <dt>Студентов</dt>
@@ -1771,6 +1788,9 @@ export default function SemesterSheets({
                     <div>
                       <dt>Посещаемость</dt>
                       <dd>{percent(stats.attendanceRate)}</dd>
+                      {stats.attendanceRows < stats.total && (
+                        <small>Обе графы заполнены у {stats.attendanceRows} из {stats.total}</small>
+                      )}
                     </div>
                   )}
                 </dl>
@@ -1835,14 +1855,15 @@ export default function SemesterSheets({
                     Средний балл считается по оценкам от 2 до 5. Успеваемость
                     группы — доля студентов, сдавших все дисциплины. Качество
                     знаний — доля студентов, сдавших всё без «3» и получивших
-                    хотя бы одну «4» или «5». Оба процента появляются после
-                    заполнения всех оценок.
+                    хотя бы одну «4» или «5». В расчёт входят студенты с оценкой
+                    или статусом по каждому предмету.
                   </p>
                   <p>
                     По дисциплине успеваемость считается по заполненным
                     результатам без «осв.». Доля «4» и «5» считается среди
-                    числовых оценок. Для процента посещаемости нужны проведённые
-                    часы и пропуски каждого студента.
+                    числовых оценок. Для посещаемости укажите проведённые часы.
+                    В расчёт входят студенты с обеими заполненными графами
+                    пропусков. Если пропусков нет, укажите 0.
                   </p>
                   <p>
                     Оценки переносятся из журнала. Поля «Н/А», «зачт.» и «осв.»
@@ -1872,6 +1893,11 @@ export default function SemesterSheets({
           onClose={() => setShowPreview(false)}
         >
           <RegisterPreview sheet={sheet} stats={stats} />
+          {missingForPublication("semester", sheet).length > 0 && (
+            <p className="semester-help">
+              Можно распечатать сейчас. Незаполненная ведомость останется в черновиках.
+            </p>
+          )}
           {error && (
             <p className="error semester-message" role="alert">
               {error}

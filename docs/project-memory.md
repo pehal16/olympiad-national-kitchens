@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-28
 
+## Printing partial performance records (2026-12-28)
+
+- A teacher can download a draft performance report for one or both semesters with missing results. The UI reports coverage and the filename marks a draft. Missing results remain unclassified. Percentages in this report use the recorded class size, or the number of entered results provisionally if the size is unknown. An empty row has no percentages. Excess results over a known class size, missing report rows and stale revisions still block export. The Word template and hours reporting rules are unchanged.
+- In semester registers, subject statistics use available results immediately. Preliminary group pass and quality percentages use students with an assessment or explicit status in every subject. The UI and Excel show how many rows count. No fully assessed student means no group percentage. Attendance uses paired entries only, subject to hours checks. The Excel blank still leaves both absence columns for manual entry. Formulas recalculate when marks are added.
+- Printing an incomplete semester record downloads the file and leaves the saved draft private. Missing marks are never replaced by a failing grade or by Н/А. A register still needs a group, year, subject column and student row for export.
+
 ## Non-attestation and browser-independent sheet preview (2026-12-28)
 
 - All assessment forms accept `unattested` and print «Н/А». Semester records retain their existing «н/а» key. Direct entry with «Н», pasted columns, the curator transfer, reports, Excel and scholarship suggestions distinguish this status from a missing mark, absence and non-admission. Only numeric exam marks require tickets or a module outcome.
