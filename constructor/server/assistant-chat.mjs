@@ -9,6 +9,7 @@ import {
   maxAssistantRules,
   maxChatAnswer,
   maxChatMessage,
+  openAIModel,
   readChatDecision,
   readConversationText,
   referencesChatMaterial,
@@ -61,6 +62,7 @@ import { fail, id } from "./util.mjs";
 
 const modelFailure = "Локальные модели сейчас не смогли дать готовый ответ. Ваше сообщение в истории чата.";
 const openaiErrors = {
+  model: "Модель " + openAIModel.label + " недоступна проекту OpenAI. Проверьте доступ к модели в настройках проекта.",
   budget: "Лимит запросов к OpenAI исчерпан. Доступно до 10 запросов в день и 100 в месяц по UTC.",
   offline: "Нет соединения с OpenAI. Проверьте доступ к сервису на компьютере колледжа.",
   auth: "OpenAI отклонил доступ. Проверьте подключение ключа и доступ к модели.",
@@ -75,7 +77,7 @@ function openaiReply(value, message) {
   if (value?.backend === "openai") {
     if (value.action === "answer") {
       const text = readConversationText(value.text, message);
-      const answer = "OpenAI · GPT-5 mini\n\n" + text;
+      const answer = "OpenAI · " + openAIModel.label + "\n\n" + text;
       if (text && answer.length <= maxChatAnswer) return answer;
     }
     if (value.action === "unavailable" && typeof value.reason === "string" &&

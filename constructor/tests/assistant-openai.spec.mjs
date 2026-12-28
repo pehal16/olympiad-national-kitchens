@@ -41,6 +41,7 @@ test("OpenAI is opt-in, needs history and rejects extra context or credentials b
   options.request = () => { ++calls; };
   const disabled = openAIChat(options);
   assert.equal(disabled.ready, false);
+  assert.equal(disabled.model, null);
   assert.equal((await disabled.answer(input, runtime())).reason, "offline");
   writeFileSync(options.keyFile, "OPENAI_API_KEY=replace-me");
   assert.equal(openAIChat(options).ready, false);
@@ -82,7 +83,9 @@ test("each explicit job sends only its text, with no storage, redirect, tools or
   assert.equal(data.input, input.message.trim());
   assert.equal(data.store, false);
   assert.equal(data.max_output_tokens, 4000);
-  assert.equal(data.model, "gpt-5-mini-2025-08-07");
+  assert.equal(data.model, "gpt-6-luna");
+  assert.equal(data.reasoning.effort, "medium");
+  assert.equal(openAIChat(options).model, data.model);
   assert.ok(!params.body.includes("private_"));
 });
 
@@ -93,6 +96,7 @@ test("billing, connectivity, incomplete answers, and cancellation never replay o
     { error: { code, message: "never return raw errors" } }, { status });
   const cases = [
     [responseError(401), "auth"], [responseError(429, "insufficient_quota"), "quota"],
+    [responseError(404, "model_not_found"), "model"],
     [responseError(429), "busy"], [responseError(502), "busy"],
     [() => { throw Error("private detail"); }, "offline"],
     [() => Response.json({ ...output("Часть"), status: "incomplete" }), "invalid"],

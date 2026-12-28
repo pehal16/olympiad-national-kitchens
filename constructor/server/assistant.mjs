@@ -1,3 +1,4 @@
+import { openAIModel } from "../shared/assistant-chat.mjs";
 import express from "express";
 import { assistantStages } from "../shared/assistant-jobs.mjs";
 import multer from "multer";
@@ -166,7 +167,7 @@ export function registerAssistant(
       if ((req.body?.chatReady ?? req.body?.ready) === true) lastChatReady = at;
       lastImageReady = req.body?.supportsImages === true ? at : 0;
       lastQwenReady = req.body?.qwenReady === true ? at : 0;
-      lastOpenAIReady = req.body?.openaiReady === true &&
+      lastOpenAIReady = req.body?.openaiModel === openAIModel.id &&
         (req.body.chatReady ?? req.body.ready) === true ? at : 0;
       send(res, {});
     }),
@@ -304,7 +305,7 @@ export function registerAssistant(
       const supportsWork = req.body?.supportsWork === true;
       const supportsChat = req.body?.supportsChat === true;
       const chatReady = supportsChat && (req.body?.chatReady ?? ready) === true;
-      const openaiReady = chatReady && req.body?.openaiReady === true;
+      const openaiReady = chatReady && req.body?.openaiModel === openAIModel.id;
       lastOpenAIReady = openaiReady ? Date.now() : 0;
       lastReady = ready ? Date.now() : 0;
       if (supportsTests) lastTestReady = lastReady;
@@ -441,7 +442,7 @@ export function registerAssistant(
         workOnline: enabled && online(false, true),
         chatOnline: enabled && online(false, false, true) && history.online(),
         qwenOnline: enabled && history.online() && Date.now() - lastQwenReady < heartbeatMs,
-        openaiOnline: openaiOnline(req.user),
+        openaiModel: openaiOnline(req.user) ? openAIModel.id : null,
         historyOnline: history.online(),
         sourceFilesOnline: history.sourceOnline(),
         imageOnline:

@@ -17,6 +17,7 @@ import {
 import {
   maxAssistantRules,
   maxChatMessage,
+  openAIModel,
   chatEfforts,
 } from "../shared/assistant-chat.mjs";
 import { maxWorkFiles } from "../shared/assistant-work.mjs";
@@ -289,7 +290,7 @@ export default function AssistantChat({
           setStatus(value.chatOnline === true);
           setQwenOnline(value.qwenOnline === true);
           const available =
-            value.openaiOnline === true && value.chatOnline === true && value.historyOnline === true;
+            value.openaiModel === openAIModel.id && value.chatOnline === true && value.historyOnline === true;
           setOpenaiOnline(available);
           if (!available) setAskOpenAI(false);
           setHistoryOnline(value.historyOnline === true);
@@ -1007,7 +1008,7 @@ export default function AssistantChat({
         >
           {askOpenAI ? (
             <p id="chat-openai-notice" className="chat-openai-notice" role="status">
-              <strong>Платный ответ GPT-5 mini.</strong>{" "}
+              <strong>Платный ответ {openAIModel.label}.</strong>{" "}
               В OpenAI уйдёт только это сообщение. Не указывайте персональные данные.
             </p>
           ) : (
@@ -1151,7 +1152,7 @@ export default function AssistantChat({
                       ? "Завершите текущий запрос"
                       : askOpenAI
                         ? "Вернуться к локальному помощнику"
-                        : "Платный ответ GPT-5 mini на одно сообщение"
+                        : "Платный ответ " + openAIModel.label + " на одно сообщение"
                 }
                 disabled={busy || loading || Boolean(thread?.pending) || files.length > 0}
                 onClick={() => {

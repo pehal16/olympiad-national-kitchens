@@ -144,9 +144,9 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     supportsImages: true,
   };
   await call(worker + "/claim", heartbeat, null);
-  const paidWorker = { ...heartbeat, chatReady: true, openaiReady: true };
+  const paidWorker = { ...heartbeat, chatReady: true, openaiModel: "gpt-6-luna" };
   await call(worker + "/pulse", paidWorker, null);
-  assert.equal((await call("/assistant/status")).openaiOnline, false, "history offline");
+  assert.equal((await call("/assistant/status")).openaiModel, null, "history offline");
   await call(worker + "/pulse", heartbeat, null);
   await call(chats, undefined, owner, 503);
   syncing = pump();
@@ -588,8 +588,8 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     const endpoint = chats + "/message";
     await call(endpoint, paid, owner, 503);
     await call(worker + "/pulse", paidWorker, null);
-    assert.equal((await call("/assistant/status")).openaiOnline, true);
-    assert.equal((await call("/assistant/status", undefined, reader)).openaiOnline, false);
+    assert.equal((await call("/assistant/status")).openaiModel, "gpt-6-luna");
+    assert.equal((await call("/assistant/status", undefined, reader)).openaiModel, null);
     await call(endpoint, paid, reader, 403);
     await call(endpoint, { ...paid, instruction: "   " }, owner, 400);
     await call(endpoint, { ...paid, provider: "other" }, owner, 400);
@@ -608,8 +608,11 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     assert.equal(localJob.input.attachments.length, 1);
     await complete(localJob, { decision: { action: "answer", text: "Лекция получена." } });
 
-    const status = async () => (await call("/assistant/status")).openaiOnline;
+    const status = async () => (await call("/assistant/status")).openaiModel === "gpt-6-luna";
     assert.equal(await status(), false, "legacy claim cannot enable OpenAI");
+    await call(worker + "/pulse", { ...paidWorker, openaiModel: "different-model" }, null);
+    assert.equal(await status(), false, "do not bill a different model during rollout");
+    await call(endpoint, paid, owner, 503);
     await call(worker + "/claim", paidWorker, null);
     assert.equal(await status(), true);
     const now = Date.now();
@@ -646,12 +649,13 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     await complete(job, response);
     const received = await call(thread);
     assert.equal(received.messages.length, 4);
-    assert.equal(received.messages.at(-1).text, "OpenAI · GPT-5 mini\n\nПример дроби — 1/2.");
+    assert.equal(received.messages.at(-1).text, "OpenAI · GPT-6 Luna\n\nПример дроби — 1/2.");
     assert.deepEqual(received.materials, local.materials);
     assert.equal(received.target.id, project.id);
     await call(thread, undefined, reader, 404);
 
     for (const [decision, expected] of [
+      [{ action: "unavailable", reason: "model" }, /GPT-6 Luna недоступна/u],
       [{ action: "unavailable", reason: "budget", text: "закрытая диагностика" }, /10 запросов в день и 100 в месяц по UTC/u],
       [{ action: "answer", text: "А".repeat(16_000) }, /Не удалось/u],
       [{ action: "unavailable", reason: "закрытая диагностика" }, /Не удалось/u],

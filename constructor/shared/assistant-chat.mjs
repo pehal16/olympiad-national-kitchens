@@ -8,6 +8,7 @@ import {
 export const maxChatMessage = 12000;
 export const maxChatAnswer = 16000;
 export const maxAssistantRules = 2000;
+export const openAIModel = { id: "gpt-6-luna", label: "GPT-6 Luna" };
 
 export const chatEfforts = {
   quick: { label: "Быстро", effort: "off", tokens: 1000 },

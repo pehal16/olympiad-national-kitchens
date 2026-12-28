@@ -1179,7 +1179,7 @@ async function work() {
         chatReady: Boolean(history && (ready || qwenReady)),
         supportsImages: Boolean(history && generator),
         qwenReady: Boolean(history && qwenReady),
-        openaiReady: openai.ready,
+        openaiModel: openai.model,
       });
     } catch {
       // The older cabinet will continue receiving the ordinary claim heartbeat.
@@ -1203,7 +1203,7 @@ async function work() {
           supportsTests: true,
           supportsWork: true,
           supportsChat: true,
-          openaiReady: openai.ready,
+          openaiModel: openai.model,
           supportsImages: Boolean(history && generator),
         },
         5000,

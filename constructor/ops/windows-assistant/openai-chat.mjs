@@ -3,10 +3,9 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseEnv } from "node:util";
 import {
-  maxChatAnswer, maxChatMessage, readConversationText,
+  maxChatAnswer, maxChatMessage, openAIModel, readConversationText,
 } from "../../shared/assistant-chat.mjs";
 
-const model = "gpt-5-mini-2025-08-07";
 const endpoint = "https://api.openai.com/v1/responses";
 const instructions = [
   "Ты текстовый помощник преподавателя колледжа. Отвечай по существу на языке запроса.",
@@ -98,12 +97,13 @@ export function openAIChat({
         redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: JSON.stringify({
-          model, instructions, input: message, store: false,
-          reasoning: { effort: "low" }, max_output_tokens: 4000,
+          model: openAIModel.id, instructions, input: message, store: false,
+          reasoning: { effort: "medium" }, max_output_tokens: 4000,
         }),
       });
       if (runtime.signal.aborted) return null;
       if (response.status === 401 || response.status === 403) return unavailable("auth");
+      if (response.status === 404) return unavailable("model");
       if (response.status === 429) {
         const data = await response.json().catch(() => null);
         return unavailable(data?.error?.code === "insufficient_quota" ? "quota" : "busy");
@@ -116,5 +116,5 @@ export function openAIChat({
       return unavailable(signal.aborted ? "timeout" : "offline");
     }
   }
-  return { ready: Boolean(key), answer };
+  return { ready: Boolean(key), model: key ? openAIModel.id : null, answer };
 }
