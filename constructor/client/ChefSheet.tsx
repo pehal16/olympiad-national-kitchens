@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, ListChecks } from "lucide-react";
+import { marksRequest, requestedSubject } from "../shared/companion.mjs";
 import { ChefSlot } from "./ChefSlot";
 import { SHEET_TYPES } from "../shared/grade-sheet.mjs";
 import {
@@ -28,18 +29,21 @@ export function ChefCreate({
   const { request } = useContext(ChefSlot);
   const [picked, pick] = useState<string | null>(null);
   const [type, change] = useState(assessmentInRequest(request));
-  const [key, select] = useState("");
+  const [key, select] = useState<string | null>(null);
   const [term, semester] = useState(
-    /(?:2|второй)\s*сем/iu.test(request)
+    /(?<!\d)(?:2(?:-?[йм])?|втор(?:ой|ом|ого))\s*сем/iu.test(request)
       ? 2
-      : /(?:1|первый)\s*сем/iu.test(request)
+      : /(?<!\d)(?:1(?:-?[йм])?|перв(?:ый|ом|ого))\s*сем/iu.test(request)
         ? 1
         : defaultTerm,
   );
   const group = picked ?? groupInRequest(request, groups);
   const choices = options?.(group, type) || [];
+  const chosen = key ?? requestedSubject(request, choices);
   const subject =
-    choices.length === 1 ? choices[0] : choices.find((c) => c.key === key);
+    choices.length === 1 && !request
+      ? choices[0]
+      : choices.find((c) => c.key === chosen);
   return (
     <div className="chef-form">
       <h3>
@@ -51,7 +55,7 @@ export function ChefCreate({
           value={group}
           onChange={(e) => {
             pick(e.target.value);
-            select("");
+            select(null);
           }}
         >
           <option value="">Выберите группу</option>
@@ -68,7 +72,7 @@ export function ChefCreate({
               value={type}
               onChange={(e) => {
                 change(e.target.value);
-                select("");
+                select(null);
               }}
             >
               {SHEET_TYPES.map(([id, label]) => (
@@ -151,16 +155,15 @@ export function ChefMarks<T extends Base>({
 }) {
   const { request } = useContext(ChefSlot);
   const semester = type === "semester";
-  const [kind, setKind] = useState(semester ? "semester" : "grades");
+  const markKind = marksRequest(request);
+  const [kind, setKind] = useState(
+    semester ? "semester" : tickets && markKind ? markKind : "grades",
+  );
   const [first, setFirst] = useState("1");
   const [column, setColumn] = useState(
     semester && subjects.length === 1 ? "0" : "",
   );
-  const [value, setValue] = useState(
-    /^(?:внеси |поставь |вставь )?оценки\s*[:2-5]/iu.test(request)
-      ? request
-      : "",
-  );
+  const [value, setValue] = useState(markKind ? request : "");
   const [error, report] = useState("");
   const [done, notice] = useState(false);
   const [plan, preview] = useState<{

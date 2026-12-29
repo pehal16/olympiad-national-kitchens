@@ -50,7 +50,6 @@ const Builder = lazy(() =>
   import("./Builder").then((m) => ({ default: m.Builder })),
 );
 const CreationDemo = lazy(() => import("./CreationDemo"));
-const AssistantChat = lazy(() => import("./AssistantChat"));
 const GradeSheets = lazy(() => import("./GradeSheets"));
 const TeacherReports = lazy(() => import("./TeacherReports"));
 const Scholarships = lazy(() => import("./Scholarships"));
@@ -302,10 +301,10 @@ function AdminApp() {
           </IconButton>
         </div>
       </header>
-      <Chef key={user.id} view={view} project={key} user={user} navigate={navigate}>
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
+      <Chef key={user.id} view={view} project={key} user={user} navigate={navigate}>
         {["grade-sheets", "semester-sheets", "teacher-reports","shared-sheets","scholarships"].includes(view) && (
           <>
             <nav className="grade-sheet-tabs" aria-label="Разделы ведомостей">
@@ -334,14 +333,6 @@ function AdminApp() {
             ) : view === "teacher-reports" ? <TeacherReports registerFlush={registerFlush} />
               : <SemesterSheets registerFlush={registerFlush} />}
           </>
-        )}
-        {view === "chat" && (
-          <AssistantChat
-            key={"chat:" + key}
-            onNavigate={navigate}
-            initialProject={key}
-            onOpen={(id) => navigate("builder", id)}
-          />
         )}
         {view === "materials" && (
           <section className="panel guided-form">
@@ -598,8 +589,8 @@ function AdminApp() {
         )}
         {view === "settings" && <SettingsPage user={user} />}
         {view === "system" && (managesTeachers ? <Suspense fallback={<p>Проверяем систему…</p>}><SystemStatus /></Suspense> : <p>Раздел доступен только владельцу платформы.</p>)}
-      </main>
       </Chef>
+      </main>
       {creating && (
         <Modal title="Создать проект" onClose={() => setCreating(false)}>
           <Input label="Название" value={title} onChange={setTitle} autoFocus />

@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-29
 
+## One assistant across teacher pages (2026-12-29)
+
+- The same signed-in teacher chat stays mounted in the full page and the floating window. The current thread pointer is scoped to the account and tab, and the history stays on the college PC. Extra settings, attachments and navigation live under «+». Exam participants have no teacher chat.
+- The companion chooses local reasoning depth by default, looks up supported college rules with citations, uses permission-checked help for cabinet actions and reads curriculum hours from the report plan. A follow-up may specify a group or semester. Planned hours do not represent a teacher's actual workload. The model receives the page name and relevant instructions, not a dump of the page.
+- Recognized sheet creation and mark-entry commands open the existing local preparation or review tools. Teachers confirm changes in the editor. Web search and the owner's paid OpenAI mode remain explicit choices. No changes to stored marks, accounts, or worker installation are required for this release.
+
 ## Performance report name column (2026-12-29)
 
 - In «Ведомости → Отчёты → Успеваемость», omit the list of students with 4 and 5 in the editor, preview and Word exports. The revised grades template has 18 columns and retains its original table width. The only named student list is Н/А. Counts, percentages, the two-semester page break, and both hours templates are unchanged.

@@ -7,6 +7,6 @@ export const ChefSlot = createContext<{
 }>({ host: null, request: "" });
 
 export function ChefTools({ children }: { children: ReactNode }) {
-  const { host } = useContext(ChefSlot);
-  return host ? createPortal(children, host) : null;
+  const { host, request } = useContext(ChefSlot);
+  return host ? createPortal(children, host, request) : null;
 }

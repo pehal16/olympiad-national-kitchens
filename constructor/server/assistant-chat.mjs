@@ -26,7 +26,8 @@ import {
   readIntent,
   readWorkBrief,
 } from "../shared/assistant-intent.mjs";
-import { guide, profileFor, profiles, wantsCollege } from "../shared/companion.mjs";
+import { planAnswer } from "./assistant-plan.mjs";
+import { automaticEffort, guide, profileFor, profiles, wantsCollege, canVisit, pages } from "../shared/companion.mjs";
 import { attachScanExcerpts, readEvidence } from "../shared/assistant-evidence.mjs";
 import {
   readReconciliation,
@@ -713,12 +714,12 @@ export function registerAssistantChat(
         fail(!/\bsk-[a-zA-Z0-9_-]{20,}|\bBearer\s+[a-zA-Z0-9._-]{16,}/i.test(text),
           "В сообщении обнаружен возможный ключ доступа. Удалите его перед отправкой.");
       }
-      const effort = req.body?.effort;
+      const requestedEffort = req.body?.effort;
       const requestedWebSearch = req.body?.webSearch;
       const webSearch = requestedWebSearch === true || requestedWebSearch === "true";
       fail(
-        effort === undefined ||
-          (typeof effort === "string" && Object.hasOwn(chatEfforts, effort)),
+        requestedEffort === undefined ||
+          (typeof requestedEffort === "string" && Object.hasOwn(chatEfforts, requestedEffort)),
         "Неизвестный режим рассуждения.",
       );
       const thread = key
@@ -773,7 +774,9 @@ export function registerAssistantChat(
       }
       const profile = typeof req.body?.companion === "string" && Object.hasOwn(profiles,req.body.companion)
         ? profileFor(req.body.companion) : null;
-      const page = typeof req.body?.screen === "string" ? req.body.screen : "";
+      const page = typeof req.body?.screen === "string" && canVisit(req.body.screen,user) ? req.body.screen : "";
+      const effort = requestedEffort ?? (profile ? automaticEffort(text, incoming.length>0) : undefined);
+      let siteHelp = null;
       const previous = thread.messages.at(-1)?.college;
       const manual = req.body?.college === "yes";
       const localReply=async (answer,extra={})=>{
@@ -782,8 +785,17 @@ export function registerAssistantChat(
         return send(res.status(202),detail(updated));
       };
       if(!incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
-        if(manual || (!thread.materials?.length && wantsCollege(text,!!previous))){
-          const follow = previous && /^(?:а |и |уточн|подробнее|кто |как[а-яё]* |когда |сколько |где это|покажи пункт)/iu.test(text) && !wantsCollege(text);
+        const sourceQuestion = thread.materials?.length && referencesChatMaterial(text);
+        const lastTurn = thread.messages.at(-1);
+        if (profile && !manual && !sourceQuestion) {
+          const plan = planAnswer(text,lastTurn?.planQuery);
+          if (plan) {
+            const {text:answer,...extra}=plan;
+            return localReply(answer,extra);
+          }
+        }
+        if(manual || (!sourceQuestion && wantsCollege(text,!!previous))){
+          const follow = previous && !wantsCollege(text);
           const last = follow ? thread.messages.findLast(t=>t.role==="user")?.text : "";
           const query = (text.slice(0,620)+(last?" (предыдущий вопрос — "+last.slice(0,210)+")":"")).trim();
           const result = await history.college(query,follow?previous.map(d=>d.id):[]).catch(()=>null);
@@ -803,9 +815,10 @@ export function registerAssistantChat(
             resume(job);return send(res.status(202),detail(updated));
           }catch(error){jobs.delete(job.id);throw error}
         }
-        if(profile && (!thread.materials?.length || /на платформе|в кабинете|на этой странице|где открыть/iu.test(text))){
-          const tip=guide(text,page,user);
-          if(tip)return localReply(tip.text,tip.target?{navigate:tip.target}:{});
+        if(profile && !sourceQuestion){
+          const tip=guide(text,page,user,lastTurn?.navigate);
+          if(tip && !tip.reason)return localReply(tip.text,tip.target?{navigate:tip.target}:{});
+          siteHelp=tip;
         }
       }
       const targetId =
@@ -970,7 +983,12 @@ export function registerAssistantChat(
         return send(res.status(202), detail(updated));
       }
       const rules = await history.rules(user.id);
-      const teacherRules = profile ? "Профиль помощника — "+profile.skill+". Подбирай примеры по этому профилю, если вопрос без темы. Явно названный предмет важнее профиля. "+rules : rules;
+      const teacherRules = profile ? [
+        siteHelp && "О кабинете отвечай только по этой справке, не выдумывай кнопки. "+siteHelp.text,
+        page && "Открыт раздел «"+pages[page][0]+"». Не видишь содержимое экрана.",
+        "Сразу дай результат простыми словами. Не повторяй вопрос. Если тема не задана, примеры по профилю «"+profile.skill+"».",
+        rules,
+      ].filter(Boolean).join(" ") : rules;
       const recentMessages = historyContext(thread.messages, text);
       const job = enqueue({
         actor: user.id,
@@ -979,6 +997,7 @@ export function registerAssistantChat(
         chat: {
           threadId: thread.id,
           ...(illustrate ? { illustrate: illustrate.id } : {}),
+          ...(siteHelp?.target ? { navigate: siteHelp.target } : {}),
           original: clarification?.instruction || text,
           ...(taskMessage !== text ? { taskMessage } : {}),
           replies: clarification ? [...clarification.replies, text] : [],
@@ -1472,7 +1491,7 @@ export function registerAssistantChat(
         return false;
       }
       if (action === "answer" || action === "clarify") {
-        await settle(job, text);
+        await settle(job, text, {}, job.chat.navigate && canVisit(job.chat.navigate,user) ? { navigate:job.chat.navigate } : {});
         return false;
       }
       let project;

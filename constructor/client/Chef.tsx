@@ -13,10 +13,7 @@ import {
   Minus,
   Maximize2,
   Minimize2,
-  Compass,
-  MessageCircle,
-  ClipboardList,
-  ArrowLeftRight,
+  ArrowLeft,
 } from "lucide-react";
 import { ChefSlot } from "./ChefSlot";
 import { CompanionFace } from "./CompanionFace";
@@ -26,6 +23,7 @@ import {
   profiles,
   profileFor,
   canVisit,
+  marksRequest,
 } from "../shared/companion.mjs";
 import "./chef.css";
 
@@ -51,6 +49,9 @@ export type Companion = {
   screen: string;
   persona: string;
   uid: string;
+  toolbar: HTMLDivElement | null;
+  tools: (mode: "sheet" | "guide") => void;
+  move: () => void;
   visible: boolean;
   go: (target: string, text: string) => void;
   status: (state: string) => void;
@@ -139,10 +140,31 @@ export default function Chef({
   navigate: (view: string, id?: string) => Promise<void>;
   children: ReactNode;
 }) {
-  const [open, show] = useState(false);
-  const [mounted, mount] = useState(false);
+  const full = view === "chat";
+  const [floating, show] = useState(false);
+  const open = full || floating;
+  const [mounted, mount] = useState(full);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [fillTarget, setFillTarget] = useState("");
   const [mode, tab] = useState("chat");
   const [request, ask] = useState("");
+  useEffect(() => {
+    if (full) {
+      mount(true);
+      show(false);
+      tab("chat");
+      choose(false);
+    }
+    if (fillTarget === view) {
+      show(true);
+      tab("sheet");
+      setFillTarget("");
+    } else {
+      if (fillTarget) setFillTarget("");
+      ask("");
+      if (mode === "sheet") tab("chat");
+    }
+  }, [view]);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [choosing, choose] = useState(false);
   const [wide, expand] = useState(false);
@@ -201,10 +223,14 @@ export default function Chef({
   }
   function jump(target: string, question = "") {
     if (!allow(target)) return;
-    if (editors.includes(target)) ask(question);
-    if (target !== view) void navigate(target);
-    if (target === view && editor) tab("sheet");
-    else tab("chat");
+    const fill = editors.includes(target) && Boolean(question);
+    if (fill) ask(question);
+    choose(false);
+    if (target !== view) {
+      if (fill) setFillTarget(target);
+      void navigate(target);
+    }
+    tab(fill && target === view ? "sheet" : "chat");
   }
   const onLeft = left ? " is-left" : "";
   return (
@@ -244,8 +270,8 @@ export default function Chef({
         aria-label={info.name}
         data-profession={persona}
         className={
-          "chef-panel" +
-          onLeft +
+          "chef-panel cabinet-helper" +
+          (full ? " is-page" : onLeft) +
           (wide ? " is-wide" : "") +
           (thinking ? " is-thinking" : speaking ? " is-speaking" : "")
         }
@@ -253,7 +279,8 @@ export default function Chef({
           if (e.key === "Escape") {
             e.stopPropagation();
             if (choosing) choose(false);
-            else close();
+            else if (mode !== "chat") tab("chat");
+            else if (!full) close();
           }
         }}
       >
@@ -275,27 +302,31 @@ export default function Chef({
               <small role="status">{state}</small>
             </span>
           </button>
-          <button
-            type="button"
-            className="buddy-swap"
-            title="Переместить на другую сторону"
-            onClick={() => {
-              save(storage + "-side", left ? "right" : "left");
-              move(!left);
-            }}
-          >
-            <ArrowLeftRight size={17} />
-          </button>
-          <button
-            type="button"
-            title={wide ? "Обычный размер" : "Расширить окно"}
-            onClick={() => expand(!wide)}
-          >
-            {wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-          <button type="button" aria-label="Свернуть помощника" onClick={close}>
-            <Minus size={19} />
-          </button>
+          <div
+            className="buddy-toolbar"
+            hidden={choosing || mode !== "chat"}
+            ref={setToolbar}
+          />
+          {!full && (
+            <>
+              <button
+                type="button"
+                className="buddy-wide"
+                title={wide ? "Обычный размер" : "Расширить окно"}
+                onClick={() => expand(!wide)}
+              >
+                {wide ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+              </button>
+              <button
+                type="button"
+                aria-label="Свернуть помощника"
+                title="Свернуть помощника"
+                onClick={close}
+              >
+                <Minus size={20} />
+              </button>
+            </>
+          )}
         </header>
         {choosing && (
           <div className="buddy-picker">
@@ -325,34 +356,18 @@ export default function Chef({
             </small>
           </div>
         )}
-        <nav aria-label="Возможности помощника">
+        {mode !== "chat" && (
           <button
+            className="buddy-back"
             type="button"
-            aria-pressed={mode === "chat"}
-            onClick={() => tab("chat")}
+            onClick={() => {
+              tab("chat");
+              ask("");
+            }}
           >
-            <MessageCircle size={15} />
-            Чат
+            <ArrowLeft size={16} /> К переписке
           </button>
-          <button
-            type="button"
-            aria-pressed={mode === "guide"}
-            onClick={() => tab("guide")}
-          >
-            <Compass size={15} />
-            Разделы
-          </button>
-          {editor && (
-            <button
-              type="button"
-              aria-pressed={mode === "sheet"}
-              onClick={() => tab("sheet")}
-            >
-              <ClipboardList size={15} />
-              Заполнить
-            </button>
-          )}
-        </nav>
+        )}
         {mode === "guide" && (
           <div className="chef-scroll buddy-map">
             <small>Вы здесь</small>
@@ -369,21 +384,31 @@ export default function Chef({
           </div>
         )}
         {editor && (
-          <div
-            className="chef-scroll"
-            hidden={mode !== "sheet"}
-            ref={setHost}
-          />
+          <div className="chef-scroll" hidden={mode !== "sheet"}>
+            {marksRequest(request) && (
+              <p className="buddy-marks-note">
+                Оценки не отправлены в чат. Выберите нужную группу и предмет в
+                ведомости, затем проверьте строки перед переносом.
+              </p>
+            )}
+            <div ref={setHost} />
+          </div>
         )}
-        {mounted && (
+        {(mounted || full) && (
           <div className="chef-dialog" hidden={!open || mode !== "chat"}>
             <Suspense fallback={<p>Открываю историю…</p>}>
               <DockChat
-                embedded
-                initialProject={view === "builder" ? project : ""}
+                embedded={!full}
+                initialProject={view === "builder" || full ? project : ""}
                 onOpen={(id) => void navigate("builder", id)}
                 companion={{
                   uid: user.id,
+                  toolbar,
+                  tools: tab,
+                  move: () => {
+                    save(storage + "-side", left ? "right" : "left");
+                    move(!left);
+                  },
                   screen: view,
                   persona,
                   visible: open && mode === "chat",

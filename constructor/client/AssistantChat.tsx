@@ -5,11 +5,17 @@ import {
   Download,
   FileText,
   Globe,
-  Image as ImageIcon,
+  SquarePen,
+  ArrowUp,
+  ArrowLeftRight,
+  Compass,
+  ClipboardList,
+  SlidersHorizontal,
+  Settings,
+  MoreHorizontal,
   MessageCircle,
   Paperclip,
   Plus,
-  Send,
   Square,
   Trash2,
   X,
@@ -27,8 +33,16 @@ import { api, BASE as API_BASE, blobRequest, download } from "./api";
 import { MathText } from "./MathText";
 import { Button, IconButton } from "./ui";
 import "./assistant-chat.css";
+import { createPortal } from "react-dom";
+import { CompanionFace } from "./CompanionFace";
 import type { Companion } from "./Chef";
-import { pages, editors, profileFor } from "../shared/companion.mjs";
+import {
+  pages,
+  editors,
+  pageExample,
+  sheetRequest,
+  marksRequest,
+} from "../shared/companion.mjs";
 import { BookOpen, ArrowRight, History } from "lucide-react";
 const destinations: Record<string, string[]> = pages;
 
@@ -50,22 +64,32 @@ type WebPicture = {
 type Feedback = { note: string; choice: "note" | "example" | "rule" };
 type AssignmentVariant = "student" | "teacher" | "quiz" | "score";
 const assignmentLabels = {
-  student: "Word для студентов", teacher: "Word с ключами", quiz: "HTML-тест", score: "HTML-тест без разбора",
+  student: "Word для студентов",
+  teacher: "Word с ключами",
+  quiz: "HTML-тест",
+  score: "HTML-тест без разбора",
 };
 type Turn = {
   id: string;
   role: "user" | "assistant";
-  navigate?:string;
-  college?:{id:string;title:string;url:string;locator?:string}[];
+  navigate?: string;
+  college?: { id: string; title: string; url: string; locator?: string }[];
   text: string;
   attachments?: string[];
   sources?: Link[];
   projects?: Link[];
   assignment?: { primary: AssignmentVariant; reveal: boolean };
-  artifact?: { title: string; format: "html" | "docx" | "md"; reconciliation?: boolean };
+  artifact?: {
+    title: string;
+    format: "html" | "docx" | "md";
+    reconciliation?: boolean;
+  };
   picture?: Picture;
   pictures?: Picture[];
-  study?: { files: string[]; outline: { file: number; locator: string; topic: string }[] };
+  study?: {
+    files: string[];
+    outline: { file: number; locator: string; topic: string }[];
+  };
   webImages?: WebPicture[];
   imageSearchLinks?: { title: string; url: string }[];
   retry?: string;
@@ -120,29 +144,57 @@ function FoundImage({ picture }: { picture: WebPicture }) {
 
   return (
     <li className="chat-web-image">
-      <a className="chat-web-preview" href={picture.page} target="_blank" rel="noopener noreferrer"
-        aria-label={"Открыть оригинал «" + picture.title + "»"}>
-        {unavailable
-          ? <span>Превью недоступно · открыть источник</span>
-          : <img src={picture.preview} alt={picture.title} loading="lazy"
-              referrerPolicy="no-referrer" onError={() => setUnavailable(true)} />}
+      <a
+        className="chat-web-preview"
+        href={picture.page}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={"Открыть оригинал «" + picture.title + "»"}
+      >
+        {unavailable ? (
+          <span>Превью недоступно · открыть источник</span>
+        ) : (
+          <img
+            src={picture.preview}
+            alt={picture.title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setUnavailable(true)}
+          />
+        )}
       </a>
       <div className="chat-web-credit">
         <h3>{picture.title}</h3>
         <p>{picture.creator || "Автор не указан"}</p>
         <p>
-          <a href={picture.page} target="_blank" rel="noopener noreferrer">{picture.source}</a>
-          {picture.width && picture.height ? " · " + picture.width + " × " + picture.height : ""}
+          <a href={picture.page} target="_blank" rel="noopener noreferrer">
+            {picture.source}
+          </a>
+          {picture.width && picture.height
+            ? " · " + picture.width + " × " + picture.height
+            : ""}
         </p>
         <p>
-          {picture.licenseUrl
-            ? <a href={picture.licenseUrl} target="_blank" rel="noopener noreferrer">{picture.license}</a>
-            : picture.license}
+          {picture.licenseUrl ? (
+            <a
+              href={picture.licenseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {picture.license}
+            </a>
+          ) : (
+            picture.license
+          )}
           <span className="chat-web-terms">{picture.terms}</span>
         </p>
-        <Button onClick={() => void copyAttribution()}><Copy size={15} /> Скопировать подпись</Button>
+        <Button onClick={() => void copyAttribution()}>
+          <Copy size={15} /> Скопировать подпись
+        </Button>
         {copyStatus && <p role="status">{copyStatus}</p>}
-        {copyStatus.startsWith("Скопируйте") && <pre>{picture.attribution}</pre>}
+        {copyStatus.startsWith("Скопируйте") && (
+          <pre>{picture.attribution}</pre>
+        )}
       </div>
     </li>
   );
@@ -203,19 +255,17 @@ function Draft({
 export default function AssistantChat({
   embedded = false,
   initialMessage = "",
-  companion, onNavigate,
+  companion,
   initialProject,
   onOpen,
 }: {
   initialProject: string;
   embedded?: boolean;
   initialMessage?: string;
-  companion?:Companion;
-  onNavigate?:(target:string)=>void;
+  companion: Companion;
   onOpen: (id: string) => void;
 }) {
-  const pointer = "assistant-last-" + (companion?.uid || "");
-  const specialty = profileFor(companion?.persona);
+  const pointer = "assistant-last-" + companion.uid;
   const [college, setCollege] = useState(false);
   const restore = () => {
     try {
@@ -224,9 +274,9 @@ export default function AssistantChat({
       return "";
     }
   };
-  const initialThread = embedded
-    ? restore()
-    : new URLSearchParams(location.search).get("thread") || "";
+  const initialThread =
+    (!embedded && new URLSearchParams(location.search).get("thread")) ||
+    (initialProject ? "" : restore());
   const [thread, setThread] = useState<Thread | null>(null);
   const [threads, setThreads] = useState<Link[]>([]);
   const [projects, setProjects] = useState<Link[]>([]);
@@ -240,7 +290,6 @@ export default function AssistantChat({
   const [qwenOnline, setQwenOnline] = useState(false);
   const [openaiOnline, setOpenaiOnline] = useState(false);
   const [askOpenAI, setAskOpenAI] = useState(false);
-  const [effort, setEffort] = useState<keyof typeof chatEfforts>("standard");
   const [webSearch, setWebSearch] = useState(false);
   const [historyOnline, setHistoryOnline] = useState<boolean | null>(null);
   const [sourceFilesOnline, setSourceFilesOnline] = useState(false);
@@ -255,12 +304,28 @@ export default function AssistantChat({
   const [deleting, setDeleting] = useState(false);
   const active = useRef(initialThread);
   const transcript = useRef<HTMLDivElement>(null);
-  const imageSearchTurn = useRef<HTMLElement>(null);
+  const latestReply = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
 
+  const [tools, setTools] = useState(false);
+  const closePanels = () => {
+    setTools(false);
+    setHistoryOpen(false);
+    setDeleting(false);
+    setRules(null);
+  };
+  const example = college
+    ? "Какой в колледже режим занятий?"
+    : pageExample(companion.screen, companion.persona);
+  const [effort, setEffort] = useState("auto");
+
   function setAddress(id: string) {
-    if (embedded) { try{if(id)sessionStorage.setItem(pointer,id);else sessionStorage.removeItem(pointer)}catch{} return; }
+    try {
+      if (id) sessionStorage.setItem(pointer, id);
+      else sessionStorage.removeItem(pointer);
+    } catch {}
+    if (new URLSearchParams(location.search).get("view") !== "chat") return;
     const url = new URL(location.href);
     url.searchParams.set("view", "chat");
     if (id) url.searchParams.set("thread", id);
@@ -270,6 +335,7 @@ export default function AssistantChat({
 
   async function open(id: string) {
     active.current = id;
+    closePanels();
     setThread(null);
     setMessage("");
     setFiles([]);
@@ -299,8 +365,9 @@ export default function AssistantChat({
     } catch (e) {
       if (live() && active.current === id) {
         setError((e as Error).message);
-        if (embedded && (e as any).status === 404) {
+        if ((e as any).status === 404) {
           active.current = "";
+          setLoading(false);
           setAddress("");
         }
       }
@@ -326,7 +393,9 @@ export default function AssistantChat({
           setStatus(value.chatOnline === true);
           setQwenOnline(value.qwenOnline === true);
           const available =
-            value.openaiModel === openAIModel.id && value.chatOnline === true && value.historyOnline === true;
+            value.openaiModel === openAIModel.id &&
+            value.chatOnline === true &&
+            value.historyOnline === true;
           setOpenaiOnline(available);
           if (!available) setAskOpenAI(false);
           setHistoryOnline(value.historyOnline === true);
@@ -379,7 +448,23 @@ export default function AssistantChat({
 
   const isWorking = working(thread);
   const threadId = thread?.id;
-  const showing = companion?.visible;
+  const showing = companion.visible;
+  useEffect(() => {
+    if (!embedded && active.current && !loading) setAddress(active.current);
+  }, [embedded, loading]);
+  useEffect(() => {
+    if (!showing) {
+      setTools(false);
+      setHistoryOpen(false);
+      setDeleting(false);
+      setAskOpenAI(false);
+      setWebSearch(false);
+    } else if (window.matchMedia("(pointer:fine)").matches) {
+      requestAnimationFrame(() =>
+        composer.current?.focus({ preventScroll: true }),
+      );
+    }
+  }, [showing, embedded]);
   useEffect(() => {
     companion?.status(
       isWorking || busy
@@ -408,12 +493,11 @@ export default function AssistantChat({
     };
   }, [historyOpen, historyOnline]);
   useEffect(() => {
-    if (embedded && !thread && !message) setSelected(initialProject);
-  }, [initialProject, thread, embedded]);
+    if (initialProject || (!thread && !message)) setSelected(initialProject);
+  }, [initialProject]);
   useEffect(() => {
-    if (!companion) return;
     setAskOpenAI(false);
-  }, [companion?.persona]);
+  }, [companion.persona]);
   useEffect(() => {
     if (!threadId || !isWorking || !historyOnline) return;
     let live = true;
@@ -445,17 +529,21 @@ export default function AssistantChat({
   useEffect(() => {
     const box = transcript.current;
     if (!box) return;
-    const result = imageSearchTurn.current;
-    box.scrollTop = result
-      ? box.scrollTop + result.getBoundingClientRect().top - box.getBoundingClientRect().top
-      : box.scrollHeight;
+    const result = latestReply.current;
+    box.scrollTop =
+      result && (result.offsetHeight > box.clientHeight || thread?.proposal)
+        ? box.scrollTop +
+          result.getBoundingClientRect().top -
+          box.getBoundingClientRect().top
+        : box.scrollHeight;
   }, [threadId, lastMessage, thread?.proposal?.id]);
 
   function receive(value: Thread) {
     if (value.pending || value.id !== active.current) setAskOpenAI(false);
     active.current = value.id;
     setThread(value);
-    setSelected(value.target?.id || "");
+    if (value.target?.id || !value.messages.at(-1)?.navigate)
+      setSelected(value.target?.id || "");
     setAddress(value.id);
     setHistoryOpen(false);
     setThreads((current) => [
@@ -466,15 +554,41 @@ export default function AssistantChat({
 
   async function submit(shortcut?: string) {
     const instruction = shortcut ?? message;
+    setTools(false);
     if (
       busy ||
       loading ||
       isWorking ||
       !status ||
-      (askOpenAI && (!openaiOnline || shortcut !== undefined || thread?.pending)) ||
+      (askOpenAI &&
+        (!openaiOnline || shortcut !== undefined || thread?.pending)) ||
       (!instruction.trim() && !files.length)
     )
       return;
+    if (
+      marksRequest(instruction) &&
+      (askOpenAI || webSearch || college || files.length || thread?.pending)
+    ) {
+      setError(
+        "Вносите оценки через «+» → «Заполнить» в самой ведомости. Сообщение не отправлено.",
+      );
+      return;
+    }
+    if (
+      !askOpenAI &&
+      !college &&
+      !webSearch &&
+      !files.length &&
+      !thread?.pending
+    ) {
+      const destination = sheetRequest(instruction, companion.screen);
+      if (destination) {
+        setError("");
+        companion.go(destination, instruction.trim());
+        setMessage("");
+        return;
+      }
+    }
     setBusy(true);
     setError("");
     const target = thread?.id;
@@ -482,18 +596,22 @@ export default function AssistantChat({
     form.set("instruction", instruction);
     if (askOpenAI) {
       form.set("provider", "openai");
-      form.set("cabinet", (remember ? "recent" : "fresh") + (files.length || (useMaterials && thread?.materials?.length) ? "-files" : ""));
+      form.set(
+        "cabinet",
+        (remember ? "recent" : "fresh") +
+          (files.length || (useMaterials && thread?.materials?.length)
+            ? "-files"
+            : ""),
+      );
       if (saveDraft) form.set("saveDraft", "yes");
       for (const file of files) form.append("lectures", file);
     } else {
-      if (companion) {
-        form.set("companion", companion.persona);
-        form.set("screen", companion.screen);
-      }
+      form.set("companion", companion.persona);
+      form.set("screen", companion.screen);
       if (college && !files.length && !webSearch) form.set("college", "yes");
       form.set("projectId", selected);
       if (qwenOnline) {
-        form.set("effort", effort);
+        if (effort !== "auto") form.set("effort", effort);
         if (webSearch) form.set("webSearch", "true");
       }
       for (const file of files) form.append("lectures", file);
@@ -504,6 +622,7 @@ export default function AssistantChat({
       );
       setMessage("");
       setFiles([]);
+      setWebSearch(false);
       setCollege(false);
       setUseMaterials(false);
     } catch (e) {
@@ -579,13 +698,25 @@ export default function AssistantChat({
     setError("");
     try {
       const file = await blobRequest(
-        route + "/" + thread.id + "/turns/" + turn.id + "/document" + (variant ? "?variant=" + variant : ""),
+        route +
+          "/" +
+          thread.id +
+          "/turns/" +
+          turn.id +
+          "/document" +
+          (variant ? "?variant=" + variant : ""),
       );
       const name = turn.artifact.title
         .replace(/[\\/:*?"<>|]/gu, "-")
         .slice(0, 110);
-      const suffix = variant === "teacher" ? " — ключи.docx" : variant === "student" ? " — бланк.docx"
-        : variant ? " — тест.html" : "." + turn.artifact.format;
+      const suffix =
+        variant === "teacher"
+          ? " — ключи.docx"
+          : variant === "student"
+            ? " — бланк.docx"
+            : variant
+              ? " — тест.html"
+              : "." + turn.artifact.format;
       download(file, name + suffix);
     } catch (e) {
       setError((e as Error).message);
@@ -617,7 +748,7 @@ export default function AssistantChat({
   }
 
   function attach(list: FileList | null) {
-    if(list?.length)setCollege(false);
+    if (list?.length) setCollege(false);
     if (!list) return;
     const incoming = Array.from(list).filter(
       (file) =>
@@ -644,11 +775,22 @@ export default function AssistantChat({
       ? [thread.target, ...projects]
       : projects;
   const progress = thread?.pending?.progress;
-  const sourceTurn = thread?.messages.slice().reverse().find(turn => turn.role === "user" && turn.sources?.length);
-  const originalTask = !files.length && thread?.materials?.length && sourceTurn &&
-    thread.messages.some(turn => turn.study?.outline.length) &&
-    /вопрос|задани|тест|банк/iu.test(sourceTurn.text) ? sourceTurn.text : "";
-  const latestDocument = thread?.messages.slice().reverse().find((turn) => turn.artifact)?.id;
+  const sourceTurn = thread?.messages
+    .slice()
+    .reverse()
+    .find((turn) => turn.role === "user" && turn.sources?.length);
+  const originalTask =
+    !files.length &&
+    thread?.materials?.length &&
+    sourceTurn &&
+    thread.messages.some((turn) => turn.study?.outline.length) &&
+    /вопрос|задани|тест|банк/iu.test(sourceTurn.text)
+      ? sourceTurn.text
+      : "";
+  const latestDocument = thread?.messages
+    .slice()
+    .reverse()
+    .find((turn) => turn.artifact)?.id;
   const suggestion = (text: string) => {
     setAskOpenAI(false);
     setMessage(text);
@@ -656,93 +798,96 @@ export default function AssistantChat({
   };
 
   return (
-    <div className={embedded ? "chat-layout chat-docked" : "chat-layout"}>
-      <aside className="chat-sidebar">
-        <div className="chat-sidebar-top">
-          <Button
-            disabled={busy}
-            onClick={() => {
-              void open("");
-              composer.current?.focus();
-            }}
-          >
-            <Plus size={17} /> Новый чат
-          </Button>
-          <button
-            type="button"
-            className="button chat-history-toggle"
-            aria-expanded={historyOpen}
-            aria-controls={embedded?"helper-chat-list":"assistant-chat-list"}
-            onClick={() => setHistoryOpen(!historyOpen)}
-          >
-            <History size={15}/> История
-          </button>
-          {!askOpenAI && <button type="button" className={"button buddy-docs"+(college?" chat-web-active":"")}
-            aria-pressed={college} disabled={busy||!!files.length||!!thread?.pending}
-            title="Искать следующий ответ по документам колледжа"
-            onClick={()=>{setWebSearch(false);setCollege(!college);composer.current?.focus()}}>
-            <BookOpen size={15}/>Колледж
-          </button>}
-        </div>
-        <div
-          id={embedded?"helper-chat-list":"assistant-chat-list"}
-          className={"chat-thread-list" + (historyOpen ? " open" : "")}
-        >
-          {historyOnline === false ? (
-            <p className="muted">История сейчас недоступна.</p>
-          ) : threads.length ? (
-            threads.map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                disabled={busy}
-                aria-current={item.id === threadId ? "true" : undefined}
-                onClick={() => void open(item.id)}
-                title={item.title}
-              >
-                <MessageCircle size={16} />
-                <span>{item.title}</span>
-              </button>
-            ))
-          ) : (
-            <p className="muted">Здесь появятся ваши чаты.</p>
-          )}
-        </div>
-      </aside>
-      <section className="chat-panel" aria-label="ИИ-чат преподавателя">
-        <header className="chat-header">
-          <div>
-            <h1>ИИ-чат</h1>
-            <span className={status ? "chat-connected" : "muted"}>
-              {status === null
-                ? "Проверяем подключение…"
-                : status
-                  ? "Подключён"
-                  : historyOnline
-                    ? "История подключена · модель недоступна"
-                    : "Компьютер колледжа недоступен"}
-            </span>
-          </div>
-          <div className="chat-header-actions">
-            <Button
-              disabled={!historyOnline || rulesBusy}
-              aria-expanded={rules !== null}
-              aria-controls={rules !== null ? "assistant-rules" : undefined}
-              onClick={() => void toggleRules()}
+    <div
+      className="chat-layout chat-docked simple-chat"
+      onKeyDown={(event) => {
+        if (
+          event.key === "Escape" &&
+          (historyOpen || tools || rules !== null || deleting)
+        ) {
+          event.stopPropagation();
+          closePanels();
+        }
+      }}
+    >
+      {companion.toolbar &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              aria-label="История"
+              title="История вопросов"
+              aria-expanded={historyOpen}
+              disabled={busy}
+              onClick={() => {
+                setTools(false);
+                setDeleting(false);
+                setRules(null);
+                setHistoryOpen(!historyOpen);
+              }}
             >
-              Мои правила
-            </Button>
+              <History size={19} />
+            </button>
+            <button
+              type="button"
+              aria-label="Новый чат"
+              title="Новый чат"
+              disabled={busy}
+              onClick={() => {
+                closePanels();
+                void open("");
+                composer.current?.focus();
+              }}
+            >
+              <SquarePen size={18} />
+            </button>
+          </>,
+          companion.toolbar,
+        )}
+      {historyOpen && (
+        <aside className="simple-history">
+          <div className="simple-heading">
+            <strong>История вопросов</strong>
             {thread && (
               <IconButton
                 title="Удалить чат"
                 disabled={busy}
-                onClick={() => setDeleting(!deleting)}
+                onClick={() => {
+                  setHistoryOpen(false);
+                  setDeleting(true);
+                }}
               >
-                <Trash2 size={18} />
+                <Trash2 size={17} />
               </IconButton>
             )}
+            <IconButton title="Закрыть историю" onClick={closePanels}>
+              <X size={18} />
+            </IconButton>
           </div>
-        </header>
+          <div className="chat-thread-list open">
+            {historyOnline === false ? (
+              <p className="muted">История сейчас недоступна.</p>
+            ) : threads.length ? (
+              threads.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  disabled={busy}
+                  aria-current={item.id === threadId ? "true" : undefined}
+                  onClick={() => void open(item.id)}
+                  title={item.title}
+                >
+                  <MessageCircle size={16} />
+                  <span>{item.title}</span>
+                </button>
+              ))
+            ) : (
+              <p className="muted">Здесь появятся ваши чаты.</p>
+            )}
+          </div>
+        </aside>
+      )}
+      <section className="chat-panel" aria-label="ИИ-чат преподавателя">
         {rules !== null && (
           <section
             className="chat-rules"
@@ -760,6 +905,7 @@ export default function AssistantChat({
                 onChange={(event) => setRules(event.target.value)}
               />
             </label>
+            <Button onClick={() => setRules(null)}>Закрыть</Button>
             <Button
               kind="primary"
               disabled={rulesBusy}
@@ -771,7 +917,7 @@ export default function AssistantChat({
         )}
         {deleting && (
           <div className="chat-confirm">
-            <span>Удалить переписку этого чата?</span>
+            <span>Удалить чат «{thread?.title}»?</span>
             <Button
               disabled={busy}
               onClick={() => void runAction("", "DELETE")}
@@ -791,118 +937,136 @@ export default function AssistantChat({
             </p>
           ) : loading ? (
             <p role="status">Открываем чат…</p>
-          ) : !thread?.messages.length && companion ? (
-            <div className="buddy-home">
-              <small>{destinations[companion.screen]?.[0] || "Кабинет"}</small>
-              <h2>{college?"Спросите о колледже":"Чем помочь?"}</h2>
-              <p>{college?"Найду официальный документ, покажу страницу и ссылку на оригинал.":"Подскажу, где что находится, найду положение или помогу подготовить занятие."}</p>
-              {(college?["Какой режим занятий в колледже?","Как вести журнал учебных занятий?","Найди положение о стипендиях"]:["Что можно сделать на этой странице?",specialty.example,specialty.task,"Какие правила внутреннего распорядка в колледже?"]).map(q=>
-              <button type="button" key={q} disabled={!status||busy} onClick={()=>{if(message||files.length||askOpenAI)suggestion(q);else void submit(q)}}>{q}<ArrowRight size={16}/></button>)}
-            </div>
           ) : !thread?.messages.length ? (
-            <div className="chat-welcome">
-              <h2>{embedded ? "Что подготовить?" : "Чем помочь?"}</h2>
+            <div className="buddy-home">
+              <CompanionFace kind={companion.persona} />
+              <h2>{college ? "Что найти в документах?" : "Чем помочь?"}</h2>
               <p>
-                Задайте вопрос, продолжите разговор или прикрепите материалы для работы.
+                {college
+                  ? "Проверю по документам колледжа и покажу источник."
+                  : webSearch
+                    ? "Поищу ответ в интернете."
+                    : "Задайте вопрос или опишите задачу своими словами."}
               </p>
-              <div className="chat-suggestions">
-                {openaiOnline && <Button onClick={() => {
-                  setAskOpenAI(true);
-                  setWebSearch(false);
-                  setUseMaterials(false);
-                  if (!message) setMessage("Создай олимпиаду из двух туров с тестом и заданием на соответствие по теме ");
-                  composer.current?.focus();
-                }}>Олимпиада с OpenAI</Button>}
-                <Button
-                  onClick={() =>
-                    suggestion(
-                      "Составь 5 вопросов по мясу, 10 по дрожжевому тесту и 2 интерактивных задания по горячим блюдам.",
-                    )
-                  }
+              {!askOpenAI && !message && !files.length && !webSearch && (
+                <button
+                  type="button"
+                  disabled={!status || busy}
+                  onClick={() => void submit(example)}
                 >
-                  Составить задания
-                </Button>
-                <Button
-                  onClick={() =>
-                    suggestion(
-                      "Проверь выбранную работу. Сколько в ней заданий и что нужно исправить?",
-                    )
-                  }
-                >
-                  Проверить работу
-                </Button>
-                <Button
-                  onClick={() =>
-                    suggestion(
-                      "Предложи план урока и варианты задания для самостоятельной работы по теме ",
-                    )
-                  }
-                >
-                  Обсудить тему
-                </Button>
-                <Button
-                  onClick={() => suggestion("Подготовь HTML-документ по теме ")}
-                >
-                  Сделать HTML
-                </Button>
-                <Button onClick={() => suggestion("Найди фотографии ")}>
-                  <ImageIcon size={16} /> Найти изображения
-                </Button>
-                {imageOnline && (
-                  <Button
-                    onClick={() => suggestion("Нарисуй учебную иллюстрацию ")}
-                  >
-                    Сделать иллюстрацию
-                  </Button>
-                )}
-              </div>
+                  {example}
+                  <ArrowUpRight size={17} />
+                </button>
+              )}
             </div>
           ) : (
             thread.messages.map((turn) => (
               <article
-                className={"chat-turn chat-turn-" + turn.role + (turn.webImages?.length ? " chat-turn-gallery" : "")}
+                className={
+                  "chat-turn chat-turn-" +
+                  turn.role +
+                  (turn.webImages?.length ? " chat-turn-gallery" : "")
+                }
                 key={turn.id}
-                ref={turn.id === lastMessage && turn.imageSearchLinks?.length ? imageSearchTurn : null}
+                ref={
+                  turn.id === lastMessage && turn.role === "assistant"
+                    ? latestReply
+                    : null
+                }
               >
                 <h2>{turn.role === "user" ? "Вы" : "Помощник"}</h2>
                 <p>
                   <MathText text={turn.text} />
                 </p>
-                {turn.navigate&&destinations[turn.navigate]&&(!companion||companion.allow(turn.navigate)) &&
-                 (companion || onNavigate) && (turn.navigate!==companion?.screen||editors.includes(turn.navigate)) &&
-                 <Button kind="buddy-jump" onClick={()=>companion?companion.go(turn.navigate!,thread.messages[thread.messages.indexOf(turn)-1]?.text||""):onNavigate?.(turn.navigate!)}>
-                   {turn.navigate===companion?.screen?"Заполнить здесь":"Открыть · "+destinations[turn.navigate][0]} <ArrowRight size={15}/>
-                 </Button>}
-                {turn.college?.length ? <div className="buddy-links">
-                 <small>{turn.citations?.length?"Документы колледжа":"Для самостоятельной проверки"}</small>
-                 {turn.college.filter(s=>/^https:\/\/gorlkts\.gosuslugi\.ru\//.test(s.url)).map((s,idx)=>
-                  <a key={idx} href={s.url} rel="noreferrer" target="_blank">
-                  <BookOpen size={15}/><span>{s.title}{s.locator?" · "+s.locator:""}</span><ArrowUpRight size={14}/></a>)}
-                </div>:null}
+                {turn.navigate &&
+                  turn.id === lastMessage &&
+                  companion.allow(turn.navigate) &&
+                  turn.navigate !== companion.screen && (
+                    <Button
+                      kind="buddy-jump"
+                      onClick={() => companion.go(turn.navigate!, "")}
+                    >
+                      Открыть · {destinations[turn.navigate][0]}{" "}
+                      <ArrowRight size={15} />
+                    </Button>
+                  )}
+                {turn.college?.length ? (
+                  <div className="buddy-links">
+                    <small>
+                      {turn.citations?.length
+                        ? "Документы колледжа"
+                        : "Для самостоятельной проверки"}
+                    </small>
+                    {turn.college
+                      .filter((s) =>
+                        /^https:\/\/gorlkts\.gosuslugi\.ru\//.test(s.url),
+                      )
+                      .map((s, idx) => (
+                        <a
+                          key={idx}
+                          href={s.url}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          <BookOpen size={15} />
+                          <span>
+                            {s.title}
+                            {s.locator ? " · " + s.locator : ""}
+                          </span>
+                          <ArrowUpRight size={14} />
+                        </a>
+                      ))}
+                  </div>
+                ) : null}
                 {turn.study?.outline.length ? (
                   <details className="chat-evidence">
-                    <summary>Разбор материалов по фрагментам · {turn.study.outline.length}</summary>
+                    <summary>
+                      Разбор материалов по фрагментам ·{" "}
+                      {turn.study.outline.length}
+                    </summary>
                     {turn.study.files.map((file, index) => (
                       <div key={index}>
                         <strong>{file}</strong>
                         <ul>
-                          {turn.study!.outline.filter((part) => part.file === index).map(({ locator, topic }, n) => (
-                            <li key={n}>{locator} · {topic}</li>
-                          ))}
+                          {turn
+                            .study!.outline.filter(
+                              (part) => part.file === index,
+                            )
+                            .map(({ locator, topic }, n) => (
+                              <li key={n}>
+                                {locator} · {topic}
+                              </li>
+                            ))}
                         </ul>
                       </div>
                     ))}
                   </details>
                 ) : null}
                 {turn.imageSearchLinks?.length ? (
-                  <nav className="chat-image-search-links" aria-label="Открыть поиск изображений">
+                  <nav
+                    className="chat-image-search-links"
+                    aria-label="Открыть поиск изображений"
+                  >
                     {turn.imageSearchLinks.map(({ title, url }) => (
-                      <a className="button" key={title} href={url} target="_blank" rel="noopener noreferrer">
+                      <a
+                        className="button"
+                        key={title}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
                         {title} <ArrowUpRight size={14} />
                       </a>
                     ))}
-                    {turn.id === lastMessage && turn.webImages?.length && !message.trim() && !files.length && !askOpenAI ? (
-                      <Button disabled={busy || isWorking || !status} onClick={() => void submit("Покажи ещё фотографии")}>
+                    {turn.id === lastMessage &&
+                    turn.webImages?.length &&
+                    !message.trim() &&
+                    !files.length &&
+                    !askOpenAI ? (
+                      <Button
+                        disabled={busy || isWorking || !status}
+                        onClick={() => void submit("Покажи ещё фотографии")}
+                      >
                         Показать ещё
                       </Button>
                     ) : null}
@@ -915,12 +1079,21 @@ export default function AssistantChat({
                         <Paperclip size={14} />
                         {turn.sources?.[index] ? (
                           <a
-                            href={API_BASE + route + "/" + thread.id + "/sources/" + turn.sources[index].id}
+                            href={
+                              API_BASE +
+                              route +
+                              "/" +
+                              thread.id +
+                              "/sources/" +
+                              turn.sources[index].id
+                            }
                             download={file}
                           >
                             {file}
                           </a>
-                        ) : <span>{file}</span>}
+                        ) : (
+                          <span>{file}</span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -936,40 +1109,76 @@ export default function AssistantChat({
                 ))}
                 {turn.assignment && turn.artifact ? (
                   <div className="chat-artifact chat-assignment">
-                    <strong><FileText aria-hidden="true" size={18} /> {turn.artifact.title}</strong>
-                    {([turn.assignment.primary, "student", "teacher", turn.assignment.reveal ? "quiz" : "score"] as AssignmentVariant[])
-                      .filter((variant,index,all) => all.indexOf(variant) === index)
+                    <strong>
+                      <FileText aria-hidden="true" size={18} />{" "}
+                      {turn.artifact.title}
+                    </strong>
+                    {(
+                      [
+                        turn.assignment.primary,
+                        "student",
+                        "teacher",
+                        turn.assignment.reveal ? "quiz" : "score",
+                      ] as AssignmentVariant[]
+                    )
+                      .filter(
+                        (variant, index, all) => all.indexOf(variant) === index,
+                      )
                       .map((variant) => (
-                        <Button key={variant} disabled={Boolean(downloading)} kind={variant === turn.assignment?.primary ? "primary" : undefined}
-                          onClick={() => void downloadArtifact(turn, variant)}>
+                        <Button
+                          key={variant}
+                          disabled={Boolean(downloading)}
+                          kind={
+                            variant === turn.assignment?.primary
+                              ? "primary"
+                              : undefined
+                          }
+                          onClick={() => void downloadArtifact(turn, variant)}
+                        >
                           <Download aria-hidden="true" size={16} />
-                          {downloading === turn.id + variant ? "Загружаю…" : "Скачать " + assignmentLabels[variant]}
+                          {downloading === turn.id + variant
+                            ? "Загружаю…"
+                            : "Скачать " + assignmentLabels[variant]}
                         </Button>
                       ))}
-                    <small>Откройте HTML в браузере. Ответы проверяются на устройстве, оценка в кабинет не отправляется. Ключи доступны в коде файла.</small>
+                    <small>
+                      Откройте HTML в браузере. Ответы проверяются на
+                      устройстве, оценка в кабинет не отправляется. Ключи
+                      доступны в коде файла.
+                    </small>
                   </div>
-                ) : turn.artifact && (
-                  <div className="chat-artifact">
-                    <FileText aria-hidden="true" size={18} />
-                    <strong>{turn.artifact.title}</strong>
-                    <Button
-                      disabled={Boolean(downloading)}
-                      onClick={() => void downloadArtifact(turn)}
-                    >
-                      <Download aria-hidden="true" size={16} />
-                      {downloading === turn.id
-                        ? "Загружаю…"
-                        : "Скачать " + (turn.artifact.format === "docx" ? "Word" : turn.artifact.format.toUpperCase())}
-                    </Button>
-                    {turn.artifact.reconciliation && turn.id === latestDocument && (
-                      <Button disabled={busy || isWorking || askOpenAI} onClick={() => {
-                        if (!message.trim()) setMessage("Поправь отчёт. ");
-                        composer.current?.focus();
-                      }}>
-                        Править в чате
+                ) : (
+                  turn.artifact && (
+                    <div className="chat-artifact">
+                      <FileText aria-hidden="true" size={18} />
+                      <strong>{turn.artifact.title}</strong>
+                      <Button
+                        disabled={Boolean(downloading)}
+                        onClick={() => void downloadArtifact(turn)}
+                      >
+                        <Download aria-hidden="true" size={16} />
+                        {downloading === turn.id
+                          ? "Загружаю…"
+                          : "Скачать " +
+                            (turn.artifact.format === "docx"
+                              ? "Word"
+                              : turn.artifact.format.toUpperCase())}
                       </Button>
-                    )}
-                  </div>
+                      {turn.artifact.reconciliation &&
+                        turn.id === latestDocument && (
+                          <Button
+                            disabled={busy || isWorking || askOpenAI}
+                            onClick={() => {
+                              if (!message.trim())
+                                setMessage("Поправь отчёт. ");
+                              composer.current?.focus();
+                            }}
+                          >
+                            Править в чате
+                          </Button>
+                        )}
+                    </div>
+                  )
                 )}
                 {(turn.pictures || (turn.picture ? [turn.picture] : [])).map(
                   (picture, index) => {
@@ -1004,8 +1213,13 @@ export default function AssistantChat({
                   },
                 )}
                 {turn.webImages?.length ? (
-                  <ul className="chat-web-gallery" aria-label="Найденные изображения">
-                    {turn.webImages.map((picture) => <FoundImage picture={picture} key={picture.page} />)}
+                  <ul
+                    className="chat-web-gallery"
+                    aria-label="Найденные изображения"
+                  >
+                    {turn.webImages.map((picture) => (
+                      <FoundImage picture={picture} key={picture.page} />
+                    ))}
                   </ul>
                 ) : null}
                 {turn.citations?.length ? (
@@ -1054,8 +1268,12 @@ export default function AssistantChat({
                   )}
                 {turn.role === "assistant" && (
                   <details className="chat-feedback">
-                    <summary>
-                      {turn.feedback ? "Замечание сохранено" : "Что исправить"}
+                    <summary title="Что исправить" aria-label="Что исправить">
+                      {turn.feedback ? (
+                        "Замечание сохранено"
+                      ) : (
+                        <MoreHorizontal size={17} />
+                      )}
                     </summary>
                     <form
                       onSubmit={(event) => {
@@ -1094,14 +1312,19 @@ export default function AssistantChat({
           )}
           {isWorking && (
             <div className="chat-activity" role="status">
+              <i aria-hidden="true" />
               {progress
-                ? `${thread?.pending?.stage && ["study", "draft_bank", "check_bank"].includes(thread.pending.stage) ? assistantStages[thread.pending.stage] : "Готовлю и проверяю блок"} ${progress.block} из ${progress.total}…`
+                ? "Проверяю блок " +
+                  progress.block +
+                  " из " +
+                  progress.total +
+                  "…"
                 : thread?.pending?.state === "queued"
-                  ? "Запрос в очереди…"
-                  : thread?.pending?.stage
-                    ? assistantStages[thread.pending.stage] ||
-                      "Помощник работает…"
-                    : "Помощник работает…"}
+                  ? "В очереди…"
+                  : thread?.pending?.stage &&
+                      thread.pending.stage !== "generate"
+                    ? assistantStages[thread.pending.stage]
+                    : "Думаю…"}
             </div>
           )}
           {thread?.proposal && (
@@ -1120,35 +1343,49 @@ export default function AssistantChat({
             void submit();
           }}
         >
-          {askOpenAI ? (
+          {askOpenAI && (
             <div id="chat-openai-notice" className="chat-openai-notice">
+              <IconButton
+                title="Отменить платный ответ"
+                onClick={() => setAskOpenAI(false)}
+              >
+                <X size={16} />
+              </IconButton>
               <strong>Платный ответ {openAIModel.label}.</strong>{" "}
-              {files.length ? "В OpenAI уйдут запрос и текст новых файлов." : "В OpenAI уйдёт запрос."} Не указывайте личные данные.
+              {files.length
+                ? "В OpenAI уйдут запрос и текст новых файлов."
+                : "В OpenAI уйдёт запрос."}{" "}
+              Не указывайте личные данные.
               <div className="chat-openai-controls">
-                <label><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Учитывать до 12 реплик OpenAI этого чата</label>
-                <label><input type="checkbox" checked={saveDraft} onChange={e => setSaveDraft(e.target.checked)} />Созданную работу сохранить новым черновиком</label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                  />
+                  Учитывать до 12 реплик OpenAI этого чата
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={saveDraft}
+                    onChange={(e) => setSaveDraft(e.target.checked)}
+                  />
+                  Созданную работу сохранить новым черновиком
+                </label>
                 {!files.length && !!thread?.materials?.length && (
-                  <label><input type="checkbox" checked={useMaterials} onChange={e => setUseMaterials(e.target.checked)} />
-                    Передать текст файлов из чата ({thread.materials.join(", ")})</label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={useMaterials}
+                      onChange={(e) => setUseMaterials(e.target.checked)}
+                    />
+                    Передать текст файлов из чата ({thread.materials.join(", ")}
+                    )
+                  </label>
                 )}
               </div>
             </div>
-          ) : (
-            <label className="chat-target">
-              <span>Работа для чата</span>
-              <select
-                value={selected}
-                disabled={busy || loading || isWorking}
-                onChange={(event) => setSelected(event.target.value)}
-              >
-                <option value="">Без привязки</option>
-                {targetOptions.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.title}
-                  </option>
-                ))}
-              </select>
-            </label>
           )}
           {!askOpenAI && Boolean(thread?.materials?.length) && (
             <div className="chat-materials">
@@ -1186,121 +1423,306 @@ export default function AssistantChat({
               {error}
             </p>
           )}
-          <textarea
-            aria-label="Сообщение помощнику"
-            aria-describedby={askOpenAI ? "chat-openai-notice" : undefined}
-            ref={composer}
-            rows={3}
-            maxLength={maxChatMessage}
-            placeholder={
-              college&&!askOpenAI&&!files.length?"Вопрос по документам колледжа…":thread?.pending?.state === "clarify"
-                ? "Ответьте на уточнение…"
-                : "Напишите сообщение…"
+
+          <input
+            type="file"
+            hidden
+            ref={fileInput}
+            multiple
+            accept={
+              askOpenAI
+                ? ".xlsx,.pdf,.docx,.txt,.md"
+                : sourceFilesOnline
+                  ? ".xlsx,.pdf,.png,.jpg,.jpeg,.docx,.txt,.md"
+                  : ".pdf,.docx,.txt,.md"
             }
-            value={message}
-            disabled={busy && !isWorking}
-            onChange={(event) => setMessage(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
+            onChange={(event) => attach(event.target.files)}
           />
-          <div className="chat-composer-actions">
-            <input
-              type="file"
-              hidden
-              ref={fileInput}
-              multiple
-              accept={askOpenAI ? ".xlsx,.pdf,.docx,.txt,.md" : sourceFilesOnline ? ".xlsx,.pdf,.png,.jpg,.jpeg,.docx,.txt,.md" : ".pdf,.docx,.txt,.md"}
-              onChange={(event) => attach(event.target.files)}
-            />
-              <Button
-                title={askOpenAI ? "Текст документов до 60 000 символов, без сканов и личных данных" : sourceFilesOnline ? "Excel, Word, PDF, PNG, JPG, TXT или MD" : "PDF, DOCX, TXT или MD"}
-                disabled={busy || loading || isWorking}
-                onClick={() => fileInput.current?.click()}
-              >
-                <Paperclip size={17} /> Прикрепить файлы
-              </Button>
-            {!askOpenAI && (files.length > 0 || Boolean(thread?.materials?.length)) && !message.trim() && !isWorking && (
-              <Button disabled={busy || loading}
-                onClick={() => suggestion("Составь банк из 10 заданий по всем загруженным материалам. Перепроверь каждое задание.")}>
-                Банк из 10 заданий
-              </Button>
-            )}
-            {!askOpenAI && originalTask && !message.trim() && !isWorking && (
-              <Button disabled={busy || loading} onClick={() => suggestion(originalTask)}>
-                Повторить исходное задание
-              </Button>
-            )}
-            {qwenOnline && !askOpenAI && (
-              <>
-                <select
-                  aria-label="Глубина рассуждения"
-                  title="Глубина рассуждения Qwen4"
-                  value={effort}
-                  disabled={busy || isWorking}
-                  onChange={(event) => setEffort(event.target.value as keyof typeof chatEfforts)}
+          {tools && (
+            <div className="simple-tools" aria-label="Инструменты помощника">
+              <div className="simple-heading">
+                <strong>Возможности</strong>
+                <IconButton
+                  title="Закрыть инструменты"
+                  onClick={() => setTools(false)}
                 >
-                  {Object.entries(chatEfforts).map(([key, mode]) => (
-                    <option key={key} value={key}>{mode.label}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className={webSearch ? "button chat-web-active" : "button"}
-                  title="Искать в интернете. Поисковый запрос передаётся DuckDuckGo"
-                  aria-pressed={webSearch}
-                  disabled={busy || isWorking}
-                  onClick={() => {setCollege(false);setWebSearch(!webSearch)}}
-                >
-                  <Globe size={17} /> Интернет
-                </button>
-              </>
-            )}
-            {openaiOnline && (
+                  <X size={18} />
+                </IconButton>
+              </div>
               <button
                 type="button"
-                className={askOpenAI ? "button chat-web-active" : "button"}
-                aria-pressed={askOpenAI}
-                title={
-                  thread?.pending
-                      ? "Завершите текущий запрос"
-                      : askOpenAI
-                        ? "Вернуться к локальному помощнику"
-                        : "Платный ответ " + openAIModel.label + " на одно сообщение"
-                }
-                disabled={busy || loading || Boolean(thread?.pending)}
+                disabled={busy || loading || isWorking}
                 onClick={() => {
-                  setWebSearch(false);
-                  setUseMaterials(false);
-                  setCollege(false);
-                  setAskOpenAI(!askOpenAI);
-                  composer.current?.focus();
+                  setTools(false);
+                  fileInput.current?.click();
                 }}
               >
-                {askOpenAI ? "Отмена" : "OpenAI"}
+                <Paperclip size={17} />
+                Прикрепить файлы
+              </button>
+              {!askOpenAI && (
+                <>
+                  {editors.includes(companion.screen) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTools(false);
+                        companion.tools("sheet");
+                      }}
+                    >
+                      <ClipboardList size={17} />
+                      Заполнить
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-pressed={college}
+                    disabled={busy || !!files.length || !!thread?.pending}
+                    onClick={() => {
+                      setTools(false);
+                      setWebSearch(false);
+                      setCollege(!college);
+                      composer.current?.focus();
+                    }}
+                  >
+                    <BookOpen size={17} />
+                    Документы колледжа
+                  </button>
+                  {qwenOnline && (
+                    <button
+                      type="button"
+                      aria-pressed={webSearch}
+                      disabled={busy || isWorking}
+                      onClick={() => {
+                        setTools(false);
+                        setCollege(false);
+                        setWebSearch(!webSearch);
+                        composer.current?.focus();
+                      }}
+                    >
+                      <Globe size={17} />
+                      Поиск в интернете
+                    </button>
+                  )}
+                </>
+              )}
+              {openaiOnline && (
+                <button
+                  type="button"
+                  aria-pressed={askOpenAI}
+                  disabled={busy || loading || !!thread?.pending}
+                  onClick={() => {
+                    setTools(false);
+                    setWebSearch(false);
+                    setCollege(false);
+                    setUseMaterials(false);
+                    setAskOpenAI(!askOpenAI);
+                    composer.current?.focus();
+                  }}
+                >
+                  <MessageCircle size={17} />
+                  {askOpenAI ? "Отключить OpenAI" : "OpenAI · платный ответ"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setTools(false);
+                  companion.tools("guide");
+                }}
+              >
+                <Compass size={17} />
+                Разделы платформы
+              </button>
+              {embedded && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTools(false);
+                    companion.move();
+                  }}
+                >
+                  <ArrowLeftRight size={17} />
+                  Переместить окно
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!historyOnline || rulesBusy}
+                onClick={() => {
+                  setTools(false);
+                  void toggleRules();
+                }}
+              >
+                <Settings size={17} />
+                Мои правила
+              </button>
+              {!askOpenAI && qwenOnline && (
+                <label>
+                  <SlidersHorizontal size={17} />
+                  Глубина ответа
+                  <select
+                    aria-label="Глубина рассуждения"
+                    value={effort}
+                    disabled={busy || isWorking}
+                    onChange={(e) => setEffort(e.target.value)}
+                  >
+                    <option value="auto">Авто</option>
+                    {Object.entries(chatEfforts).map(([key, mode]) => (
+                      <option value={key} key={key}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {!askOpenAI && (
+                <label className="chat-target">
+                  <span>Работа для чата</span>
+                  <select
+                    value={selected}
+                    disabled={busy || loading || isWorking}
+                    onChange={(event) => setSelected(event.target.value)}
+                  >
+                    <option value="">Без привязки</option>
+                    {targetOptions.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {!askOpenAI &&
+                (files.length > 0 || thread?.materials?.length) &&
+                !message.trim() &&
+                !isWorking && (
+                  <Button
+                    disabled={busy || loading}
+                    onClick={() => {
+                      setTools(false);
+                      suggestion(
+                        "Составь банк из 10 заданий по всем загруженным материалам. Перепроверь каждое задание.",
+                      );
+                    }}
+                  >
+                    Банк из 10 заданий
+                  </Button>
+                )}
+              {!askOpenAI && originalTask && !message.trim() && !isWorking && (
+                <Button
+                  disabled={busy || loading}
+                  onClick={() => {
+                    setTools(false);
+                    suggestion(originalTask);
+                  }}
+                >
+                  Повторить исходное задание
+                </Button>
+              )}
+            </div>
+          )}
+          {(webSearch || college) && (
+            <button
+              type="button"
+              className="chat-context"
+              onClick={() => {
+                setCollege(false);
+                setWebSearch(false);
+              }}
+            >
+              {college
+                ? "Документы колледжа"
+                : "Поиск через DuckDuckGo · запрос уйдёт в интернет"}
+              <X size={15} />
+            </button>
+          )}
+          {!askOpenAI && selected && (
+            <button
+              type="button"
+              className="chat-context"
+              title="Убрать привязку к работе"
+              disabled={busy || loading || isWorking}
+              onClick={() => setSelected("")}
+            >
+              <span>
+                {targetOptions.find((item) => item.id === selected)?.title ||
+                  "Текущая работа"}
+              </span>
+              <X size={15} />
+            </button>
+          )}
+          <div className="simple-input">
+            <button
+              type="button"
+              className="simple-plus"
+              aria-label="Инструменты помощника"
+              title="Файлы и другие возможности"
+              aria-expanded={tools}
+              onClick={() => {
+                setHistoryOpen(false);
+                setTools(!tools);
+              }}
+            >
+              {tools ? <X size={20} /> : <Plus size={21} />}
+            </button>
+            <textarea
+              aria-label="Сообщение помощнику"
+              aria-describedby={askOpenAI ? "chat-openai-notice" : undefined}
+              ref={composer}
+              rows={1}
+              maxLength={maxChatMessage}
+              placeholder={
+                college && !askOpenAI && !files.length
+                  ? "Вопрос по документам колледжа…"
+                  : thread?.pending?.state === "clarify"
+                    ? "Ответьте на уточнение…"
+                    : "Задайте вопрос…"
+              }
+              value={message}
+              disabled={busy && !isWorking}
+              onFocus={() => setTools(false)}
+              onChange={(event) => setMessage(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+
+            {thread?.pending && (
+              <button
+                type="button"
+                className="simple-stop"
+                disabled={busy}
+                title="Остановить"
+                aria-label="Остановить"
+                onClick={() => void runAction("/cancel")}
+              >
+                <Square size={16} />
               </button>
             )}
-            {thread?.pending && (
-              <Button disabled={busy} onClick={() => void runAction("/cancel")}>
-                <Square size={14} /> Остановить
-              </Button>
+            {!isWorking && (
+              <button
+                type="submit"
+                aria-label={askOpenAI ? "Отправить в OpenAI" : "Отправить"}
+                title={askOpenAI ? "Отправить в OpenAI" : "Отправить"}
+                className="chat-send"
+                disabled={
+                  !status ||
+                  busy ||
+                  loading ||
+                  (!message.trim() && !files.length)
+                }
+              >
+                <ArrowUp size={20} />
+              </button>
             )}
-            <Button
-              type="submit"
-              kind="primary chat-send"
-              disabled={
-                !status ||
-                busy ||
-                loading ||
-                isWorking ||
-                (!message.trim() && !files.length)
-              }
-            >
-              <Send size={17} /> {askOpenAI ? "Отправить в OpenAI" : "Отправить"}
-            </Button>
           </div>
         </form>
       </section>
