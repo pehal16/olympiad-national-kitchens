@@ -134,7 +134,7 @@
   overflow: auto;
   border: 1px solid #d7e4df;
   border-radius: 7px;
-  scroll-padding-left: 12rem;
+  scroll-padding-left: 22rem;
   margin: 0.3rem 0 0.9rem;
 }
 .tr-scroll table {
@@ -218,9 +218,25 @@
   text-align: left;
   font-size: 0.86rem;
   color: #245448;
-  min-width: 10rem;
-  max-width: 14rem;
+  min-width: 13rem;
+  max-width: 21rem;
+  line-height: 1.35;
+  white-space: normal;
   overflow-wrap: anywhere;
+  padding: 0.2rem 0;
+}
+.tr-line svg {
+  flex: none;
+}
+.tr-subject-hint,
+.tr-picker span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.tr-subject-hint {
+  color: #34554d;
+  margin-top: -0.35rem;
 }
 .tr-line strong {
   display: block;
@@ -247,6 +263,13 @@
 }
 .tr-preview td:first-child {
   min-width: 7rem;
+}
+.tr-preview tbody td.tr-discipline {
+  min-width: 14rem;
+  max-width: 22rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .tr-preview table {
   width: max-content;
@@ -368,12 +391,16 @@
     gap: 0.3rem;
   }
   .tr-line {
-    min-width: 6.8rem;
-    max-width: 7.3rem;
+    min-width: min(40vw, 10.5rem);
+    max-width: min(42vw, 12rem);
     font-size: 0.8rem;
   }
   .tr-scroll {
-    scroll-padding-left: 8.7rem;
+    scroll-padding-left: min(46vw, 13rem);
+  }
+  .tr-preview tbody td.tr-discipline {
+    min-width: min(50vw, 13rem);
+    max-width: min(53vw, 14rem);
   }
   .tr-preview td:first-child {
     max-width: 7rem;

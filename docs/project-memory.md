@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-29
 
+## Full discipline names in teacher reports (2026-12-29)
+
+- In «Ведомости → Отчёты», semester hours, annual totals and monthly breakdown, performance, and the source picker show the curriculum index and full discipline name. The editor, preview and Word export use the same lookup by academic year, group and semester. The lookup includes entries without tariff hours and module indices in exam titles.
+- Resolve legacy code-only fields when displayed or printed. Preserve custom subjects and separate annual labels. Ambiguous or unavailable matches keep their original text. No migration or resave is needed. A code and the corresponding full name represent one subject when combining semesters or checking an import.
+- The existing Word forms have wider discipline columns and wrapping text, with the same total table widths, fonts, header spans, column counts and signature fields. The original semester and assessment sheets remain independent.
+
 ## One assistant across teacher pages (2026-12-29)
 
 - The same signed-in teacher chat stays mounted in the full page and the floating window. The current thread pointer is scoped to the account and tab, and the history stays on the college PC. Extra settings, attachments and navigation live under «+». Exam participants have no teacher chat.

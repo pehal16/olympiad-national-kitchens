@@ -36,6 +36,7 @@ import {
   withPlanTariff,
 } from "../shared/report-tariff.mjs";
 import "./teacher-reports.css";
+import { reportSubject, storedSubject } from "../shared/report-plan.mjs";
 import { activityNames } from "../shared/semester-columns.mjs";
 
 type Mode = keyof typeof formats;
@@ -76,10 +77,10 @@ const labels: Record<Mode, string> = {
   year: "Годовой отчёт о часах",
   grades: "Отчёт об успеваемости студентов",
 };
-const same = (a: Common, b: Common) =>
+const same = (year: number, a: Common, b: Common) =>
   a.term === b.term &&
   groupKey(a.group) === groupKey(b.group) &&
-  a.subject.trim().toUpperCase() === b.subject.trim().toUpperCase();
+  reportSubject(year, a).toUpperCase() === reportSubject(year, b).toUpperCase();
 function tariffLabel(year: number, group: string, term: number, title: string) {
   const hint = tariffHint(year, group, term, title);
   return hint ? hint.hours + " ч по плану" : undefined;
@@ -232,7 +233,7 @@ function Preview({
               {table.rows.map((cells: (string | number)[], j: number) => (
                 <tr key={j}>
                   {cells.map((cell, k) => (
-                    <td key={k}>{cell}</td>
+                    <td key={k} className={heads[i][k] === "Предмет" || heads[i][k] === "Дисциплина" ? "tr-discipline" : undefined}>{cell}</td>
                   ))}
                 </tr>
               ))}
@@ -403,7 +404,7 @@ export default function TeacherReports({
     annual = mode === "year";
   const data = graded ? book.grades : book.hours;
   const visible = data
-    .map((r, i) => ({ r, i }))
+    .map((r, i) => ({ r, i, name: reportSubject(year, r) }))
     .filter(({ r }) => r.term === term);
   const hasRows = annual ? book.hours.length > 0 : visible.length > 0;
   const totals = loadTotals(
@@ -452,18 +453,13 @@ export default function TeacherReports({
   function add(selected: Source[], manual = false) {
     const draft = current.current!;
     const existing = graded ? draft.grades : draft.hours;
-    const entries = selected.map((s) =>
-      graded
-        ? { ...s.data }
-        : ({
-            ...newReportHours(year, term, s.data.group, s.title),
-            ...(manual && !titles.includes(s.title) && !tariffHint(year,s.data.group,term,s.title)
-              ? {subject:s.title} : {}),
-          } as Hours),
-    );
+    const entries = selected.map((s) => {
+      if (!graded) return newReportHours(year, term, s.data.group, s.title) as Hours;
+      return { ...s.data, subject: storedSubject(year, s.data) };
+    });
     const next = [...existing];
     for (const row of entries) {
-      const idx = next.findIndex((r) => same(r, row));
+      const idx = next.findIndex((r) => same(year, r, row));
       if (idx < 0) next.push(row);
       else if (manual) {
         if (!window.confirm("Такая строка уже есть. Добавить ещё одну с отдельными данными?")) return;
@@ -715,7 +711,6 @@ export default function TeacherReports({
                 const title = subject.trim(),
                   name = group.trim();
                 const row = gradesLine(term, name, title) as Grades;
-                if (!titles.includes(title)) row.subject = title;
                 if (
                   graded &&
                   year === currentYear &&
@@ -892,17 +887,17 @@ export default function TeacherReports({
                       </tr>
                     </thead>
                     <tbody>
-                      {visible.map(({ r, i }) => (
+                      {visible.map(({ r, i, name }) => (
                         <tr key={i}>
                           <td>
                             <button
                               className="tr-line"
-                              title={"Изменить " + r.group + " " + r.subject}
+                              title={"Изменить " + r.group + " " + name}
                               onClick={() => setDetails(i)}
                             >
                               <span>
                                 <strong>{r.group}</strong>
-                                {r.subject}
+                                {name}
                               </span>
                               <Settings2 size={16} />
                             </button>
@@ -1001,7 +996,7 @@ export default function TeacherReports({
                             <button
                               className="icon-button"
                               aria-label={
-                                "Удалить " + r.group + " " + r.subject
+                                "Удалить " + r.group + " " + name
                               }
                               onClick={() => {
                                 if (
@@ -1110,7 +1105,7 @@ export default function TeacherReports({
                     }
                   />
                   <span>
-                    <b>{s.data.group}</b> · {s.title}
+                    <b>{s.data.group}</b> · {reportSubject(year, s.data)}
                     <small>
                       {s.label}
                       {graded
@@ -1160,10 +1155,16 @@ export default function TeacherReports({
                 value={entry.subject}
                 onChange={(e) => update(details, {
                   subject: e.target.value,
-                  ...("title" in entry && entry.title === entry.subject ? {title:e.target.value} : {}),
+                  ...("title" in entry &&
+                  (entry.title === entry.subject || entry.title === reportSubject(year, entry))
+                    ? { title: e.target.value }
+                    : {}),
                 })}
               />
             </label>
+            {entry.subject && (entry.subject.length > 40 || entry.subject !== reportSubject(year, entry)) && (
+              <small className="tr-subject-hint">{reportSubject(year, entry)}</small>
+            )}
             <datalist id="report-row-titles">
               {[...new Set([...(reportPlan(year,entry.group,term)?.all??[]).map((row:{title:string})=>row.title),...activityNames])].map(s=><option key={s} value={s}/>)}
             </datalist>

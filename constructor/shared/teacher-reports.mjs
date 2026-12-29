@@ -1,3 +1,4 @@
+import { reportSubject } from "./report-plan.mjs";
 import { rosterInitials, groupKey } from "./grade-roster.mjs";
 import { isUnattestedMark } from "./grade-sheet.mjs";
 export const months = [
@@ -21,10 +22,6 @@ export const formats = {
 export const periodMonths = (term) =>
   term === 1 ? months.slice(0, 4) : months.slice(4);
 export const fullYear = (year) => year + "-" + (year + 1);
-export const shortTitle = (title) =>
-  title.match(
-    /^(?:[А-ЯЁ]{1,6}(?:\.[А-ЯЁ]+)?\.?\s*\d{1,2}(?:\.\d{1,2})*)(?=\s|$)/iu,
-  )?.[0] || title;
 export const display = (value) =>
   value == null ? "" : String(value).replace(".", ",");
 const sum = (values) =>
@@ -34,7 +31,7 @@ export function hoursLine(term, group = "", title = "") {
   return {
     term,
     group,
-    subject: shortTitle(title),
+    subject: title,
     title,
     category:
       special.find(
@@ -59,7 +56,7 @@ export function gradesLine(term, group = "", title = "", students = []) {
   return {
     term,
     group,
-    subject: shortTitle(title),
+    subject: title,
     total: students.length,
     counts,
     absent: classified
@@ -68,7 +65,7 @@ export function gradesLine(term, group = "", title = "", students = []) {
       .join(", "),
   };
 }
-export function results(row) {
+export function results(row, year) {
   const [two, three, four, five, na] = row.counts;
   const quality = four + five,
     pass = quality + three;
@@ -87,7 +84,7 @@ export function results(row) {
     cells: [
       row.group,
       row.total || "",
-      row.subject,
+      reportSubject(year, row),
       ...pair(two),
       ...pair(three),
       ...pair(four),
@@ -139,7 +136,14 @@ function buckets(list, key) {
   return result;
 }
 const norm = (s) => s.trim().replace(/\s+/gu, " ").toUpperCase();
-export function annualRows(hours) {
+export function annualRows(records, year) {
+  const hours = records.map((row) => {
+    const subject = reportSubject(year, row);
+    const title = !row.title || row.title === row.subject
+      ? subject
+      : reportSubject(year, { ...row, subject: row.title });
+    return { ...row, subject, title };
+  });
   const items = buckets(
     hours,
     (row) => row.category || norm(row.title || row.subject),
@@ -212,13 +216,13 @@ export function annualRows(hours) {
   ];
 }
 export function reportTables(book, mode, term) {
-  if (mode === "year") return annualRows(book.hours);
+  if (mode === "year") return annualRows(book.hours, book.year);
   if (mode === "grades")
     return [
       {
         rows: book.grades
           .filter((r) => r.term === term)
-          .map((r) => results(r).cells),
+          .map((r) => results(r, book.year).cells),
       },
     ];
   const records = book.hours.filter((r) => r.term === term);
@@ -227,7 +231,7 @@ export function reportTables(book, mode, term) {
     {
       rows: records.map((r) => [
         r.group,
-        r.subject,
+        reportSubject(book.year, r),
         display(r.tariff),
         ...r.months.flat().map(display),
         display(loadTotals([r]).actual),
@@ -254,7 +258,7 @@ export function reviewReport(book, mode, term) {
   const incomplete = mode === "grades" ? warnings : errors;
   if (!book.teacher.trim()) incomplete.push("Укажите ФИО преподавателя.");
   for (const [i, r] of rows.entries()) {
-    const label = (r.group || "Строка " + (i + 1)) + " " + r.subject;
+    const label = (r.group || "Строка " + (i + 1)) + " " + reportSubject(book.year, r);
     if (!r.subject.trim() || (!r.group.trim() && !r.category))
       incomplete.push("Заполните группу и предмет в строке " + (i + 1) + ".");
     if (mode === "grades") {
