@@ -1,4 +1,4 @@
-import Chef from "./Chef";
+import Chef, { LoginCompanion } from "./Chef";
 import {
   useState,
   useEffect,
@@ -204,10 +204,10 @@ function AdminApp() {
       active = false;
     };
   }, [user, view, key]);
-  if (resetLink) return <RecoveryPage link={resetLink}/>;
+  if (resetLink) return <><RecoveryPage link={resetLink}/><LoginCompanion/></>;
   if (!ready) return <div className="loading">Проверяем подключение…</div>;
   if (!user)
-    return (
+    return (<>
       <Login
         setup={setup}
         onLogin={(r: any) => {
@@ -222,7 +222,8 @@ function AdminApp() {
           );
         }}
       />
-    );
+      {!setup && <LoginCompanion/>}
+    </>);
   const managesTeachers = user.role === "owner";
   const canRecover = managesTeachers || user.permissions.resetTeachers === true;
   const canInvite = managesTeachers || user.permissions.inviteTeachers === true;
@@ -301,7 +302,7 @@ function AdminApp() {
           </IconButton>
         </div>
       </header>
-      <Chef key={user.id} view={view} project={key} canPeople={canInvite || canRecover} navigate={navigate}>
+      <Chef key={user.id} view={view} project={key} user={user} navigate={navigate}>
       <main
         className={"admin-main " + (view === "designer" ? "designer-main" : "")}
       >
@@ -337,6 +338,7 @@ function AdminApp() {
         {view === "chat" && (
           <AssistantChat
             key={"chat:" + key}
+            onNavigate={navigate}
             initialProject={key}
             onOpen={(id) => navigate("builder", id)}
           />

@@ -27,6 +27,10 @@ import { api, BASE as API_BASE, blobRequest, download } from "./api";
 import { MathText } from "./MathText";
 import { Button, IconButton } from "./ui";
 import "./assistant-chat.css";
+import type { Companion } from "./Chef";
+import { pages, editors, profileFor } from "../shared/companion.mjs";
+import { BookOpen, ArrowRight, History } from "lucide-react";
+const destinations: Record<string, string[]> = pages;
 
 type Link = { id: string; title: string };
 type Picture = { id: string; width?: number; height?: number };
@@ -51,6 +55,8 @@ const assignmentLabels = {
 type Turn = {
   id: string;
   role: "user" | "assistant";
+  navigate?:string;
+  college?:{id:string;title:string;url:string;locator?:string}[];
   text: string;
   attachments?: string[];
   sources?: Link[];
@@ -197,16 +203,30 @@ function Draft({
 export default function AssistantChat({
   embedded = false,
   initialMessage = "",
+  companion, onNavigate,
   initialProject,
   onOpen,
 }: {
   initialProject: string;
   embedded?: boolean;
   initialMessage?: string;
+  companion?:Companion;
+  onNavigate?:(target:string)=>void;
   onOpen: (id: string) => void;
 }) {
-  const initialThread = embedded ? "" :
-    new URLSearchParams(location.search).get("thread") || "";
+  const pointer = "assistant-last-" + (companion?.uid || "");
+  const specialty = profileFor(companion?.persona);
+  const [college, setCollege] = useState(false);
+  const restore = () => {
+    try {
+      return sessionStorage.getItem(pointer) || "";
+    } catch {
+      return "";
+    }
+  };
+  const initialThread = embedded
+    ? restore()
+    : new URLSearchParams(location.search).get("thread") || "";
   const [thread, setThread] = useState<Thread | null>(null);
   const [threads, setThreads] = useState<Link[]>([]);
   const [projects, setProjects] = useState<Link[]>([]);
@@ -240,7 +260,7 @@ export default function AssistantChat({
   const composer = useRef<HTMLTextAreaElement>(null);
 
   function setAddress(id: string) {
-    if (embedded) return;
+    if (embedded) { try{if(id)sessionStorage.setItem(pointer,id);else sessionStorage.removeItem(pointer)}catch{} return; }
     const url = new URL(location.href);
     url.searchParams.set("view", "chat");
     if (id) url.searchParams.set("thread", id);
@@ -256,6 +276,8 @@ export default function AssistantChat({
     setAskOpenAI(false);
     setError("");
     setHistoryOpen(false);
+    setCollege(false);
+    setWebSearch(false);
     setDeleting(false);
     setLoading(Boolean(id));
     setAddress(id);
@@ -275,7 +297,13 @@ export default function AssistantChat({
         setError("");
       }
     } catch (e) {
-      if (live() && active.current === id) setError((e as Error).message);
+      if (live() && active.current === id) {
+        setError((e as Error).message);
+        if (embedded && (e as any).status === 404) {
+          active.current = "";
+          setAddress("");
+        }
+      }
     } finally {
       if (live() && active.current === id) setLoading(false);
     }
@@ -351,6 +379,41 @@ export default function AssistantChat({
 
   const isWorking = working(thread);
   const threadId = thread?.id;
+  const showing = companion?.visible;
+  useEffect(() => {
+    companion?.status(
+      isWorking || busy
+        ? "Обдумываю…"
+        : status === null
+          ? "Подключаюсь…"
+          : status
+            ? "На связи"
+            : "Нет подключения",
+    );
+  }, [isWorking, busy, status]);
+  useEffect(() => {
+    if (showing && transcript.current)
+      transcript.current.scrollTop = transcript.current.scrollHeight;
+  }, [showing]);
+  useEffect(() => {
+    if (!historyOpen || !historyOnline) return;
+    let live = true;
+    api(route)
+      .then((list) => {
+        if (live) setThreads(list);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [historyOpen, historyOnline]);
+  useEffect(() => {
+    if (embedded && !thread && !message) setSelected(initialProject);
+  }, [initialProject, thread, embedded]);
+  useEffect(() => {
+    if (!companion) return;
+    setAskOpenAI(false);
+  }, [companion?.persona]);
   useEffect(() => {
     if (!threadId || !isWorking || !historyOnline) return;
     let live = true;
@@ -394,6 +457,7 @@ export default function AssistantChat({
     setThread(value);
     setSelected(value.target?.id || "");
     setAddress(value.id);
+    setHistoryOpen(false);
     setThreads((current) => [
       { id: value.id, title: value.title },
       ...current.filter((item) => item.id !== value.id),
@@ -422,6 +486,11 @@ export default function AssistantChat({
       if (saveDraft) form.set("saveDraft", "yes");
       for (const file of files) form.append("lectures", file);
     } else {
+      if (companion) {
+        form.set("companion", companion.persona);
+        form.set("screen", companion.screen);
+      }
+      if (college && !files.length && !webSearch) form.set("college", "yes");
       form.set("projectId", selected);
       if (qwenOnline) {
         form.set("effort", effort);
@@ -435,6 +504,7 @@ export default function AssistantChat({
       );
       setMessage("");
       setFiles([]);
+      setCollege(false);
       setUseMaterials(false);
     } catch (e) {
       setError((e as Error).message);
@@ -547,6 +617,7 @@ export default function AssistantChat({
   }
 
   function attach(list: FileList | null) {
+    if(list?.length)setCollege(false);
     if (!list) return;
     const incoming = Array.from(list).filter(
       (file) =>
@@ -601,14 +672,20 @@ export default function AssistantChat({
             type="button"
             className="button chat-history-toggle"
             aria-expanded={historyOpen}
-            aria-controls="assistant-chat-list"
+            aria-controls={embedded?"helper-chat-list":"assistant-chat-list"}
             onClick={() => setHistoryOpen(!historyOpen)}
           >
-            История
+            <History size={15}/> История
           </button>
+          {!askOpenAI && <button type="button" className={"button buddy-docs"+(college?" chat-web-active":"")}
+            aria-pressed={college} disabled={busy||!!files.length||!!thread?.pending}
+            title="Искать следующий ответ по документам колледжа"
+            onClick={()=>{setWebSearch(false);setCollege(!college);composer.current?.focus()}}>
+            <BookOpen size={15}/>Колледж
+          </button>}
         </div>
         <div
-          id="assistant-chat-list"
+          id={embedded?"helper-chat-list":"assistant-chat-list"}
           className={"chat-thread-list" + (historyOpen ? " open" : "")}
         >
           {historyOnline === false ? (
@@ -714,6 +791,14 @@ export default function AssistantChat({
             </p>
           ) : loading ? (
             <p role="status">Открываем чат…</p>
+          ) : !thread?.messages.length && companion ? (
+            <div className="buddy-home">
+              <small>{destinations[companion.screen]?.[0] || "Кабинет"}</small>
+              <h2>{college?"Спросите о колледже":"Чем помочь?"}</h2>
+              <p>{college?"Найду официальный документ, покажу страницу и ссылку на оригинал.":"Подскажу, где что находится, найду положение или помогу подготовить занятие."}</p>
+              {(college?["Какой режим занятий в колледже?","Как вести журнал учебных занятий?","Найди положение о стипендиях"]:["Что можно сделать на этой странице?",specialty.example,specialty.task,"Какие правила внутреннего распорядка в колледже?"]).map(q=>
+              <button type="button" key={q} disabled={!status||busy} onClick={()=>{if(message||files.length||askOpenAI)suggestion(q);else void submit(q)}}>{q}<ArrowRight size={16}/></button>)}
+            </div>
           ) : !thread?.messages.length ? (
             <div className="chat-welcome">
               <h2>{embedded ? "Что подготовить?" : "Чем помочь?"}</h2>
@@ -783,6 +868,17 @@ export default function AssistantChat({
                 <p>
                   <MathText text={turn.text} />
                 </p>
+                {turn.navigate&&destinations[turn.navigate]&&(!companion||companion.allow(turn.navigate)) &&
+                 (companion || onNavigate) && (turn.navigate!==companion?.screen||editors.includes(turn.navigate)) &&
+                 <Button kind="buddy-jump" onClick={()=>companion?companion.go(turn.navigate!,thread.messages[thread.messages.indexOf(turn)-1]?.text||""):onNavigate?.(turn.navigate!)}>
+                   {turn.navigate===companion?.screen?"Заполнить здесь":"Открыть · "+destinations[turn.navigate][0]} <ArrowRight size={15}/>
+                 </Button>}
+                {turn.college?.length ? <div className="buddy-links">
+                 <small>{turn.citations?.length?"Документы колледжа":"Для самостоятельной проверки"}</small>
+                 {turn.college.filter(s=>/^https:\/\/gorlkts\.gosuslugi\.ru\//.test(s.url)).map((s,idx)=>
+                  <a key={idx} href={s.url} rel="noreferrer" target="_blank">
+                  <BookOpen size={15}/><span>{s.title}{s.locator?" · "+s.locator:""}</span><ArrowUpRight size={14}/></a>)}
+                </div>:null}
                 {turn.study?.outline.length ? (
                   <details className="chat-evidence">
                     <summary>Разбор материалов по фрагментам · {turn.study.outline.length}</summary>
@@ -1097,7 +1193,7 @@ export default function AssistantChat({
             rows={3}
             maxLength={maxChatMessage}
             placeholder={
-              thread?.pending?.state === "clarify"
+              college&&!askOpenAI&&!files.length?"Вопрос по документам колледжа…":thread?.pending?.state === "clarify"
                 ? "Ответьте на уточнение…"
                 : "Напишите сообщение…"
             }
@@ -1157,7 +1253,7 @@ export default function AssistantChat({
                   title="Искать в интернете. Поисковый запрос передаётся DuckDuckGo"
                   aria-pressed={webSearch}
                   disabled={busy || isWorking}
-                  onClick={() => setWebSearch(!webSearch)}
+                  onClick={() => {setCollege(false);setWebSearch(!webSearch)}}
                 >
                   <Globe size={17} /> Интернет
                 </button>
@@ -1179,6 +1275,7 @@ export default function AssistantChat({
                 onClick={() => {
                   setWebSearch(false);
                   setUseMaterials(false);
+                  setCollege(false);
                   setAskOpenAI(!askOpenAI);
                   composer.current?.focus();
                 }}

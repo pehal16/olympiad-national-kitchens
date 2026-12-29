@@ -1,183 +1,3 @@
-.chef-launch,
-.chef-panel {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 38;
-  font: inherit;
-  color: #18372f;
-}
-.chef-launch {
-  display: grid;
-  place-items: center;
-  border: 3px solid white;
-  background: #fff2d5;
-  padding: 0;
-  border-radius: 50%;
-  box-shadow: 0 3px 14px #143e3040;
-  transition: transform 0.18s;
-  cursor: pointer;
-}
-.chef-launch:hover {
-  transform: translateY(-3px);
-}
-.chef-launch svg {
-  width: 50px;
-  height: 50px;
-}
-.chef-panel:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-}
-.chef-panel {
-  width: min(415px, calc(100vw - 24px));
-  height: min(690px, calc(100dvh - 92px));
-  background: #fff;
-  border: 1px solid #c8ddd4;
-  border-radius: 20px;
-  box-shadow: 0 12px 55px #12352d30;
-  overflow: hidden;
-  outline: none;
-  line-height: 1.45;
-  font-size: 15px;
-}
-.chef-panel > header,
-.chef-panel > nav,
-.chef-guide form,
-.chef-panel .chef-go,
-.chef-panel .chef-primary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.chef-panel > header {
-  background: #075b47;
-  padding: 14px 16px;
-  color: white;
-}
-.chef-panel > header strong {
-  display: block;
-  font-size: 1.16rem;
-}
-.chef-panel > header small {
-  display: block;
-  color: #d1ebe1;
-}
-.chef-panel > header button,
-.chef-panel > nav button,
-.chef-panel .chef-samples button,
-.chef-panel .chef-go,
-.chef-panel .chef-primary,
-.chef-guide form button {
-  border: none;
-  background: transparent;
-  padding: 9px;
-  color: inherit;
-  border-radius: 10px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-}
-.chef-panel > header button {
-  margin-left: auto;
-  background: #ffffff21;
-}
-.chef-panel > nav {
-  padding: 9px 12px;
-  border-bottom: 1px solid #dae5e0;
-  gap: 4px;
-}
-.chef-panel > nav button {
-  flex: auto;
-  font-weight: 600;
-  padding: 9px 5px;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.chef-panel > nav button[aria-pressed="true"],
-.chef-panel .chef-go {
-  background: #e3f3eb;
-  color: #006147;
-}
-.chef-panel button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.chef-panel button:focus-visible,
-.chef-launch:focus-visible {
-  outline: 3px solid #ebaa38;
-  outline-offset: -2px;
-}
-.chef-guide,
-.chef-dialog:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.chef-scroll {
-  overflow: auto;
-  overscroll-behavior: contain;
-  flex: 1;
-  padding: 18px;
-  overflow-wrap: anywhere;
-}
-.chef-scroll p {
-  margin: 0 0 12px;
-  line-height: 1.55;
-}
-.chef-scroll h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
-}
-.chef-scroll .chef-question {
-  margin-left: 1rem;
-  background: #e9f5ee;
-  padding: 0.7rem 1rem;
-  border-radius: 14px 14px 2px 14px;
-}
-.chef-guide .chef-go {
-  margin: 0 6px 8px 0;
-  font-weight: 600;
-}
-.chef-samples {
-  display: grid;
-  gap: 8px;
-  margin-top: 15px;
-  padding-top: 15px;
-  border-top: 1px solid #dfebe6;
-}
-.chef-panel .chef-samples button {
-  border: 1px solid #d1e4dc;
-  justify-content: flex-start;
-  padding: 10px 14px;
-  text-align: left;
-}
-.chef-panel .chef-samples button:hover,
-.chef-panel > nav button:hover,
-.chef-panel .chef-go:hover {
-  background: #f3f8f6;
-  color: #04533d;
-}
-.chef-guide form {
-  border-top: 1px solid #dfebe6;
-  padding: 13px;
-}
-.chef-guide form input {
-  flex: 1;
-  min-width: 0;
-}
-.chef-panel .chef-primary,
-.chef-guide form button {
-  background: #006149;
-  color: white;
-  font-weight: 600;
-  padding: 11px;
-}
 .chef-form {
   display: grid;
   gap: 10px;
@@ -261,6 +81,7 @@
   border-radius: 0;
 }
 .chef-dialog .chat-docked .chat-sidebar {
+  flex: none;
   padding: 7px 12px;
   border-bottom: 1px solid #dfebe6;
 }
@@ -284,7 +105,7 @@
   min-height: 350px;
 }
 .chef-dialog .chat-docked .chat-transcript {
-  flex: auto;
+  flex: 1 1 0;
   min-height: 100px;
   max-height: none;
   padding: 12px;
@@ -297,6 +118,7 @@
   font-size: 16px;
 }
 .chef-dialog .chat-docked .chat-composer {
+  flex: 0 0 auto;
   padding: 10px;
   gap: 6px;
   max-height: 70%;
@@ -327,35 +149,545 @@
   max-width: 100%;
   flex: none;
 }
+.buddy-face {
+  --portrait: 0%;
+  --pace: 5.8s;
+  display: block;
+  position: relative;
+  width: 61px;
+  height: 61px;
+  flex: none;
+  transform-origin: 50% 92%;
+  animation: buddy-idle var(--pace) ease-in-out infinite;
+  filter: drop-shadow(0 2px 2px #193f3924);
+}
+.buddy-face::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: url("./companions.webp") no-repeat var(--portrait) 0%;
+  background-size: 400% 300%;
+  animation: buddy-blink var(--pace) steps(1, end) infinite;
+}
+.buddy-seller {
+  --portrait: 33.333333%;
+  --pace: 6.5s;
+}
+.buddy-stylist {
+  --portrait: 66.666667%;
+  --pace: 5.2s;
+}
+.buddy-bartender {
+  --portrait: 100%;
+  --pace: 7.1s;
+}
+@keyframes buddy-blink {
+  0%,
+  32%,
+  86%,
+  100% {
+    background-position: var(--portrait) 0%;
+  }
+  29%,
+  83% {
+    background-position: var(--portrait) 50%;
+  }
+}
+@keyframes buddy-idle {
+  0%,
+  48%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  26% {
+    transform: translateY(-2px) rotate(-2deg);
+  }
+  76% {
+    transform: translateY(-1px) rotate(1.5deg);
+  }
+}
+@keyframes buddy-think {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+@keyframes buddy-answer {
+  0%,
+  23%,
+  47%,
+  100% {
+    background-position: var(--portrait) 100%;
+  }
+  14%,
+  38% {
+    background-position: var(--portrait) 0%;
+  }
+}
+@keyframes buddy-cheer {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-5px) rotate(-5deg);
+  }
+  78% {
+    transform: rotate(3deg);
+  }
+}
+.chef-launch:hover .buddy-face::before,
+.buddy-picker button:hover .buddy-face::before,
+.buddy-identity:hover .buddy-face::before,
+.chef-launch:has(.is-new) .buddy-face::before {
+  animation: none;
+  background-position: var(--portrait) 100%;
+}
+.is-thinking .buddy-face {
+  animation: buddy-think 1.5s ease-in-out infinite;
+}
+.is-speaking .buddy-identity .buddy-face {
+  animation: buddy-cheer 0.72s ease-out;
+}
+.is-speaking .buddy-identity .buddy-face::before {
+  animation: buddy-answer 0.95s steps(1, end) 2;
+}
+@keyframes buddy-appear {
+  from {
+    transform: translateY(10px) scale(0.98);
+    opacity: 0.45;
+  }
+}
+.chef-launch,
+.chef-panel {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 38;
+  color: #152e2a;
+  line-height: 1.4;
+  font: inherit;
+}
+.chef-launch.is-left,
+.chef-panel.is-left {
+  right: auto;
+  left: 18px;
+}
+.chef-launch {
+  display: grid;
+  place-items: center;
+  background: white;
+  border: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 4px 18px #143e3030,
+    0 0 0 1px #dce7df;
+  padding: 2px 3px;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.chef-launch:hover {
+  transform: translateY(-3px);
+}
+.chef-launch > span:first-of-type {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  height: 14px;
+  background: #079c74;
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.chef-launch.is-thinking > span:first-of-type {
+  background: #e09526;
+}
+.chef-launch > span.is-new {
+  background: #e94c23;
+  color: white;
+  width: 21px;
+  height: 21px;
+  font-size: 12px;
+}
+.buddy-tip {
+  visibility: hidden;
+  position: absolute;
+  right: 110%;
+  white-space: nowrap;
+  background: #164038;
+  color: white;
+  font-size: 13px;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.is-left .buddy-tip {
+  left: 110%;
+  right: auto;
+}
+.chef-launch:is(:hover, :focus-visible) .buddy-tip {
+  visibility: visible;
+}
+.chef-panel {
+  --buddy: #00614f;
+  --wash: #edf7f2;
+  width: min(435px, calc(100vw - 32px));
+  height: min(745px, calc(100dvh - 38px));
+  background: white;
+  border: 1px solid #d6e2dd;
+  border-radius: 22px;
+  box-shadow:
+    0 16px 54px #12352d35,
+    0 2px 7px #132f291a;
+  overflow: hidden;
+  outline: none;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chef-panel[data-profession="seller"] {
+  --buddy: #63448e;
+  --wash: #f5f0fc;
+}
+.chef-panel[data-profession="stylist"] {
+  --buddy: #983c58;
+  --wash: #fff2f5;
+}
+.chef-panel[data-profession="bartender"] {
+  --buddy: #234f7a;
+  --wash: #eef5fb;
+}
+.chef-panel.is-wide {
+  width: min(730px, calc(100vw - 32px));
+  height: calc(100dvh - 38px);
+}
+.chef-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  animation: buddy-appear 0.21s ease-out;
+}
+.chef-panel > header,
+.chef-panel > nav,
+.chef-panel .chef-primary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chef-panel > header {
+  background: var(--buddy);
+  padding: 10px 14px;
+  color: white;
+}
+.chef-panel > header button,
+.chef-panel > nav button,
+.buddy-picker button,
+.buddy-home button,
+.buddy-map button,
+.chef-panel .chef-primary {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  padding: 8px;
+  border-radius: 10px;
+}
+.chef-panel > header button {
+  background: #ffffff1c;
+}
+.chef-panel > header button:hover {
+  background: #ffffff36;
+}
+.chef-panel > header .buddy-identity {
+  margin-right: auto;
+  background: transparent;
+  gap: 10px;
+  padding: 0;
+}
+.buddy-identity strong {
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.buddy-identity small {
+  color: white;
+  opacity: 0.92;
+  font-size: 12px;
+}
+.buddy-identity small:before {
+  display: inline-block;
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b5f5d0;
+  margin-right: 6px;
+}
+.chef-panel > nav {
+  background: var(--wash);
+  margin: 9px 12px 3px;
+  padding: 3px;
+  border-radius: 11px;
+}
+.chef-panel > nav button {
+  flex: 1;
+  justify-content: center;
+  white-space: nowrap;
+  color: var(--buddy);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px;
+}
+.chef-panel > nav [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #10343320;
+}
+.chef-panel button:focus-visible,
+.chef-launch:focus-visible {
+  outline: 2px solid #e9a93b;
+  outline-offset: -2px;
+}
+.chef-panel button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.chef-panel .chef-primary {
+  background: var(--buddy);
+  color: white;
+  justify-content: center;
+}
+.chef-dialog:not([hidden]),
+.chef-scroll:not([hidden]) {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.chef-scroll {
+  padding: 16px;
+}
+.buddy-picker {
+  position: absolute;
+  inset: 81px 0 0;
+  z-index: 4;
+  padding: 20px;
+  background: white;
+  overflow: auto;
+}
+.buddy-picker button,
+.buddy-home button,
+.buddy-map button {
+  border: 1px solid #dce7e3;
+  border-radius: 12px;
+  padding: 10px 12px;
+  gap: 12px;
+  margin: 8px 0;
+  width: 100%;
+  line-height: 1.42;
+  background: white;
+}
+.buddy-picker button:is(:hover, [aria-pressed="true"]),
+.buddy-home button:hover,
+.buddy-map button:hover {
+  background: var(--wash);
+  border-color: var(--buddy);
+}
+.buddy-picker small {
+  display: block;
+  color: #566c65;
+}
+.buddy-picker .buddy-face {
+  width: 73px;
+  height: 73px;
+}
+.buddy-picker button > span {
+  flex: 1;
+}
+.buddy-home {
+  padding: 6px 4px;
+}
+.buddy-home small,
+.buddy-map small,
+.buddy-links small {
+  font-weight: 600;
+  color: var(--buddy, #075b47);
+}
+.buddy-home h2 {
+  font-size: 21px;
+  margin: 5px 0;
+}
+.buddy-home p,
+.buddy-map p {
+  line-height: 1.5;
+  color: #506662;
+  margin: 6px 0 14px;
+}
+.buddy-home button svg,
+.buddy-map button svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--buddy);
+}
+.buddy-links {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 10px;
+}
+.buddy-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #fff;
+  padding: 8px 10px;
+  border: 1px solid #dce7e3;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.buddy-links svg {
+  flex: none;
+}
+.buddy-links span {
+  flex: 1;
+}
+.chat-docked .chat-sidebar-top {
+  justify-content: space-between;
+  gap: 4px;
+}
+.chat-layout .buddy-docs[aria-pressed="true"] {
+  background: #d9eee6;
+  color: #045945;
+  border-color: #10735c;
+}
+.chef-dialog .chat-docked .chat-thread-list.open {
+  max-height: 32dvh;
+}
+.chef-panel .chef-dialog .chat-docked .chat-panel {
+  min-height: 0;
+}
+.chef-panel .chef-dialog .chat-docked .chat-transcript {
+  background: #f7f9f8;
+  padding: 12px;
+}
+.chef-panel .chat-turn .chat-evidence,
+.chef-panel .chat-turn .chat-feedback {
+  margin: 8px 0 0;
+  padding: 3px 0;
+}
+.chef-panel .chat-turn {
+  background: white;
+  border: 1px solid #dfe7e3;
+  border-radius: 15px 15px 15px 4px;
+  font-size: 14px;
+  padding: 12px;
+  line-height: 1.55;
+}
+.chef-panel .chat-turn.chat-turn-user {
+  background: var(--wash);
+  border-radius: 15px 15px 4px 15px;
+}
+.chef-panel .chat-turn-user h2 {
+  color: var(--buddy);
+}
+.chef-panel .chat-composer .chat-send {
+  margin-left: auto;
+  background: var(--buddy);
+  color: white;
+}
+.chef-panel .chat-composer textarea {
+  border-radius: 12px;
+}
+.chef-panel .chat-composer-actions .button:not(.chat-send) {
+  border-color: transparent;
+}
+.chef-panel .chat-composer-actions select {
+  max-width: 8rem;
+}
+.chef-panel .buddy-jump {
+  margin-top: 8px;
+  color: var(--buddy);
+}
+.chat-sidebar-top {
+  flex-wrap: wrap;
+}
+.chef-panel .chef-form h3 {
+  margin: 0;
+}
 @media (max-width: 600px) {
-  .chef-launch {
-    bottom: 76px;
-    right: 9px;
-  }
-  .chef-launch svg {
-    width: 42px;
-    height: 42px;
-  }
-  .chef-panel {
-    right: 8px;
-    bottom: 8px;
-    width: calc(100vw - 16px);
-    height: min(680px, calc(100dvh - 16px));
-  }
-  .chef-panel > nav {
-    padding: 7px;
-  }
-  .chef-panel > nav button {
-    font-size: 12px;
+  .chef-panel,
+  .chef-panel.is-wide,
+  .chef-panel.is-left {
+    left: 6px;
+    right: 6px;
+    width: auto;
+    bottom: 6px;
+    height: min(730px, calc(100dvh - 12px));
   }
   .chef-panel > header {
-    padding: 9px 12px;
+    padding: 8px 10px;
+    gap: 5px;
   }
+  .chef-panel > header .buddy-face {
+    width: 49px;
+    height: 49px;
+  }
+  .buddy-picker {
+    top: 65px;
+  }
+  .buddy-identity strong {
+    font-size: 16px;
+  }
+  .chef-launch,
+  .chef-launch.is-left {
+    bottom: 71px;
+  }
+  .chef-launch .buddy-face {
+    width: 53px;
+    height: 53px;
+  }
+  .chef-panel .chef-dialog .chat-docked .chat-sidebar-top .button {
+    font-size: 12px;
+    padding: 5px;
+    gap: 3px;
+  }
+  .chef-panel .chef-dialog .chat-docked .chat-composer-actions .button {
+    padding: 4px;
+    font-size: 12px;
+  }
+  .chef-panel .chef-dialog .chat-docked .chat-composer-actions select {
+    font-size: 12px;
+    padding: 3px;
+    max-width: 98px;
+  }
+  .chef-panel .chef-dialog .chat-docked .chat-composer textarea {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .buddy-face,
+  .buddy-face::before,
+  .chef-launch,
+  .chef-panel:not([hidden]) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.chef-panel.buddy-login {
+  height: auto;
+  max-height: calc(100dvh - 32px);
 }
 @media print {
   .chef-launch,
-  .chef-panel,
-  .chef-panel:not([hidden]) {
+  .chef-panel {
     display: none !important;
   }
 }

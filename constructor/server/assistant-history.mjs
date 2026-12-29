@@ -209,6 +209,7 @@ export function registerAssistantHistory(
     },
     dropSource: (owner, thread, id) => call("source_drop", { owner, thread, id }),
     sourcePart: (owner, thread, id, part) => call("source_get", { owner, thread, id, part }),
+    college: (query, prior) => call("college_lookup", {query, prior}),
     rules: (owner) => call("rules_get", { owner }),
     saveRules: (owner, rules) => call("rules_put", { owner, rules }),
     picture: (owner, thread, id) => call("picture_get", { owner, thread, id }),

@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  guide,
+  wantsCollege,
+  canVisit,
+  profileFor,
+  profiles,
+} from "../shared/companion.mjs";
+import {
+  createLibrary,
+  searchCollege,
+} from "../ops/windows-assistant/college-library.mjs";
+import { readEvidence } from "../shared/assistant-evidence.mjs";
+
+const user = { role: "teacher", permissions: {} };
+test("the guide uses the current screen and never grants an administrative permission", () => {
+  assert.equal(
+    guide("Как здесь изменить предмет?", "semester-sheets", user).target,
+    "semester-sheets",
+  );
+  assert.equal(
+    guide("Где готовые ведомости других групп?", "projects", user).target,
+    "shared-sheets",
+  );
+  assert.equal(
+    guide("Где посмотреть состояние системы?", "projects", user).target,
+    "",
+  );
+  assert.equal(canVisit("system", { role: "owner" }), true);
+  assert.ok(!canVisit("people", user));
+  assert.equal(
+    guide("Как пригласить коллегу?", "help", {
+      ...user,
+      permissions: { inviteTeachers: true },
+    }).target,
+    "people",
+  );
+  assert.equal(
+    guide("Как вводить часы за год?", "help", user).target,
+    "teacher-reports",
+  );
+  assert.equal(
+    guide("Как открыть отчёт?", "projects", user).target,
+    "teacher-reports",
+  );
+  assert.equal(
+    guide("Что можно сделать на этой странице?", "scholarships", user).target,
+    "scholarships",
+  );
+});
+test("conversation and generation requests stay with the model under each profession", () => {
+  assert.equal(Object.keys(profiles).length, 4);
+  for (const p of Object.values(profiles))
+    for (const q of [p.example, p.task]) {
+      assert.equal(guide(q, "semester-sheets", user), null, q);
+      assert.equal(wantsCollege(q), false, q);
+    }
+  for (const q of [
+    "Как провести урок по культуре сервиса?",
+    "Что я могу приготовить из тыквы?",
+    "Как работает банк?",
+    "Как сделать тесто для пиццы?",
+  ])
+    assert.equal(guide(q, "projects", user), null, q);
+  assert.equal(profileFor("__proto__").name, "Поварёнок");
+  assert.equal(
+    wantsCollege(
+      "Сколько минут длится академический час в колледже по режиму занятий?",
+    ),
+    true,
+  );
+  assert.equal(wantsCollege("Найди положение о стипендиях"), true);
+  assert.equal(wantsCollege("А кто отвечает за это?", true), true);
+  assert.equal(
+    wantsCollege("Составь тест по режиму занятий в колледже."),
+    false,
+  );
+});
+test("local index keeps the cited PDF page, OCR flags, and never executes search syntax", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "library-check-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, "library.sqlite");
+  assert.equal(searchCollege({ query: "стипендия" }, file), null);
+  const db = new DatabaseSync(file);
+  createLibrary(db);
+  db.prepare("INSERT INTO docs VALUES(?,?,?,?)").run(
+    "a",
+    "Режим занятий",
+    "/netcat_files/1/example.pdf",
+    1,
+  );
+  db.prepare("INSERT INTO passages VALUES(?,?,?,?)").run(
+    "В учебном примере академический час длится сорок пять минут.",
+    "a",
+    3,
+    1,
+  );
+  db.close();
+  const result = searchCollege(
+    { query: "Сколько длится академический час по режиму занятий?" },
+    file,
+  );
+  const piece = result.sources[0].excerpts[0];
+  assert.equal(
+    piece.url,
+    "https://gorlkts.gosuslugi.ru/netcat_files/1/example.pdf#page=3",
+  );
+  assert.match(piece.locator, /распознано/);
+  const quote = "В учебном примере академический час длится сорок пять минут.";
+  assert.equal(
+    readEvidence(
+      {
+        status: "supported",
+        claims: [{ sourceId: "D1.1", quote, statement: quote }],
+      },
+      { message: "Режим занятий", attachments: result.sources },
+    ).citations[0].url,
+    piece.url,
+  );
+  assert.equal(
+    readEvidence(
+      {
+        status: "supported",
+        claims: [
+          {
+            sourceId: "D1.1",
+            quote: "Нет такой цитаты в настоящем источнике",
+            statement: "Нет такой цитаты в настоящем источнике",
+          },
+        ],
+      },
+      { message: "Режим занятий", attachments: result.sources },
+    ).citations.length,
+    0,
+  );
+  assert.equal(
+    searchCollege({ query: '") OR *', prior: [] }, file).sources.length,
+    0,
+  );
+  assert.equal(
+    searchCollege({ query: "А подробнее?", prior: ["a"] }, file).sources[0].id,
+    "a",
+  );
+});

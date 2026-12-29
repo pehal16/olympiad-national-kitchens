@@ -26,6 +26,7 @@ import {
   readIntent,
   readWorkBrief,
 } from "../shared/assistant-intent.mjs";
+import { guide, profileFor, profiles, wantsCollege } from "../shared/companion.mjs";
 import { attachScanExcerpts, readEvidence } from "../shared/assistant-evidence.mjs";
 import {
   readReconciliation,
@@ -770,6 +771,43 @@ export function registerAssistantChat(
           throw error;
         }
       }
+      const profile = typeof req.body?.companion === "string" && Object.hasOwn(profiles,req.body.companion)
+        ? profileFor(req.body.companion) : null;
+      const page = typeof req.body?.screen === "string" ? req.body.screen : "";
+      const previous = thread.messages.at(-1)?.college;
+      const manual = req.body?.college === "yes";
+      const localReply=async (answer,extra={})=>{
+        const messages=[...thread.messages,{id:id("turn"),role:"user",text}];
+        const updated=await append(thread,"assistant",answer,{title,messages},extra);
+        return send(res.status(202),detail(updated));
+      };
+      if(!incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
+        if(manual || (!thread.materials?.length && wantsCollege(text,!!previous))){
+          const follow = previous && /^(?:а |и |уточн|подробнее|кто |как[а-яё]* |когда |сколько |где это|покажи пункт)/iu.test(text) && !wantsCollege(text);
+          const last = follow ? thread.messages.findLast(t=>t.role==="user")?.text : "";
+          const query = (text.slice(0,620)+(last?" (предыдущий вопрос — "+last.slice(0,210)+")":"")).trim();
+          const result = await history.college(query,follow?previous.map(d=>d.id):[]).catch(()=>null);
+          const fallback={id:"directory",title:"Документы и локальные акты",url:"https://gorlkts.gosuslugi.ru/svedeniya-ob-obrazovatelnoy-organizatsii/dokumenty/"};
+          if(!result) return localReply("Библиотека колледжа сейчас недоступна. Откройте официальный раздел или повторите вопрос позже.",{college:[fallback]});
+          const sources=result.sources.filter(s=>s.kind==="official"&&/^https:\/\/gorlkts\.gosuslugi\.ru\/(netcat_files|files|uploads)\//.test(s.url)).slice(0,3);
+          const college=sources.map(({id,title,url,excerpts})=>({id,title,url:excerpts[0]?.url||url,locator:excerpts[0]?.locator}));
+          if(!sources.length)return localReply("Не нашёл подтверждения в доступных документах колледжа. Уточните тему или название положения.",{college:[fallback]});
+          if(!sources.some(s=>s.excerpts.length)||/^(?:найди|открой|покажи|дай ссылку|где скачать) (?:мне )?(?:положени|устав|приказ|правила|документ|локальн)/iu.test(text))
+            return localReply("Нашёл материалы на официальном сайте. Проверьте название и редакцию в оригинале.",{college});
+          const job=enqueue({actor:user.id,chat:{threadId:thread.id,college},input:{
+            kind:"chat",intentV2:true,college:true,message:query,
+            attachments:sources,history:[],effort:effort||"standard",
+          }});
+          try{
+            const updated=await appendUser(thread,text,{title,pendingId:job.id},[],[]);
+            resume(job);return send(res.status(202),detail(updated));
+          }catch(error){jobs.delete(job.id);throw error}
+        }
+        if(profile && (!thread.materials?.length || /на платформе|в кабинете|на этой странице|где открыть/iu.test(text))){
+          const tip=guide(text,page,user);
+          if(tip)return localReply(tip.text,tip.target?{navigate:tip.target}:{});
+        }
+      }
       const targetId =
         req.body?.projectId === undefined
           ? thread.target?.id
@@ -931,7 +969,8 @@ export function registerAssistantChat(
         resume(pending, text);
         return send(res.status(202), detail(updated));
       }
-      const teacherRules = await history.rules(user.id);
+      const rules = await history.rules(user.id);
+      const teacherRules = profile ? "Профиль помощника — "+profile.skill+". Подбирай примеры по этому профилю, если вопрос без темы. Явно названный предмет важнее профиля. "+rules : rules;
       const recentMessages = historyContext(thread.messages, text);
       const job = enqueue({
         actor: user.id,
@@ -1173,6 +1212,30 @@ export function registerAssistantChat(
       const thread = await jobThread(job);
       const user = ownerOf(job);
       if (!thread || !user) return false;
+      if (job.input.college) {
+        const result = readEvidence(
+          value?.action === "evidence" ? value.evidence : null,
+          job.input,
+        );
+        const text = result.citations.length
+          ? result.text
+          : "Точный ответ по документам подтвердить не удалось. Проверьте найденные материалы или уточните вопрос.";
+        const college = result.citations.length
+          ? result.citations.map((c, index) => {
+              const doc = job.chat.college.find(
+                (d) => d.url.split("#")[0] === c.url?.split("#")[0],
+              );
+              return {
+                id: doc?.id || String(index),
+                title: c.title,
+                url: c.url || doc?.url,
+                locator: c.locator,
+              };
+            })
+          : job.chat.college;
+        await settle(job, text, {}, { citations: result.citations, college });
+        return false;
+      }
       if (job.input.provider === "openai") {
         if (user.role !== "owner") {
           await settle(job, "Доступ к OpenAI изменён.");

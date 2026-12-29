@@ -962,7 +962,11 @@ async function studyMaterials(input, runtime) {
   return buildBank(input, saved.materials, scans, {...runtime,priorStudy:priorStudy(saved,saved.materials)}, infer);
 }
 
-async function generateIntentChat(input, runtime) {
+export async function generateIntentChat(input, runtime) {
+  if(input.college){
+    const evidence=await findVerifiedEvidence(input,runtime);
+    return { action:"evidence", evidence, localMaterials:true };
+  }
   if (input.provider === "openai") return runtime.openai.answer(input, runtime);
   if (input.bank) return studyMaterials(input, runtime);
   if (input.imageSearch) return findWebImages(input.imageSearch, runtime);
@@ -1107,7 +1111,10 @@ async function serveHistory(endpoint, history) {
         lease: job.lease,
       };
       try {
-        result.value = history.perform(job);
+        if(job.operation==="college_lookup"){
+          const {searchCollege}=await import("./college-library.mjs");
+          result.value=searchCollege(job.value);
+        } else result.value = history.perform(job);
       } catch (error) {
         result.error = error.historyCode || "local_failure";
       }

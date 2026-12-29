@@ -583,7 +583,7 @@ export function registerAssistant(
     defParamCharset: "utf8",
     limits: {
       files: maxWorkFiles,
-      fields: 4,
+      fields: 7, // instruction, project, effort, web mode and the three helper controls
       fileSize: maxLectureBytes,
       fieldSize: 64 * 1024,
     },

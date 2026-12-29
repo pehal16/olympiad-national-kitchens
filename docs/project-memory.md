@@ -1,6 +1,14 @@
 # Project Memory
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
+
+## Animated cabinet helpers and college documents (2026-12-29)
+
+- The teacher cabinet keeps its mini-chat mounted between views. Select the name in its header to switch between Поварёнок, Продавец, Парикмахер and Бармен. The browser stores the choice and dock side per account, plus a thread ID per account and tab. Conversation contents use the existing iRU history store. The portrait sheet contains four columns and three expressions. Keep reduced-motion support. The public sign-in and recovery pages have local help only. Participant exams have no chat.
+- The guide receives the current view and selected profession. Known navigation questions use permission-aware routes. The profession supplies example topics to local chat. Teacher-provided marks still require a local preview and explicit application. No additional OpenAI permissions, database migrations or transmission of worksheet state.
+- The College button or a matching question searches public college documents via the authenticated worker history queue. Install college-library.mjs alongside worker.mjs. The worker reads %LOCALAPPDATA%/GKTSOllamaAssistant/college/library.sqlite, a separate read-only SQLite FTS5 index. Local model responses use checked quotes, citations and links to the source PDF page where possible. OCR and document versions need review in the original.
+- Refresh from the constructor directory with Node 24, dependencies and Windows Russian OCR using scripts/Refresh-CollegeLibrary.ps1 -Cache <private-working-directory>. The optional COLLEGE_INTERFACE selects a local IP for curl. The four stages discover public college links, extract files, recognize scanned pages and build the index. The script checks coverage and integrity before replacement and retains the previous index. Keep the cache, database and sources outside Git. This is a snapshot, updated by running the script.
+- Initial crawl of gorlkts.gosuslugi.ru found 259 document URLs. Text search covers 255 files and 41,979 of 42,406 pages or sections, including 1,202 recognized scans. Three linked programs returned 404. One certificate had insufficient readable text. Dynamic pages and unlinked documents may be absent.
 
 ## Editable semester columns and teaching reports (2026-12-28)
 
