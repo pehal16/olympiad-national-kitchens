@@ -99,7 +99,7 @@ test("student performance percentages use the whole class, keep unclassified res
   const result = results(b.grades[0]);
   assert.equal(result.quality, "64,3");
   assert.equal(result.pass, "85,7");
-  assert.equal(result.cells[15], "14,3");
+  assert.equal(result.cells[14], "14,3");
   const r = gradesLine(
     1,
     "1-ТД-24",
@@ -113,7 +113,7 @@ test("student performance percentages use the whole class, keep unclassified res
     })),
   );
   assert.equal(results(r).missing, 3);
-  assert.equal(r.best, "Иванов А.Б., Петров А.Б.");
+  assert.ok(!("best" in r));
   assert.equal(r.absent, "Никитин А.Б.");
   assert.equal(results(r).recorded, 4);
   assert.equal(results(r).quality, "28,6");
@@ -128,6 +128,38 @@ test("student performance percentages use the whole class, keep unclassified res
     "68,8",
   );
 });
+test("old and new performance rows keep counts and only print names under Н/А", () => {
+  const book = setupBook();
+  book.grades[0].best = "Архивная А.Б.";
+  for (const row of book.grades) row.absent = "Примеров В.Г., Тестова Д.Е.";
+  const saved = validateReport(book);
+  assert.equal(saved.grades[0].best, book.grades[0].best);
+  assert.ok(!("best" in saved.grades[1]));
+  const xml = strFromU8(unzipSync(exportReport(saved, "grades", 0))["word/document.xml"]);
+  const $ = load(xml, { xml: true });
+  assert.doesNotMatch($.root().text(), /Архивная|которые имеют достаточный и высокий/u);
+  $("w\\:tbl").each((_, table) => {
+    const rows = $(table).find("w\\:tr");
+    const grid = $(table).find("w\\:gridCol").toArray().map((c) => Number($(c).attr("w:w")));
+    assert.equal(grid.length, 18);
+    assert.equal(grid.reduce((a, b) => a + b, 0), Number($(table).find("w\\:tblW").attr("w:w")));
+    rows.each((_, row) => {
+      let index = 0;
+      $(row).find("w\\:tc").each((_, cell) => {
+        const span = Number($(cell).find("w\\:gridSpan").attr("w:val") ?? 1);
+        const width = grid.slice(index, index + span).reduce((a, b) => a + b, 0);
+        assert.equal(Number($(cell).find("w\\:tcW").attr("w:w")), width);
+        index += span;
+      });
+      assert.equal(index, grid.length);
+    });
+    assert.deepEqual(
+      rows.last().find("w\\:tc").toArray().slice(11).map((c) => $(c).text()),
+      ["9", "64,3", "2", "14,3", book.grades[0].absent, "12", "85,7"],
+    );
+  });
+});
+
 test("partial reports print on either semester without converting blanks to results", () => {
   const book = setupBook();
   const row = book.grades[1];
@@ -172,9 +204,10 @@ test("Word keeps original header grids, signatures and dynamic rows without exte
     ["term", 1, [16]],
     ["term", 2, [22]],
     ["year", 1, [5, 13]],
-    ["grades", 1, [19]],
+    ["grades", 1, [18]],
+    ["grades", 2, [18]],
     ["term", 0, [16, 22]],
-    ["grades", 0, [19, 19]],
+    ["grades", 0, [18, 18]],
   ]) {
     const archive = unzipSync(exportReport(b, kind, term));
     assert.ok(!Object.keys(archive).some((n) => /customXml|docProps/u.test(n)));
@@ -273,7 +306,8 @@ test("report data is scoped by teacher and year, with conflict protection and ch
   const saved = (await (await call(teacher, "/2026")).json()).data;
   assert.equal(saved.book.revision, 1);
   assert.equal(saved.sources.length, 2);
-  assert.equal(saved.sources[0].data.best, "Тестов А.А.");
+  assert.ok(!("best" in saved.sources[0].data));
+  assert.deepEqual(saved.sources[0].data.counts, [0, 0, 0, 1, 0]);
   assert.equal(results(saved.sources[1].data).missing, 1);
   assert.deepEqual(
     (await (await call(owner, "/2026")).json()).data.sources,

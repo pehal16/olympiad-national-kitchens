@@ -56,19 +56,16 @@ export function gradesLine(term, group = "", title = "", students = []) {
   const counts = ["2", "3", "4", "5", "н/а"].map(
     (mark) => classified.filter((s) => s.grade === mark).length,
   );
-  const names = (pattern) =>
-    classified
-      .filter((s) => pattern.test(s.grade))
-      .map((s) => rosterInitials(s.name) || s.name)
-      .join(", ");
   return {
     term,
     group,
     subject: shortTitle(title),
     total: students.length,
     counts,
-    best: names(/^[45]$/u),
-    absent: names(/^н\/а$/u),
+    absent: classified
+      .filter((s) => s.grade === "н/а")
+      .map((s) => rosterInitials(s.name) || s.name)
+      .join(", "),
   };
 }
 export function results(row) {
@@ -96,7 +93,6 @@ export function results(row) {
       ...pair(four),
       ...pair(five),
       ...pair(quality),
-      row.best,
       ...pair(na),
       row.absent,
       ...pair(pass),

@@ -91,7 +91,8 @@ export function validateReport(input) {
         ...base,
         total: count(r.total),
         counts: r.counts.map(count),
-        best: text(r.best, 8000),
+        // Retain old reports' manually entered names when saving unrelated edits.
+        ...(r.best === undefined ? {} : { best: text(r.best, 8000) }),
         absent: text(r.absent, 8000),
       };
     }),

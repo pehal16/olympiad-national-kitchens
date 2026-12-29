@@ -52,7 +52,6 @@ type Hours = Common & {
 type Grades = Common & {
   total: number;
   counts: number[];
-  best: string;
   absent: string;
 };
 type BookRef = { year: number; slot: string; title: string };
@@ -205,7 +204,6 @@ function Preview({
                 n,
                 n + " (%)",
               ]),
-              "ФИО на 4 и 5",
               "Н/А",
               "Н/А (%)",
               "ФИО Н/А",
@@ -1058,7 +1056,7 @@ export default function TeacherReports({
                 </div>
                 <p>
                   {graded
-                    ? "Укажите количество студентов с каждой оценкой. Качество — доля «4» и «5», успеваемость — доля «3», «4» и «5» от всей группы. Нажмите на предмет, чтобы уточнить фамилии."
+                    ? "Укажите количество студентов с каждой оценкой. Качество — доля «4» и «5», успеваемость — доля «3», «4» и «5» от всей группы. Нажмите на предмет, чтобы уточнить ФИО неаттестованных студентов."
                     : "Факт включает проведённые замены. Разница считается от тарификации за вычетом снятых часов и с добавлением замен. Нажмите на предмет для настройки годового отчёта."}
                 </p>
                 {problemsList.length > 0 && (
@@ -1088,7 +1086,7 @@ export default function TeacherReports({
           <p>
             {fullYear(year)} · {term} семестр.{" "}
             {graded
-              ? "Проверьте результаты без числовой оценки. Фамилии для «4» и «5» и Н/А переносятся из ведомости."
+              ? "Проверьте результаты без числовой оценки. В отчёт попадут фамилии только тех студентов, у которых стоит Н/А."
               : "Тариф подставится из учебного плана, если в нём указаны часы за этот семестр. Значение можно изменить в таблице."}
           </p>
           {choices.length === 0 ? (
@@ -1226,26 +1224,16 @@ export default function TeacherReports({
                 </label>
               </>
             ) : (
-              <>
-                <label>
-                  ФИО студентов с оценками «4» и «5»
-                  <textarea
-                    value={entry.best}
-                    maxLength={8000}
-                    onChange={(e) => update(details, { best: e.target.value })}
-                  />
-                </label>
-                <label>
-                  ФИО неаттестованных студентов
-                  <textarea
-                    value={entry.absent}
-                    maxLength={8000}
-                    onChange={(e) =>
-                      update(details, { absent: e.target.value })
-                    }
-                  />
-                </label>
-              </>
+              <label>
+                ФИО неаттестованных студентов
+                <textarea
+                  value={entry.absent}
+                  maxLength={8000}
+                  onChange={(e) =>
+                    update(details, { absent: e.target.value })
+                  }
+                />
+              </label>
             )}
             <Button kind="primary" onClick={() => setDetails(null)}>
               Готово

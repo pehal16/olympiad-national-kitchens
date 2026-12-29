@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-29
 
+## Performance report name column (2026-12-29)
+
+- In «Ведомости → Отчёты → Успеваемость», omit the list of students with 4 and 5 in the editor, preview and Word exports. The revised grades template has 18 columns and retains its original table width. The only named student list is Н/А. Counts, percentages, the two-semester page break, and both hours templates are unchanged.
+- New imports copy only names marked Н/А. Accept the optional legacy best field on existing reports to preserve previously saved entries without displaying or printing them.
+
 ## Animated cabinet helpers and college documents (2026-12-29)
 
 - The teacher cabinet keeps its mini-chat mounted between views. Select the name in its header to switch between Поварёнок, Продавец, Парикмахер and Бармен. The browser stores the choice and dock side per account, plus a thread ID per account and tab. Conversation contents use the existing iRU history store. The portrait sheet contains four columns and three expressions. Keep reduced-motion support. The public sign-in and recovery pages have local help only. Participant exams have no chat.
