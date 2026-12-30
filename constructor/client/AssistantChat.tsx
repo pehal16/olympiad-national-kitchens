@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Camera,
   ArrowUpRight,
   Copy,
   Download,
@@ -34,6 +35,7 @@ import { MathText } from "./MathText";
 import { Button, IconButton } from "./ui";
 import "./assistant-chat.css";
 import { createPortal } from "react-dom";
+import { StandbyChat, type Standby } from "./StandbyChat";
 import { CompanionFace } from "./CompanionFace";
 import type { Companion } from "./Chef";
 import {
@@ -286,6 +288,8 @@ export default function AssistantChat({
   const [useMaterials, setUseMaterials] = useState(false);
   const [saveDraft, setSaveDraft] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
+  const [review, setReview] = useState(false);
+  const [standby, setStandby] = useState<Standby>(null);
   const [status, setStatus] = useState<boolean | null>(null);
   const [qwenOnline, setQwenOnline] = useState(false);
   const [openaiOnline, setOpenaiOnline] = useState(false);
@@ -391,6 +395,8 @@ export default function AssistantChat({
         .then((value) => {
           if (!live) return;
           setStatus(value.chatOnline === true);
+          setStandby(value.chatOnline === false && ["help", "openai"].includes(value.standby)
+            ? value.standby : null);
           setQwenOnline(value.qwenOnline === true);
           const available =
             value.openaiModel === openAIModel.id &&
@@ -405,6 +411,7 @@ export default function AssistantChat({
         .catch(() => {
           if (!live) return;
           setStatus(false);
+          setStandby(null);
           setQwenOnline(false);
           setOpenaiOnline(false);
           setAskOpenAI(false);
@@ -473,9 +480,9 @@ export default function AssistantChat({
           ? "Подключаюсь…"
           : status
             ? "На связи"
-            : "Нет подключения",
+            : standby === "openai" ? "OpenAI · временный чат" : standby ? "Справка без ИИ" : "Нет подключения",
     );
-  }, [isWorking, busy, status]);
+  }, [isWorking, busy, status, standby]);
   useEffect(() => {
     if (showing && transcript.current)
       transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -798,7 +805,9 @@ export default function AssistantChat({
   };
 
   return (
-    <div
+    <>
+    <StandbyChat mode={standby} companion={companion} review={review} setReview={setReview} />
+    {!standby && !review && <div
       className="chat-layout chat-docked simple-chat"
       onKeyDown={(event) => {
         if (
@@ -1199,12 +1208,17 @@ export default function AssistantChat({
                           width={picture.width || 768}
                           height={picture.height || 768}
                           loading="lazy"
-                          alt="Сгенерированная иллюстрация"
+                          onLoad={() => {
+                            const box = transcript.current;
+                            if (box && !index && turn.id === lastMessage && (turn.pictures?.length || 1) === 1)
+                              box.scrollTop = box.scrollHeight;
+                          }}
+                          alt={turn.text.startsWith("Фотограф") ? "Фотография, созданная ИИ" : "Сгенерированная иллюстрация"}
                         />
                         <a
                           className="button"
                           href={imageUrl}
-                          download={"illustration-" + (index + 1) + ".png"}
+                          download={(turn.text.startsWith("Фотограф") ? "photo-" : "illustration-") + (index + 1) + ".png"}
                         >
                           Скачать PNG
                         </a>
@@ -1460,6 +1474,17 @@ export default function AssistantChat({
                 <Paperclip size={17} />
                 Прикрепить файлы
               </button>
+              {imageOnline && (
+                <button type="button" disabled={busy || loading || isWorking || !!files.length || !!thread?.pending}
+                  onClick={() => {
+                    setTools(false);
+                    setWebSearch(false);
+                    setCollege(false);
+                    suggestion(/^Сгенерируй фото/iu.test(message) ? message : "Сгенерируй фото " + message);
+                  }}>
+                  <Camera size={17} /> Создать фото
+                </button>
+              )}
               {!askOpenAI && (
                 <>
                   {editors.includes(companion.screen) && (
@@ -1726,6 +1751,7 @@ export default function AssistantChat({
           </div>
         </form>
       </section>
-    </div>
+    </div>}
+    </>
   );
 }

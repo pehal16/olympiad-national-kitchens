@@ -983,3 +983,30 @@
     display: none !important;
   }
 }
+
+.standby-notice {
+  margin: 8px 14px 0;
+  padding: 12px 14px;
+  background: var(--wash);
+  color: #274a43;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.standby-notice strong, .standby-notice small {
+  display: block;
+}
+.standby-notice small {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.standby-notice + .chat-transcript .buddy-home { gap: 10px; }
+.standby-pair { display: contents; }
+.simple-chat .standby-input textarea { padding-left: 12px; }
+
+.simple-chat .chat-image {
+  width: auto;
+  max-width: 100%;
+  max-height: min(32dvh, 298px);
+  object-fit: contain;
+}

@@ -147,6 +147,19 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   const paidWorker = { ...heartbeat, chatReady: true, openaiModel: "gpt-6-luna" };
   await call(worker + "/pulse", paidWorker, null);
   assert.equal((await call("/assistant/status")).openaiModel, null, "history offline");
+  const standby = "/assistant/standby";
+  const hours = { mode: "help", message: "Сколько часов по ОП.11 у 1-ПКД-23?" };
+  assert.equal((await call("/assistant/status", undefined, reader)).standby, "help");
+  const plan = await call(standby, hours, reader);
+  assert.match(plan.text, /36 ч\. \(18 пар\)/u);
+  assert.match((await call(standby, { mode: "help", message: "А за первый семестр?",
+    previous: { planQuery: plan.planQuery } }, reader)).text, /ОП\.11/u);
+  const help = await call(standby, { mode: "help", message: "Как заполнить семестровую ведомость из готовых?" }, reader);
+  assert.equal(help.navigate, "semester-sheets");
+  assert.match(help.text, /Перенести оценки/u);
+  await call(standby, { ...hours, mode: "openai" }, reader, 403);
+  await call(standby, { ...hours, files: [] }, reader, 400);
+  assert.match((await call(standby, {mode: "help", message:"Сгенерируй фото леса"}, reader)).text, /компьютер колледжа/u);
   await call(worker + "/pulse", heartbeat, null);
   await call(chats, undefined, owner, 503);
   syncing = pump();
@@ -158,6 +171,8 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
     assert.ok(attempt < 70, "history migration did not finish");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  await call(standby, hours, reader, 409);
+  assert.equal((await call("/assistant/status")).standby, null);
   const migrated = await call(chats + "/" + old.id);
   assert.deepEqual(migrated.messages, old.messages);
   await call(chats + "/" + old.id, undefined, reader, 404);

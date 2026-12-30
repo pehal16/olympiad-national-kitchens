@@ -1,5 +1,6 @@
 import { openAIModel } from "../shared/assistant-chat.mjs";
 import express from "express";
+import { createStandby } from "./assistant-standby.mjs";
 import { assistantStages } from "../shared/assistant-jobs.mjs";
 import multer from "multer";
 import { fail, id, safeEqual, token } from "./util.mjs";
@@ -431,16 +432,34 @@ export function registerAssistant(
     }),
   );
 
+  const chatOnline = () => enabled && online(false, false, true) && history.online();
+  const standby = createStandby(enabled && process.env.CONSTRUCTOR_OPENAI_STANDBY_DIR);
+  app.post(
+    api + "/assistant/standby",
+    auth,
+    express.json({ limit: "64kb" }),
+    wrap(async (req, res) => {
+      fail(enabled, "Помощник отключён.", 503);
+      fail(!chatOnline(), "Компьютер колледжа уже подключён. Отправьте вопрос в обычный чат.", 409);
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      const reply = await standby.reply(req.user, req.body, controller.signal);
+      if (!res.destroyed) send(res.set("Cache-Control", "no-store"), reply);
+    }),
+  );
+
   app.get(
     api + "/assistant/status",
     auth,
     wrap((req, res) => {
-      send(res, {
+      const connected = chatOnline();
+      send(res.set("Cache-Control", "no-store"), {
         enabled,
         online: enabled && online(),
         testOnline: enabled && online(true),
         workOnline: enabled && online(false, true),
-        chatOnline: enabled && online(false, false, true) && history.online(),
+        chatOnline: connected,
+        standby: enabled && !connected ? standby.mode(req.user) : null,
         qwenOnline: enabled && history.online() && Date.now() - lastQwenReady < heartbeatMs,
         openaiModel: openaiOnline(req.user) ? openAIModel.id : null,
         historyOnline: history.online(),
@@ -666,6 +685,7 @@ export function registerAssistant(
         expires: Date.now() + waitMs,
         ...properties,
       };
+      if (job.input?.provider === "openai") standby.countWorkerRequest(job.id);
       jobs.set(job.id, job);
       return job;
     },

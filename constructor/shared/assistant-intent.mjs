@@ -44,9 +44,9 @@ const diagramLabels =
 const asksRevision =
   /^(?:теперь[,\s]+)?(?:замени(?:те)?|сделай(?:те)?|измени(?:те)?|перекрась(?:те)?|поменяй(?:те)?|добавь(?:те)?|убери(?:те)?|исправь(?:те)?|перерисуй(?:те)?|оставь(?:те)?)(?=$|[^\p{L}])/iu;
 const pictureLead =
-  /^(?:на|в)\s+(?:предыдущ\p{L}*|эт\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:картинк\p{L}*|иллюстраци\p{L}*|изображени\p{L}*|рисун\p{L}*)[,\s]+/iu;
+  /^(?:на|в)\s+(?:предыдущ\p{L}*|эт\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:картинк\p{L}*|иллюстраци\p{L}*|изображени\p{L}*|рисун\p{L}*|фото\p{L}*|снимк\p{L}*)[,\s]+/iu;
 const pictureReference =
-  /(?<!\p{L})(?:предыдущ\p{L}*|эт\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:картинк\p{L}*|иллюстраци\p{L}*|изображени\p{L}*|рисун\p{L}*)(?!\p{L})/iu;
+  /(?<!\p{L})(?:предыдущ\p{L}*|эт\p{L}*|готов\p{L}*|последн\p{L}*)\s+(?:картинк\p{L}*|иллюстраци\p{L}*|изображени\p{L}*|рисун\p{L}*|фото\p{L}*|снимк\p{L}*)(?!\p{L})/iu;
 const imageChange =
   /(?<!\p{L})(?:фон\p{L}*|цвет\p{L}*|ракурс\p{L}*|композици\p{L}*|освещени\p{L}*|резкост\p{L}*|кадр\p{L}*)(?!\p{L})/iu;
 const documentChange =
@@ -190,7 +190,7 @@ function visualRoute(input, message, head) {
   const revising =
     asksRevision.test(head.replace(pictureLead, "")) &&
     (pictureReference.test(message) ||
-      (input.previousPicture && imageChange.test(message)));
+      (input.previousPicture && !imageIntent({ message: head }) && imageChange.test(message)));
   if (revising) {
     return input.previousPicture
       ? route("image", "", { reviseImage: true })

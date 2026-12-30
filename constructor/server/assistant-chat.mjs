@@ -40,6 +40,7 @@ import { sourceChunkBytes } from "../shared/assistant-sources-files.mjs";
 import { assistantFailure } from "../shared/assistant-jobs.mjs";
 import {
   imageIntent,
+  wantsPhoto,
   maxAssistantImageBytes,
 } from "../shared/assistant-image.mjs";
 import {
@@ -76,7 +77,7 @@ const openaiErrors = {
   blocked: "Запрос к OpenAI отклонён. Проверьте текст сообщения.",
 };
 
-function openaiReply(value, message) {
+export function openaiReply(value, message) {
   if (value?.backend === "openai") {
     if (value.action === "answer") {
       const text = readConversationText(value.text, message);
@@ -749,7 +750,10 @@ export function registerAssistantChat(
       const title = thread.messages.length
         ? thread.title
         : text.replace(/\s+/g, " ").slice(0, 84);
-      if (provider === "openai") {
+      // Explicit image requests use the college GPU, including from the paid text panel.
+      const localImage = !incoming.length && !thread.clarification && !pending &&
+        imageIntent({ message: text }) && explicitIntent({ message: text })?.action === "image";
+      if (provider === "openai" && !localImage) {
         fail(!thread.clarification && !pending,
           "Завершите уточнение или откройте новый чат для OpenAI.", 409);
         const enhanced = req.body.cabinet !== undefined;
@@ -784,7 +788,7 @@ export function registerAssistantChat(
         const updated=await append(thread,"assistant",answer,{title,messages},extra);
         return send(res.status(202),detail(updated));
       };
-      if(!incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
+      if(!localImage && !incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
         const sourceQuestion = thread.materials?.length && referencesChatMaterial(text);
         const lastTurn = thread.messages.at(-1);
         if (profile && !manual && !sourceQuestion) {
@@ -1025,6 +1029,11 @@ export function registerAssistantChat(
           teacherRules,
           previousArtifact,
           previousPicture,
+          ...(requestIntent?.reviseImage && previousPicture && lastPictureTurn && !imageSearch ? {
+            previousScene: lastPictureTurn.scene || thread.messages
+              .slice(0, thread.messages.indexOf(lastPictureTurn))
+              .findLast(turn => turn.role === "user")?.text?.slice(0, 2000),
+          } : {}),
           ...(wantsImage
             ? { imageScope: { owner: user.id, thread: thread.id } }
             : {}),
@@ -1375,10 +1384,14 @@ export function registerAssistantChat(
         const pictures = readablePictures(
           value.pictures || (value.pictureId ? [{ id: value.pictureId }] : []),
         );
+        const scene = [intent?.reviseImage && job.input.previousScene, job.input.message]
+          .filter(Boolean).join("\n").slice(-2000);
         const note = pictures.length
           ? (intent?.action === "diagram"
               ? "Схема готова."
-              : "Иллюстрация готова.") +
+              : wantsPhoto(scene)
+                ? (pictures.length > 1 ? "Фотографии созданы с помощью ИИ." : "Фотография создана с помощью ИИ.")
+                : "Иллюстрация готова.") +
             (value.reason ? " " + assistantFailure(value.reason) : "")
           : assistantFailure(value.reason);
         const changed =
@@ -1394,7 +1407,7 @@ export function registerAssistantChat(
               )
             : null;
         await settle(job, note, changed ? { messages: changed } : {}, {
-          ...(pictures.length ? { picture: pictures[0], pictures } : {}),
+          ...(pictures.length ? { picture: pictures[0], pictures, ...(intent?.action === 'image' ? { scene } : {}) } : {}),
           ...(canRetryPicture(value.reason) &&
           (intent?.action === "diagram" || value.reason !== "offline") &&
           !job.chat.illustrate

@@ -1,6 +1,13 @@
 # Project Memory
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
+
+## Temporary cabinet help and local photographs (2026-12-30)
+
+- The signed-in chat falls back when the cabinet is reachable but the iRU chat or its history bridge is unavailable. The temporary view supports role-checked navigation, plan hours and follow-ups, and the existing browser-side sheet review. Its last 20 replies and draft stay in the current tab. Reconnecting restores the original conversation without replay. A browser connectivity error alone never selects another provider.
+- Timeweb returned HTTP 403 with unsupported_country_region_territory on credential-free checks of the official OpenAI endpoints. No server key was installed. The active fallback is explicitly labelled help without AI. Direct text on a supported installation is opt-in through CONSTRUCTOR_OPENAI_STANDBY_DIR, an absolute private directory outside the web tree. Only the active owner can send a new, visibly paid text there. No history, documents or sheet data are included. The server ledger counts both paths while provisioned, and a provider access refusal stops direct attempts. The existing local history, worker key and separate worker request limits are retained.
+- The «+» menu offers «Создать фото» when local SDXL is available. Explicit creation, web image lookup and editing an existing turn are distinct paths. The worker uses local prompt translation, exclusions, photographic settings, and the previous same-thread scene for explicit revisions. The default square photo is 1024×1024. PNG transport allows a 3.25 MiB image plus base64 overhead. The per-owner 48 MiB picture quota and the former chat content limit remain. Images use the existing private ComfyUI launcher on iRU loopback 8188 with images.enabled, independently of paid text.
+- Isolated teacher checks on the actual iRU exercised image generation, revision, download, reload and a subsequent Qwen response. Browser checks also covered standby, hours, a follow-up and reconnect. Image composition and edits are approximate. No paid provider response is implied by these checks.
 
 ## Full discipline names in teacher reports (2026-12-29)
 

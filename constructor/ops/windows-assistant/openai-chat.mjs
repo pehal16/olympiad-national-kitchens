@@ -32,7 +32,7 @@ function readKey(file) {
 
 // Reserve before sending. An interrupted or ambiguous delivery can still cost
 // money, so a replay of the same cabinet job must never trigger another call.
-function reserve(file, jobId, now) {
+export function reserveOpenAI(file, jobId, now) {
   const db = new DatabaseSync(file, { timeout: 1200 });
   try {
     db.exec("CREATE TABLE IF NOT EXISTS requests(job TEXT PRIMARY KEY, day TEXT NOT NULL)");
@@ -77,11 +77,12 @@ function parseResponse(data, message, enhanced) {
 
 export function openAIChat({
   historyFile,
-  keyFile = new URL("./.env.openai.local", import.meta.url),
+  budgetFile = historyFile && join(dirname(historyFile), "openai-requests.sqlite"),
+  keyFile,
   request = fetch,
   clock = () => new Date(),
 }) {
-  const key = historyFile && readKey(keyFile);
+  const key = budgetFile && readKey(keyFile ?? new URL("./.env.openai.local", import.meta.url));
   async function answer(input, runtime) {
     if (!key) return unavailable("offline");
     if (runtime.signal.aborted) return null;
@@ -99,7 +100,7 @@ export function openAIChat({
     if (timeout < 1000) return unavailable("timeout");
     const signal = AbortSignal.any([runtime.signal, AbortSignal.timeout(timeout)]);
     try {
-      const reason = reserve(join(dirname(historyFile), "openai-requests.sqlite"), jobId, clock());
+      const reason = reserveOpenAI(budgetFile, jobId, clock());
       if (reason) return unavailable(reason);
       const response = await request(endpoint, {
         method: "POST",

@@ -7,7 +7,8 @@ import { openSourceFiles } from "./assistant-file-store.mjs";
 
 export const historyKind = "assistant_chat";
 export const historyMarker = "assistantHistoryLocalV1";
-export const historyWireBytes = 4 * 1024 * 1024;
+// Include base64 and the envelope for a full-size generated PNG.
+export const historyWireBytes = 5 * 1024 * 1024;
 export const historyId = (value) =>
   typeof value === "string" && /^[a-zA-Z0-9_-]{8,100}$/.test(value);
 
@@ -28,7 +29,7 @@ const issue = (code) => Object.assign(new Error(code), { historyCode: code });
 function content(data) {
   if (
     typeof data !== "string" ||
-    Buffer.byteLength(data) > historyWireBytes - 4096
+    Buffer.byteLength(data) > 4 * 1024 * 1024 - 4096
   )
     throw issue("invalid_history");
   const parsed = JSON.parse(data);

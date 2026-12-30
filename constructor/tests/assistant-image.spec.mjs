@@ -5,8 +5,40 @@ import {
   imageOptions,
   imageGeneratorReady,
   imageIntent,
+  wantsPhoto,
   maxAssistantImageBytes,
 } from "../shared/assistant-image.mjs";
+
+import { explicitIntent } from "../shared/assistant-intent.mjs";
+import { webImageRequest } from "../server/assistant-web-images.mjs";
+import { historyWireBytes } from "../shared/assistant-history.mjs";
+
+test("photo requests, internet searches, prior image edits and text remain distinct", () => {
+  const previousPicture = { id: "prior" };
+  for (const message of [
+    "Сгенерируй качественную фотографию борща",
+    "Сделай две реалистичные фотографии шарлотки на белом фоне",
+    "Сгенерируй фотографи пекарни",
+    "Можешь сделать вертикальный снимок кофейни?",
+    "Create a realistic photo of a castle",
+  ]) {
+    assert.equal(imageIntent({message}), true, message);
+    assert.equal(wantsPhoto(message), true, message);
+    assert.equal(webImageRequest(message), null, message);
+    const decision = explicitIntent({message, previousPicture});
+    assert.equal(decision?.action, "image", message);
+    assert.ok(!decision.reviseImage, message);
+  }
+  assert.ok(explicitIntent({message:"На этой фотографии замени фон на синий", previousPicture}).reviseImage);
+  assert.equal(imageIntent({message:"Найди в интернете фото крема"}), false);
+  assert.equal(imageIntent({message:"Как лучше сделать фото?"}), false);
+  assert.equal(wantsPhoto("Нарисуй акварельный пейзаж"), false);
+  assert.equal(imageOptions({message:"Сгенерируй фото трех яблок"}).width, 1024);
+  assert.equal(imageOptions({message:"Сделай две реалистичные фотографии"}).count, 2);
+  assert.equal(imageOptions({message:"Создай фото для презентации 16:9"}).height, 576);
+  assert.ok(maxAssistantImageBytes > 3 * 1024 * 1024);
+  assert.ok(Math.ceil(maxAssistantImageBytes / 3) * 4 + 4096 < historyWireBytes);
+});
 
 const loopback = "http://127.0.0.1:8188";
 const image = {

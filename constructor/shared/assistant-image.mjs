@@ -18,7 +18,16 @@ const pngEnd = Buffer.from("0000000049454e44ae426082", "hex");
 const maxDescription = 2_000;
 const promptIdentifier = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
-export const maxAssistantImageBytes = 2.5 * 1024 * 1024;
+// Full-size 1024² RGB PNGs can exceed 3 MiB with lossless compression.
+export const maxAssistantImageBytes = 3.25 * 1024 * 1024;
+
+const photoStyle = /(?<!\p{L})(?:фото(?:графи\p{L}*|реал\p{L}*|сним\p{L}*|карточ\p{L}*)?|фотк\p{L}*|сним(?:ок|к\p{L}*)|photographs?|photos?|photorealistic)(?!\p{L})/iu;
+const photoCommand = /^(?:(?:а|давай|пожалуйста|можешь(?: ли)?|можете(?: ли)?|теперь|мне|хочу|please)[,\s]+)*(?:сгенерир(?:уй(?:те)?|овать)|сгенирируй|созда(?:й(?:те)?|ть)|сдела(?:й(?:те)?|ть)|подготовь(?:те)?|generate|create|make|нужн[аоы]|хочется|хочу)[,\s]+(?:(?:мне|для урока|пожалуйста|одн[аоу]|дв[ае]|три|четыре|пять|\d+|a|an|one|two|three|(?:разн|качественн|красив|горизонтальн|вертикальн|реалистичн|профессиональн|цветн|портретн|предметн|фотореалистичн|учебн)\p{L}*|realistic|different|landscape|portrait)[,\s]+)*(?:фото(?:графи[ияюй]?|сним(?:ок|к[аи]))?|фотк[уаи]|сним(?:ок|к[аи])|photographs?|photos?)(?![\p{L}\d])/iu;
+
+export function wantsPhoto(message) {
+  return photoStyle.test(message) &&
+    !/(?:в стиле|как|под|имитаци\p{L}*)\s+(?:акварел|рисунк|мультфильм)|(?<!\p{L})(?:без фото|не фото)|watercolou?r painting/iu.test(message);
+}
 
 const imageCommand =
   /^(?:(?:пожалуйста|можешь(?: ли)?|можете(?: ли)?|please)[,\s]+)*(?:(?:нарисуй(?:те)?|нарисовать|изобрази(?:те)?|изобразить|проиллюстрируй(?:те)?|draw|illustrate)(?=$|[\s,:.!?—–-])|(?:создай(?:те)?|сгенерируй(?:те)?|сделай(?:те)?|подготовь(?:те)?|давай сгенерируем|можно|мне нужн[аоы]|хочу|generate|create|make)[,\s]+(?:(?:мне|пожалуйста|одну?|две?|два|три|четыре|пять|\d+|a|an|one|two|three|красив(?:ую|ое|ый|ые)|учебн(?:ую|ое|ый|ые)|ч[её]тк(?:ую|ое|ий|ие)|реалистичн(?:ую|ое|ый|ые))[,\s]+)*(?:картинк[ауи]|изображени[еяй]|иллюстраци[юяиюй]|рисун(?:ок|ка|ки|ков)|фотографи[юияй]|фото|image|illustration|picture|photo)s?(?=$|[\s,:.!?—–-]))/iu;
@@ -26,7 +35,7 @@ const imageCommand =
 export function imageIntent(input) {
   return (
     typeof input?.message === "string" &&
-    imageCommand.test(input.message.trim())
+    (imageCommand.test(input.message.trim()) || photoCommand.test(input.message.trim()))
   );
 }
 
@@ -97,7 +106,7 @@ export function imageOptions(input) {
     ? pngSize(Buffer.from(input.priorImage))
     : null;
   const previousSize = previous && previous.width + "x" + previous.height;
-  let size = supportedSizes.has(previousSize) ? previousSize : "768x768";
+  let size = supportedSizes.has(previousSize) ? previousSize : wantsPhoto(message) ? "1024x1024" : "768x768";
   if (dimensions) size = dimensions[1] + "x" + dimensions[2];
   else if (/(?<!\d)16\s*:\s*9(?!\d)/u.test(message)) size = "1024x576";
   else if (/(?<!\d)9\s*:\s*16(?!\d)/u.test(message)) size = "576x1024";
@@ -119,7 +128,7 @@ export function imageOptions(input) {
   }
   const requested = message
     .match(
-      /(?<![\p{L}\p{N}])(\d{1,3}|один|одна|одну|одно|два|две|три|четыре|пять|шесть|one|two|three|four|five|six)\s+(?:(?:разн\p{L}*|учебн\p{L}*|different)\s+)*(?:вариант\p{L}*|картин\p{L}*|изображени\p{L}*|иллюстраци\p{L}*|рисунк\p{L}*|рисунок|фотографи\p{L}*|фото|variants?|images?|illustrations?|pictures?|photos?)(?![\p{L}\p{N}])/iu,
+      /(?<![\p{L}\p{N}])(\d{1,3}|один|одна|одну|одно|два|две|три|четыре|пять|шесть|one|two|three|four|five|six)\s+(?:(?:(?:разн|учебн|качественн|красив|горизонтальн|вертикальн|реалистичн|профессиональн|цветн|портретн|предметн|фотореалистичн)\p{L}*|different|realistic)\s+)*(?:вариант\p{L}*|картин\p{L}*|изображени\p{L}*|иллюстраци\p{L}*|рисунк\p{L}*|рисунок|фотографи\p{L}*|фото|фотк\p{L}*|сним(?:ок|к\p{L}*)|photographs?|variants?|images?|illustrations?|pictures?|photos?)(?![\p{L}\p{N}])/iu,
     )?.[1]
     ?.toLowerCase();
   const count =
@@ -224,7 +233,11 @@ export async function imageGeneratorReady() {
   }
 }
 
-function workflow(prompt, { width, height, seed }, priorName) {
+function workflow(prompt, { width, height, seed }, priorName, input) {
+  const { message, focus, avoid, photo = wantsPhoto(message) } = input;
+  const overhead = photo && /вид(?: строго)? сверху|строго сверху|с высоты птичьего пол[её]та|сверху вниз|flat lay|top.down|overhead/iu.test(message);
+  const style = overhead ? "(flat lay, overhead view, camera directly above:1.35), " : "";
+  const emphasis = focus ? "(" + focus + (priorName ? ":1.35), " : ":1.15), ") : "";
   const graph = {
     loader: {
       class_type: "CheckpointLoaderSimple",
@@ -232,13 +245,21 @@ function workflow(prompt, { width, height, seed }, priorName) {
     },
     positive: {
       class_type: "CLIPTextEncode",
-      inputs: { clip: ["loader", 1], text: prompt },
+      inputs: {
+        clip: ["loader", 1],
+        text: photo
+          ? style + "Photograph, " + emphasis + prompt + ", true-to-life textures, realistic lighting and shadows, natural color, sharp focus on the subject"
+          : prompt,
+      },
     },
     negative: {
       class_type: "CLIPTextEncode",
       inputs: {
         clip: ["loader", 1],
-        text: "blurry, low detail, unwanted watermark, distorted anatomy, duplicate objects",
+        text: (overhead ? "side view, perspective, oblique angle, " : "") +
+          (avoid ? avoid + ", " : "") +
+          (photo ? "drawing, painting, cartoon, CGI, plastic texture, oversaturated, collage, fake lettering, " : "") +
+          "blurry, low detail, unwanted watermark, distorted anatomy, duplicate objects, nudity, explicit content",
       },
     },
     latent: {
@@ -253,11 +274,11 @@ function workflow(prompt, { width, height, seed }, priorName) {
         negative: ["negative", 0],
         latent_image: ["latent", 0],
         seed,
-        steps: 24,
-        cfg: priorName ? 7.5 : 6,
+        steps: photo ? 32 : 24,
+        cfg: photo ? 5.5 : priorName ? 7.5 : 6,
         sampler_name: "dpmpp_2m",
         scheduler: "karras",
-        denoise: priorName ? 0.76 : 1,
+        denoise: priorName ? (photo ? 0.69 : 0.76) : 1,
       },
     },
     decode: {
@@ -392,6 +413,7 @@ export async function generateImage(input) {
     translation ||
     String(input?.message || "")
       .trim()
+      .replace(photoCommand, "")
       .replace(imageCommand, "")
       .replace(/^[\s,:—–-]+/u, "");
   if (!description || description.length > maxDescription)
@@ -417,7 +439,7 @@ export async function generateImage(input) {
       const submitted = await requestJson("/prompt", signal, {
         client_id: randomUUID(),
         prompt_id: id,
-        prompt: workflow(description, options, priorName),
+        prompt: workflow(description, options, priorName, input),
       });
       if (submitted?.prompt_id !== id) throw badResult();
     } catch (error) {

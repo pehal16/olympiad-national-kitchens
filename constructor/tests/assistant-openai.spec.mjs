@@ -158,3 +158,49 @@ test("reservations survive restarts and cap attempts across UTC days and months"
   assert.equal((await send()).action, "answer");
   assert.equal(calls, 101);
 });
+
+test("standby limits direct text to the owner and shares a reservation ledger with the worker", async (t) => {
+  const { createStandby } = await import("../server/assistant-standby.mjs");
+  const { dir } = scenario(t);
+  const owner = {role:"owner", active:true};
+  const teacher = {role:"teacher", active:true};
+  const signal = AbortSignal.timeout(10000);
+  let calls = 0;
+  const ask = { mode:"openai", message:"Почему вода испаряется?", id:"a".repeat(36) };
+  const request = async (url, options) => {
+    ++calls;
+    const data = JSON.parse(options.body);
+    assert.equal(data.input, ask.message);
+    assert.equal(data.store, false);
+    return Response.json(output("Молекулы покидают поверхность воды."));
+  };
+  assert.equal(createStandby(dir, request).mode(owner), "help");
+  writeFileSync(join(dir, ".env.openai.local"), "OPENAI_API_KEY=sk-" + "x".repeat(40));
+  const service = createStandby(dir, request);
+  assert.equal(service.mode(owner), "openai");
+  assert.equal(service.mode(teacher), "help");
+  await assert.rejects(service.reply(teacher, ask, signal));
+  await assert.rejects(service.reply(owner, {...ask, history:[]}, signal));
+  await assert.rejects(service.reply(owner, {...ask, message:"Bearer " + "a".repeat(32)}, signal));
+  await service.reply(owner, {...ask, mode:"help"}, signal);
+  await service.reply(owner, {...ask, message:"Создай фото булочки"}, signal);
+  assert.equal(calls, 0);
+  assert.match((await service.reply(owner, ask, signal)).text, /Молекулы/u);
+  await service.reply(owner, ask, signal);
+  assert.equal(calls, 1);
+  for (let i=0;i<9;i++) service.countWorkerRequest("worker-"+i);
+  assert.match((await service.reply(owner,{...ask,id:"b".repeat(36)},signal)).text, /Лимит/u);
+  assert.equal(calls, 1);
+});
+
+test("standby stops attempting direct requests after a provider refusal", async (t) => {
+  const { createStandby } = await import("../server/assistant-standby.mjs");
+  const { dir } = scenario(t);
+  const owner = { role:"owner", active:true };
+  writeFileSync(join(dir, ".env.openai.local"), "OPENAI_API_KEY=sk-" + "x".repeat(40));
+  const service = createStandby(dir, async () => new Response(null, {status:403}));
+  const ask = { mode:"openai", message:"Почему вода испаряется?", id:"c".repeat(36) };
+  await service.reply(owner, ask, AbortSignal.timeout(10000));
+  assert.equal(service.mode(owner), "help");
+  await assert.rejects(service.reply(owner, ask, AbortSignal.timeout(10000)));
+});
