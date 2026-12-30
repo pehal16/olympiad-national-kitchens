@@ -192,6 +192,8 @@ if ($Mode -eq 'Install') {
         $PSCommandPath = $installedStarter
         (Join-Path $PSScriptRoot 'worker.mjs') = $workerScript
         (Join-Path $PSScriptRoot 'college-library.mjs') = (Join-Path $installedScripts 'college-library.mjs')
+        (Join-Path $PSScriptRoot 'openai-cabinet.mjs') = (Join-Path $installedScripts 'openai-cabinet.mjs')
+        (Join-Path $PSScriptRoot 'openai-image.mjs') = (Join-Path $installedScripts 'openai-image.mjs')
         (Join-Path $PSScriptRoot 'openai-chat.mjs') = (Join-Path $installedScripts 'openai-chat.mjs')
         (Join-Path $PSScriptRoot 'assistant-scan.mjs') = (Join-Path $installedScripts 'assistant-scan.mjs')
         (Join-Path $PSScriptRoot 'Read-AssistantScan.ps1') = (Join-Path $installedScripts 'Read-AssistantScan.ps1')
@@ -296,7 +298,7 @@ try {
         $env:GKTS_ASSISTANT_INTERFACE = $config.cabinetInterface
         $env:GKTS_ASSISTANT_HISTORY_FILE = Join-Path $root 'history\assistant-history.sqlite'
         if (Test-Path -LiteralPath (Join-Path $root 'images.enabled') -PathType Leaf) {
-            $env:GKTS_ASSISTANT_IMAGE_PROVIDER = 'sdxl'
+            $env:GKTS_ASSISTANT_IMAGE_PROVIDER = 'openai'
         }
         $credential = (Get-Content -LiteralPath $secretPath -Raw).Trim() | ConvertTo-SecureString
         $env:GKTS_ASSISTANT_TOKEN = [Net.NetworkCredential]::new('', $credential).Password

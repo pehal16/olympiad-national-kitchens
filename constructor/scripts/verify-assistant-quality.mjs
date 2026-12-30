@@ -10,6 +10,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { unzipSync, strFromU8 } from "fflate";
 import { createApp, API } from "../server/index.mjs";
 
+if (!process.argv.includes("--openai-photos")) {
+  throw new Error("This live check generates paid images. Pass --openai-photos to run it.");
+}
 const sandbox = mkdtempSync(path.join(tmpdir(), "gkts-quality-check-"));
 const token = randomBytes(32).toString("base64url");
 const constructor = fileURLToPath(new URL("../", import.meta.url));
@@ -31,7 +34,7 @@ const worker = spawn(
       GKTS_ASSISTANT_TOKEN: token,
       GKTS_ASSISTANT_INTERFACE: "",
       GKTS_ASSISTANT_HISTORY_FILE: path.join(sandbox, "iru", "history.sqlite"),
-      GKTS_ASSISTANT_IMAGE_PROVIDER: "sdxl",
+      GKTS_ASSISTANT_IMAGE_PROVIDER: "openai",
     },
     stdio: ["ignore", "inherit", "inherit"],
   },

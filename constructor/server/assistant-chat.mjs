@@ -301,6 +301,7 @@ export function registerAssistantChat(
     enabled,
     online,
     openaiOnline,
+    photos,
     prune,
     checkQueue,
     parseMaterials,
@@ -750,10 +751,10 @@ export function registerAssistantChat(
       const title = thread.messages.length
         ? thread.title
         : text.replace(/\s+/g, " ").slice(0, 84);
-      // Explicit image requests use the college GPU, including from the paid text panel.
-      const localImage = !incoming.length && !thread.clarification && !pending &&
-        imageIntent({ message: text }) && explicitIntent({ message: text })?.action === "image";
-      if (provider === "openai" && !localImage) {
+      // An explicit picture uses the metered image route even from the paid text panel.
+      const directImage = !thread.clarification && !pending &&
+        explicitIntent({ message: text, previousPicture: thread.messages.findLast(t => t.picture)?.picture })?.action === "image";
+      if (provider === "openai" && !directImage) {
         fail(!thread.clarification && !pending,
           "Завершите уточнение или откройте новый чат для OpenAI.", 409);
         const enhanced = req.body.cabinet !== undefined;
@@ -788,7 +789,7 @@ export function registerAssistantChat(
         const updated=await append(thread,"assistant",answer,{title,messages},extra);
         return send(res.status(202),detail(updated));
       };
-      if(!localImage && !incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
+      if(!directImage && !incoming.length && !pending && !thread.clarification && !illustrate && !webSearch) {
         const sourceQuestion = thread.materials?.length && referencesChatMaterial(text);
         const lastTurn = thread.messages.at(-1);
         if (profile && !manual && !sourceQuestion) {
@@ -994,8 +995,18 @@ export function registerAssistantChat(
         rules,
       ].filter(Boolean).join(" ") : rules;
       const recentMessages = historyContext(thread.messages, text);
+      // A classifier guess alone must never expose a private message or spend image credits.
+      // Only send the current approved instruction, never a derived task or a lecture.
+      const wantsGeneration = !imageSearch && !incoming.length && !webSearch && !manual &&
+        (illustrate || requestIntent?.action === "image" || requestIntent?.includeImage);
+      if (wantsGeneration) cabinetContext({ messages: [] }, [], "fresh", text);
       const job = enqueue({
         actor: user.id,
+        ...(wantsGeneration ? {
+          photoBucket: photos.bucket(req),
+          photoMessage: text,
+          photoEdit: requestIntent?.reviseImage === true,
+        } : {}),
         excludedImages,
         documents,
         chat: {
@@ -1390,8 +1401,8 @@ export function registerAssistantChat(
           ? (intent?.action === "diagram"
               ? "Схема готова."
               : wantsPhoto(scene)
-                ? (pictures.length > 1 ? "Фотографии созданы с помощью ИИ." : "Фотография создана с помощью ИИ.")
-                : "Иллюстрация готова.") +
+                ? (pictures.length > 1 ? "Фотографии созданы в OpenAI." : "Фотография создана в OpenAI.")
+                : "Иллюстрация готова в OpenAI.") +
             (value.reason ? " " + assistantFailure(value.reason) : "")
           : assistantFailure(value.reason);
         const changed =

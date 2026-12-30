@@ -16,7 +16,7 @@ const rules = new Map([
 ]);
 const local = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
-function source(req) {
+export function cabinetAddress(req) {
   // The two installed cabinet proxies overwrite X-Real-IP. Direct LAN clients
   // must never be able to choose their own bucket with forwarded headers.
   const peer = req.socket.remoteAddress;
@@ -54,7 +54,7 @@ export function createCabinetShield(store) {
     const participant = req.method === "POST" && /^\/public\/runs\/[^/]+\/begin$/u.test(endpoint);
     const cap = participant ? 200 : rules.get(key);
     if (!cap) return next();
-    const bucket = hash(source(req) + ":" + key);
+    const bucket = hash(cabinetAddress(req) + ":" + key);
     const now = Date.now();
     let entry = windows.get(bucket);
     if (!entry || entry.until <= now) {

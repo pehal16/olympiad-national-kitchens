@@ -19,7 +19,7 @@ const unavailable = (reason) => ({ action: "unavailable", backend: "openai", rea
 
 // Only this worker's opt-in file is consulted. Do not pick up unrelated account
 // keys from a user's shell or pass credentials on to OCR and document processes.
-function readKey(file) {
+export function readKey(file) {
   try {
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.size > 8192) return "";

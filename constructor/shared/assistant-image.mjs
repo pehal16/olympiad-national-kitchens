@@ -313,7 +313,7 @@ function workflow(prompt, { width, height, seed }, priorName, input) {
   return graph;
 }
 
-function pngSize(png) {
+export function pngSize(png) {
   if (
     png.length < 45 ||
     !png.subarray(0, 8).equals(pngHeader) ||

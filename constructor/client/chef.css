@@ -1010,3 +1010,23 @@
   max-height: min(32dvh, 298px);
   object-fit: contain;
 }
+
+.simple-chat .photo-menu,
+.simple-chat .photo-notice {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.simple-chat .photo-menu small,
+.simple-chat .photo-notice {
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 400;
+  color: #415d56;
+}
+.simple-chat .photo-notice {
+  background: var(--wash);
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+.simple-chat .photo-notice strong { color: var(--buddy); }

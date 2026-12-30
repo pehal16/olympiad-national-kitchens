@@ -469,6 +469,16 @@ test("chat decisions stay private and proposed edits apply once to the reviewed 
   );
   const imageRoute = chats + "/" + imageThread.id;
   const imageJob = (await call(worker + "/claim", heartbeat, null)).job;
+  const quotaRoute = worker + "/photo-quota";
+  const reserve = { operation:"reserve", id:imageJob.id, lease:imageJob.lease, count:3 };
+  await call(quotaRoute, reserve, reader, 401);
+  await call(quotaRoute, { ...reserve, lease:"wrong" }, null, 409);
+  const permit = await call(quotaRoute, reserve, null);
+  assert.equal(permit.approved,true);
+  assert.equal(permit.message,imageJob.input.message);
+  await call(quotaRoute,reserve,null,409);
+  assert.equal((await call("/assistant/status", undefined,reader)).photoQuota.remaining,2);
+  await call(quotaRoute,{ ...reserve, operation:"settle", used:3 },null);
   assert.deepEqual(imageJob.input.imageScope, {
     owner: user.id,
     thread: imageThread.id,

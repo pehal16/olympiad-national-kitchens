@@ -71,6 +71,17 @@ const assignmentLabels = {
   quiz: "HTML-тест",
   score: "HTML-тест без разбора",
 };
+type PhotoQuota = { limit: number; remaining: number; nextAt: number | null };
+
+function quotaCaption(quota: PhotoQuota) {
+  const next = quota.nextAt && new Date(quota.nextAt).toLocaleString("ru-RU", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+  return quota.remaining === 0 && next
+    ? "Лимит исчерпан. Следующее фото " + next
+    : "Осталось " + quota.remaining + " из " + quota.limit + " за 7 дней с одного IP";
+}
+
 type Turn = {
   id: string;
   role: "user" | "assistant";
@@ -298,6 +309,7 @@ export default function AssistantChat({
   const [historyOnline, setHistoryOnline] = useState<boolean | null>(null);
   const [sourceFilesOnline, setSourceFilesOnline] = useState(false);
   const [imageOnline, setImageOnline] = useState(false);
+  const [photoQuota, setPhotoQuota] = useState<PhotoQuota | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(initialThread));
   const [error, setError] = useState("");
@@ -407,6 +419,7 @@ export default function AssistantChat({
           setHistoryOnline(value.historyOnline === true);
           setSourceFilesOnline(value.sourceFilesOnline === true);
           setImageOnline(value.imageOnline === true);
+          setPhotoQuota(value.photoQuota ?? null);
         })
         .catch(() => {
           if (!live) return;
@@ -533,6 +546,20 @@ export default function AssistantChat({
   }, [threadId, isWorking, historyOnline]);
 
   const lastMessage = thread?.messages.at(-1)?.id;
+  const lastReply = thread?.messages.at(-1);
+  const photoDraft = imageOnline && !files.length && !webSearch && !college && (
+    (/^\s*(?:(?:пожалуйста|можешь|можно|давай|мне|хочу|а|теперь)[, ]+)*(?:сгенер|сдела|созда|подготовь|нарису|изобраз|нужн|generate|draw|create)/iu.test(message) &&
+      /(?:фото|снимок|снимк|картинк|изображен|иллюстрац|рисунок|нарисуй|photo|draw|picture|image)/iu.test(message)) ||
+    (thread?.messages.some(t => t.picture) && /(?:на этой фото|измени|замени|поменяй|сделай фон|перекрась|перерисуй)/iu.test(message))
+  );
+  useEffect(() => {
+    if (!imageOnline || (!tools && !lastReply?.picture && !lastReply?.retry)) return;
+    let live = true;
+    api("/assistant/status").then(value => {
+      if (live) setPhotoQuota(value.photoQuota ?? null);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [imageOnline, tools, lastMessage]);
   useEffect(() => {
     const box = transcript.current;
     if (!box) return;
@@ -1357,6 +1384,13 @@ export default function AssistantChat({
             void submit();
           }}
         >
+          {photoDraft && !tools && (
+            <div className="photo-notice" role="status">
+              <strong>Фото через OpenAI</strong>
+              {photoQuota && <span>{quotaCaption(photoQuota)}</span>}
+              Отправится описание, при правке — и прошлое изображение. Без личных данных.
+            </div>
+          )}
           {askOpenAI && (
             <div id="chat-openai-notice" className="chat-openai-notice">
               <IconButton
@@ -1475,14 +1509,18 @@ export default function AssistantChat({
                 Прикрепить файлы
               </button>
               {imageOnline && (
-                <button type="button" disabled={busy || loading || isWorking || !!files.length || !!thread?.pending}
+                <button type="button" aria-label="Создать фото"
+                  disabled={busy || loading || isWorking || !!files.length || !!thread?.pending || photoQuota?.remaining === 0}
                   onClick={() => {
                     setTools(false);
                     setWebSearch(false);
                     setCollege(false);
                     suggestion(/^Сгенерируй фото/iu.test(message) ? message : "Сгенерируй фото " + message);
                   }}>
-                  <Camera size={17} /> Создать фото
+                  <Camera size={17} />
+                  <span className="photo-menu">Создать фото · OpenAI
+                    {photoQuota && <small>{quotaCaption(photoQuota)}</small>}
+                  </span>
                 </button>
               )}
               {!askOpenAI && (

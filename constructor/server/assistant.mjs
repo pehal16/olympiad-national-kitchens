@@ -1,5 +1,6 @@
 import { openAIModel } from "../shared/assistant-chat.mjs";
 import express from "express";
+import { createPhotoQuota } from "./assistant-photo-quota.mjs";
 import { createStandby } from "./assistant-standby.mjs";
 import { assistantStages } from "../shared/assistant-jobs.mjs";
 import multer from "multer";
@@ -54,6 +55,8 @@ export function registerAssistant(
   { api, auth, wrap, send, service, workerToken },
 ) {
   const enabled = /^[A-Za-z0-9_-]{43}$/.test(workerToken || "");
+  const photos = enabled ? createPhotoQuota(service.store) : null;
+  const expiry = photos && setInterval(photos.prune, 3600_000).unref();
   const jobs = new Map();
   let lastReady = 0;
   let lastTestReady = 0;
@@ -82,6 +85,8 @@ export function registerAssistant(
   function finish(job, state, result) {
     Object.assign(job, { state, result, expires: Date.now() + resultMs });
     delete job.input;
+    delete job.photoBucket;
+    delete job.photoMessage;
     delete job.documents;
     delete job.contexts;
     delete job.cache;
@@ -193,6 +198,27 @@ export function registerAssistant(
             block >= 1 && block <= total && total <= 5000) job.progress = { block, total };
       }
       send(res, { active });
+    }),
+  );
+  app.post(
+    api + "/assistant/worker/photo-quota",
+    workerAuth,
+    body,
+    wrap((req, res) => {
+      prune();
+      const job = jobs.get(req.body?.id);
+      fail(job?.chat && job.state === "running" && job.chatWorker && job.lease &&
+        safeEqual(req.body?.lease || "", job.lease), "Запрос завершён.", 409);
+      if (req.body.operation === "settle") {
+        photos.settle(job, req.body.used);
+        return send(res, { settled: true });
+      }
+      fail(req.body.operation === "reserve", "Неизвестная операция.");
+      if (!job.photoBucket || !job.photoMessage || !service.store.user(job.actor)?.active)
+        return send(res, { reason: "photo_explicit" });
+      if (!photos.reserve(job, req.body.count))
+        return send(res, { reason: "photo_limit" });
+      send(res, { approved: true, message: job.photoMessage, edit: job.photoEdit === true });
     }),
   );
   app.post(
@@ -464,8 +490,8 @@ export function registerAssistant(
         openaiModel: openaiOnline(req.user) ? openAIModel.id : null,
         historyOnline: history.online(),
         sourceFilesOnline: history.sourceOnline(),
-        imageOnline:
-          history.online() && Date.now() - lastImageReady < heartbeatMs,
+        photoQuota: photos ? photos.status(photos.bucket(req)) : null,
+        imageOnline: connected && Date.now() - lastImageReady < heartbeatMs,
         imageBusy: [...jobs.values()].some(
           (job) => job.state === "running" && job.stage === "image",
         ),
@@ -673,6 +699,7 @@ export function registerAssistant(
     enabled,
     online: () => online(false, false, true),
     openaiOnline,
+    photos,
     prune,
     checkQueue,
     parseMaterials,
@@ -827,6 +854,7 @@ export function registerAssistant(
   );
   return () => {
     if (timer) clearInterval(timer);
+    if (expiry) clearInterval(expiry);
     history.close();
     jobs.clear();
   };
