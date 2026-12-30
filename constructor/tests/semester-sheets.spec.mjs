@@ -237,7 +237,8 @@ test("Excel export uses a printable register and leaves both attendance columns 
   assert.equal(sheet.pageSetup.paperSize, 9);
   assert.equal(sheet.pageSetup.orientation, "landscape");
   assert.equal(sheet.pageSetup.fitToWidth, 1);
-  assert.equal(sheet.pageSetup.printTitlesRow, "1:7");
+  assert.equal(sheet.pageSetup.fitToHeight, 1);
+  assert.equal(sheet.pageSetup.printTitlesRow, undefined);
   assert.ok(sheet.getColumn("N").hidden);
   assert.equal(sheet.getCell("A11").value, "Средний балл группы");
   assert.match(sheet.getCell("J11").formula, /ISNUMBER\('Показатели'!B13\)/u);
@@ -270,6 +271,41 @@ test("Excel export uses a printable register and leaves both attendance columns 
       unexcused: null,
     })),
   });
+});
+
+test("semester Excel keeps the register and indicators within two or three A4 pages", async () => {
+  const plan = curriculum.plans.find((item) => item.groups.includes("2-ТД-26"));
+  const titles = plan.semesters[0].map((subject) => subject.title);
+  for (const [subjects, count, orientation, pages, area, totals] of [
+    [titles, 26, "portrait", 1, "A1:Q46", "A1:O21"],
+    [[...titles, ...titles], 33, "landscape", 2, "A1:X53", "A1:O28"],
+  ]) {
+    const students = Array.from({ length: count }, (_, i) => ({
+      ...example.students[i % 3],
+      marks: subjects.map((_, j) => ["5", "н/зач.", "н/а", ""][j % 4]),
+    }));
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await exportSemesterWorkbook({
+      ...example, group: "2-ТД-26", term: 1, subjects, students,
+    }));
+    const [register, summary] = book.worksheets;
+    for (const sheet of [register, summary]) {
+      assert.equal(sheet.pageSetup.fitToPage, true);
+      assert.equal(sheet.pageSetup.fitToWidth, 1);
+      assert.equal(sheet.pageSetup.paperSize, 9);
+      assert.equal(sheet.pageSetup.printTitlesColumn, undefined);
+    }
+    assert.equal(register.pageSetup.orientation, orientation);
+    assert.equal(register.pageSetup.fitToHeight, pages);
+    assert.equal(register.pageSetup.printTitlesRow, pages === 1 ? undefined : "6:7");
+    assert.equal(register.pageSetup.printArea, area);
+    assert.equal(register.getCell(7 + count, 2).text, students.at(-1).name);
+    assert.equal(register.getCell(8 + count, 1).text, "Средний балл группы");
+    assert.match(register.getCell(20 + count, 1).text, /Заведующий отделением/u);
+    assert.equal(summary.pageSetup.fitToHeight, 1);
+    assert.equal(summary.pageSetup.printArea, totals);
+    assert.equal(summary.getCell(14 + subjects.length, 1).text, subjects.at(-1));
+  }
 });
 
 test("the Moscow academic calendar and approved course loads fill both terms separately", () => {

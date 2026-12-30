@@ -23,6 +23,39 @@ const formula = (cell, expression, result) => {
 };
 const formatDate = (date) => (date ? date.split("-").reverse().join(".") : "");
 
+const a4 = {
+  paperSize: 9,
+  fitToPage: true,
+  fitToWidth: 1,
+  horizontalCentered: true,
+  margins: {
+    top: 0.3, bottom: 0.38, left: 0.28, right: 0.28,
+    header: 0.12, footer: 0.16,
+  },
+};
+
+// Excel repeats the entire rotated header on automatic page breaks. Prefer
+// a single portrait register for a normal roster, then a two-page register
+// for larger groups. Excel fits the final printable area to the printer.
+function registerLayout(report, lastRow, lastColumn) {
+  let width = 0;
+  for (let c = 1; c <= lastColumn; c++) width += report.getColumn(c).width;
+  let height = 0;
+  for (let r = 1; r <= lastRow; r++) height += report.getRow(r).height ?? 15;
+  // A4 with the margins above leaves about 555 × 793 pt. At 80% scale
+  // that is ~130 Excel column units (5.25 pt each) by 990 row points.
+  const portrait = width <= 130 && height > 640;
+  const pages = height <= (portrait ? 990 : 680) ? 1 : 2;
+  return {
+    ...a4,
+    orientation: portrait ? "portrait" : "landscape",
+    fitToHeight: pages,
+    // Even on a single page Excel reserves space for repeated titles.
+    ...(pages === 2 && { printTitlesRow: "6:7" }),
+    printArea: `A1:${report.getColumn(lastColumn).letter}${lastRow}`,
+  };
+}
+
 function printCaption(title) {
   const lines = [""];
   for (const word of title.split(/\s+/u)) {
@@ -115,28 +148,10 @@ export async function exportSemesterWorkbook(sheet) {
   const headings = semesterCaptions(sheet);
   const captions = headings.map(printCaption);
   const widths = captions.map((lines) =>
-    Math.max(4.5, 2.45 * lines.length + 0.8),
+    Math.max(6.6, 2.45 * lines.length + 0.8),
   );
 
   report.views = [{ state: "frozen", xSplit: 2, ySplit: 0 }];
-  report.pageSetup = {
-    orientation: "landscape",
-    paperSize: 9,
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    printTitlesRow: "1:7",
-    printTitlesColumn: "A:B",
-    horizontalCentered: true,
-    margins: {
-      top: 0.35,
-      bottom: 0.35,
-      left: 0.28,
-      right: 0.28,
-      header: 0.15,
-      footer: 0.15,
-    },
-  };
   labeledCell(report, 1, 1, printCols, "ВЕДОМОСТЬ", true).font = {
     name: "Arial",
     size: 16,
@@ -210,9 +225,9 @@ export async function exportSemesterWorkbook(sheet) {
       sheet.hours === null ? "" : `&" · Проведено часов: "&'Показатели'!B8`;
     formula(workloadCell, planned + actual, workloadCell.text);
   }
-  report.getRow(3).height = 20;
-  report.getRow(4).height = 28;
-  report.getRow(5).height = personHours === null ? 24 : 38;
+  report.getRow(3).height = 28;
+  report.getRow(4).height = sheet.specialty?.length > 68 ? 42 : 28;
+  report.getRow(5).height = personHours === null ? 28 : 32;
   for (const [from, to, label] of [
     [1, 2, "Список группы"],
     [3, fixed, "Дисциплины, МДК и практики"],
@@ -221,7 +236,7 @@ export async function exportSemesterWorkbook(sheet) {
   ])
     labeledCell(report, 6, from, to, label, true);
   styleHeader(report.getRow(6));
-  report.getRow(6).height = 22;
+  report.getRow(6).height = 28;
   report.getRow(7).values = [
     "№ п/п",
     "Ф.И.О. студента",
@@ -309,7 +324,7 @@ export async function exportSemesterWorkbook(sheet) {
     first,
     last,
     sheet.students.map((student) =>
-      Math.max(17, 12 * Math.ceil(student.name.length / 25)),
+      Math.max(15, 13 * Math.ceil(student.name.length / 25)),
     ),
     totalCols,
   );
@@ -370,13 +385,13 @@ export async function exportSemesterWorkbook(sheet) {
     report,
     footer + 11,
     1,
-    6,
+    8,
     "Заведующий отделением ________________________",
   );
   for (const row of [footer + 5, footer + 9])
     report.getRow(row).height = 8;
   for (const row of [footer + 10, footer + 11]) report.getRow(row).height = 20;
-  report.pageSetup.printArea = `A1:${letter(8)}${footer + 11}`;
+  report.pageSetup = registerLayout(report, footer + 11, printCols);
   report.headerFooter = { oddFooter: "&CСтраница &P из &N" };
 
   const reference = "'Ведомость'!";
@@ -426,6 +441,7 @@ export async function exportSemesterWorkbook(sheet) {
     color: { argb: "FF15382C" },
   };
   summary.mergeCells("A1:G1");
+  summary.getRow(1).height = 24;
   if (personHours !== null) {
     labeledCell(summary, 2, 4, 7, "Плановых часов на студента");
     labeledCell(summary, 3, 4, 7, "Плановые человеко-часы группы");
@@ -484,8 +500,8 @@ export async function exportSemesterWorkbook(sheet) {
     "Успеваемость",
     "Доля «4» и «5»",
   ];
-  summary.getColumn(1).width = 44;
-  for (let c = 2; c <= 15; c++) summary.getColumn(c).width = c <= 12 ? 10 : 16;
+  summary.getColumn(1).width = 48;
+  for (let c = 2; c <= 15; c++) summary.getColumn(c).width = c <= 12 ? 8 : 15;
   styleHeader(summary.getRow(14));
   headings.forEach((title, i) => {
     const r = i + 15;
@@ -524,17 +540,18 @@ export async function exportSemesterWorkbook(sheet) {
     summary,
     15,
     14 + sheet.subjects.length,
-    headings.map((title) => (title.length > 55 ? 40 : 25)),
+    headings.map((title) => Math.max(25, 14 * Math.ceil(title.length / 42))),
     15,
   );
+  for (let r = 15; r <= 14 + sheet.subjects.length; r++)
+    summary.getCell(r, 2).alignment = { horizontal: "center", vertical: "middle" };
   summary.views = [{ state: "frozen", xSplit: 1, ySplit: 0 }];
   summary.pageSetup = {
-    paperSize: 9,
+    ...a4,
     orientation: "landscape",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    printTitlesRow: "14:14",
+    fitToHeight: 1,
+    printArea: `A1:O${14 + sheet.subjects.length}`,
   };
+  summary.headerFooter = { oddFooter: "&CСтраница &P из &N" };
   return Buffer.from(await book.xlsx.writeBuffer());
 }

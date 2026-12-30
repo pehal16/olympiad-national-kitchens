@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-30
 
+## A4 pagination of semester exports (2026-12-30)
+
+- The register chooses portrait or landscape from the visible column widths and actual row heights. It fits one page across and one or two down. Only multi-page registers repeat rows 6–7. Reserving rows 1–7 for repetition even on one-page sheets caused Excel to shrink the table unnecessarily. Indicators have their own single landscape print area.
+- The change applies on download to existing and new semester records. Grades, attendance inputs, formulas, the import layout and stored data are unchanged. A local Excel print-to-PDF check for 2-ТД-26 with 26 students and seven subjects went from four A4 pages to two including indicators. A separate 33-student, 14-subject fixture produced three pages. The test fixtures in Git contain no actual student data.
+
 ## Visible group average on semester sheets (2026-12-30)
 
 - The group mean is now next to the roster count and aligned beneath individual averages in the semester editor, print preview and first Excel sheet. The displayed value uses the existing summary of all numeric marks from 2 to 5, including partial rows. Blank cells, pass/fail and attendance or non-attestation statuses carry no numeric weight. With no numeric marks the screen shows a dash and Excel stays blank.
