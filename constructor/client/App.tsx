@@ -1,4 +1,5 @@
-import Chef, { LoginCompanion } from "./Chef";
+import Chef from "./Chef";
+import GuestCompanion from "./GuestCompanion";
 import {
   useState,
   useEffect,
@@ -87,11 +88,11 @@ export function App() {
     <>
       <Suspense fallback={<div className="loading">Загружаем кабинет…</div>}>
         {page === "demo" ? (
-          <CreationDemo />
+          <><CreationDemo /><GuestCompanion screen="demo" /></>
         ) : page === "play" ? (
           <Participant runId={path[2]} />
         ) : page === "verify" ? (
-          <Verify issueId={path[2]} />
+          <><Verify issueId={path[2]} /><GuestCompanion screen="verify" /></>
         ) : (
           <AdminApp />
         )}
@@ -203,25 +204,28 @@ function AdminApp() {
       active = false;
     };
   }, [user, view, key]);
-  if (resetLink) return <><RecoveryPage link={resetLink}/><LoginCompanion/></>;
+  if (resetLink) return <><RecoveryPage link={resetLink}/><GuestCompanion screen="reset"/></>;
   if (!ready) return <div className="loading">Проверяем подключение…</div>;
   if (!user)
     return (<>
       <Login
         setup={setup}
+        onDestination={(target: string) => {
+          setView(target);
+          setKey("");
+        }}
         onLogin={(r: any) => {
           setUser(r.user);
           setCsrf(r.csrf);
           history.replaceState(
             null,
             "",
-            ["grade-sheets","semester-sheets","teacher-reports","shared-sheets","scholarships"].includes(view)
+            ["grade-sheets","semester-sheets","teacher-reports","shared-sheets","scholarships","chat","materials"].includes(view)
               ? "/constructor/?view=" + view
               : "/constructor/",
           );
         }}
       />
-      {!setup && <LoginCompanion/>}
     </>);
   const managesTeachers = user.role === "owner";
   const canRecover = managesTeachers || user.permissions.resetTeachers === true;
@@ -652,7 +656,7 @@ function AdminApp() {
     </div>
   );
 }
-function Login({ setup, onLogin }: any) {
+function Login({ setup, onLogin, onDestination }: any) {
   const [recover,setRecover]=useState(false);
   const [applying, setApplying] = useState(false);
   const [pendingNotice, setPendingNotice] = useState("");
@@ -682,10 +686,11 @@ function Login({ setup, onLogin }: any) {
         })
         .catch((e: any) => setUnavailable(e.message));
   }, [invitation]);
-  if (recover) return <RecoveryPage initialLogin={values.login}/>;
+  if (recover) return <><RecoveryPage initialLogin={values.login}/><GuestCompanion screen="recover"/></>;
   if (unavailable)
     return (
       <main className="login-page">
+        <GuestCompanion screen="invite" />
         <section className="panel login-form">
           <h2>Приглашение недоступно</h2>
           <p role="alert">{unavailable}</p>
@@ -695,6 +700,15 @@ function Login({ setup, onLogin }: any) {
     );
   return (
     <main className="login-page">
+      {!setup && <GuestCompanion
+        screen={invitation ? "invite" : applying ? "apply" : pendingNotice ? "pending" : "login"}
+        openForm={invitation || submitting ? undefined : (form, target) => {
+          if (target) onDestination(target);
+          setRecover(form === "recover");
+          setApplying(form === "apply");
+          setShowPassword(false);
+        }}
+      />}
       <div className="login-brand">
         <BookOpen size={44} />
         <h1>Конструктор олимпиад</h1>

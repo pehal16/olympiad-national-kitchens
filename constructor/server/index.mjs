@@ -166,6 +166,7 @@ export function createApp(options = {}) {
   }));
   const closeAssistant = registerAssistant(app, {
     api: API,
+    sameOrigin,
     auth,
     wrap,
     send,

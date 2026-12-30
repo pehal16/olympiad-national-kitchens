@@ -973,10 +973,6 @@
     transition: none !important;
   }
 }
-.chef-panel.buddy-login {
-  height: auto;
-  max-height: calc(100dvh - 32px);
-}
 @media print {
   .chef-launch,
   .chef-panel {

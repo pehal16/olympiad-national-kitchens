@@ -1,0 +1,217 @@
+@media (min-width: 960px) {
+  .login-page:not(.recovery-page) .guest-launch,
+  .guest-panel.chef-panel:is(
+      [data-screen="login"],
+      [data-screen="apply"],
+      [data-screen="pending"],
+      [data-screen="invite"]
+    ) {
+    left: 22px;
+    right: auto;
+  }
+  .login-page:has(.guest-panel) .login-brand {
+    display: none;
+  }
+  .login-page:has(.login-brand) > .guest-panel.chef-panel {
+    position: sticky;
+    left: auto;
+    top: 16px;
+    bottom: auto;
+    width: 100%;
+    height: min(590px, calc(100dvh - 40px));
+    align-self: start;
+    box-shadow: 0 10px 36px #12352d14;
+  }
+  .login-page:not(:has(.login-brand)) > .guest-panel.chef-panel {
+    right: 18px;
+    left: auto;
+  }
+  .login-page:not(.recovery-page) .guest-launch .buddy-tip {
+    visibility: visible;
+    left: calc(100% + 10px);
+    right: auto;
+    border: 1px solid #d8e8e0;
+    background: #fff;
+    color: #075844;
+    box-shadow: 0 2px 10px #143e3012;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+.guest-panel.chef-panel {
+  width: min(394px, calc(100vw - 24px));
+  height: min(538px, calc(100dvh - 30px));
+}
+.guest-panel .buddy-identity {
+  display: flex;
+  align-items: center;
+}
+.guest-panel .buddy-face,
+.guest-launch.guest-inline .buddy-face {
+  width: 48px;
+  height: 48px;
+}
+.guest-launch.guest-inline {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  flex: none;
+  z-index: 1;
+}
+.participant-header .guest-inline .buddy-tip {
+  color: white;
+}
+.guest-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 12px;
+  padding: 18px 17px 12px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.guest-welcome h2 {
+  margin: 0 0 5px;
+  font-size: 20px;
+  letter-spacing: -0.3px;
+}
+.guest-welcome p {
+  margin: 0;
+  color: #46655b;
+}
+.guest-panel p {
+  line-height: 1.52;
+}
+.guest-panel .guest-question {
+  margin: 2px 0 12px auto;
+  width: fit-content;
+  max-width: 90%;
+  background: var(--wash);
+  border-radius: 16px 16px 3px 16px;
+  padding: 9px 14px;
+  white-space: pre-wrap;
+}
+.guest-answer {
+  margin: 0 0 11px;
+}
+.guest-turn + .guest-turn {
+  margin-top: 18px;
+}
+.guest-choices {
+  display: grid;
+  gap: 7px;
+  margin-top: 15px;
+}
+.guest-choices button,
+.guest-jump {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 550;
+  text-align: left;
+  color: var(--buddy);
+  border-radius: 12px;
+  background: white;
+  cursor: pointer;
+  border: 1px solid #d7e6df;
+}
+.guest-choices button:hover {
+  background: var(--wash);
+  border-color: #aad5c3;
+}
+.guest-choices svg {
+  flex: none;
+}
+.guest-panel .guest-jump,
+.guest-panel form button {
+  background: var(--buddy);
+  color: white;
+  border: none;
+}
+.guest-panel .guest-jump:hover,
+.guest-panel form button:hover:not(:disabled) {
+  background: #004c3e;
+}
+.guest-panel form {
+  display: block;
+  flex: none;
+  padding: 8px 14px 11px;
+}
+.guest-panel form > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  padding: 8px 9px 8px 12px;
+  border: 1px solid #c7dbd2;
+  border-radius: 20px;
+}
+.guest-panel form > div:focus-within {
+  border-color: var(--buddy);
+  box-shadow: 0 0 0 2px #00614f12;
+}
+.guest-panel form textarea {
+  background: transparent;
+  color: inherit;
+  resize: none;
+  font: inherit;
+  font-size: 15px;
+  border: none;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  padding: 3px 0;
+  outline: none;
+  box-shadow: none;
+}
+.guest-panel form button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  padding: 0;
+}
+.guest-panel form small {
+  display: block;
+  font-size: 12px;
+  color: #586c64;
+  text-align: center;
+  margin-top: 6px;
+}
+@media (max-width: 600px) {
+  .guest-panel.chef-panel {
+    bottom: max(7px, env(safe-area-inset-bottom));
+    right: 7px;
+    height: min(564px, calc(100dvh - 18px - env(safe-area-inset-bottom)));
+    width: calc(100vw - 14px);
+  }
+  .guest-panel form textarea {
+    font-size: 16px;
+  }
+  .guest-launch.guest-inline .buddy-face {
+    width: 38px;
+    height: 38px;
+  }
+  .guest-launch.guest-inline .buddy-tip {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .guest-panel.chef-panel {
+    bottom: 5px;
+    height: calc(100dvh - 10px);
+  }
+  .guest-panel.chef-panel > header {
+    padding-block: 4px;
+  }
+  .guest-panel form small {
+    margin-top: 3px;
+  }
+}

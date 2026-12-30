@@ -1,3 +1,4 @@
+import GuestCompanion from "./GuestCompanion";
 import { useEffect, useState, useRef, useCallback } from "react";
 import {
   BookOpen,
@@ -330,6 +331,7 @@ export function Participant({ runId }: { runId: string }) {
           <span>{attempt?.participant?.fullName || "Вход участника"}</span>
         </div>
         {run?.trial && <small>Пробное прохождение</small>}
+        <GuestCompanion screen="play" />
       </header>
       {error && (
         <div className="error" role="alert">

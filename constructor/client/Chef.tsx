@@ -65,68 +65,6 @@ function pref(key: string, defaultValue: string) {
     return defaultValue;
   }
 }
-export function LoginCompanion() {
-  const [open, show] = useState(false);
-  const [answer, reply] = useState("");
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="chef-launch"
-        aria-label="Помощь со входом"
-        onClick={() => show(true)}
-      >
-        <CompanionFace kind="chef" />
-        <span />
-        <span className="buddy-tip">Как войти?</span>
-      </button>
-    );
-  const topics = [
-    [
-      "Как создать профиль?",
-      "Нажмите «Создать профиль», укажите ФИО, придумайте пароль и отправьте заявку. Войти можно после одобрения.",
-    ],
-    [
-      "Забыли пароль?",
-      "На форме входа нажмите «Забыли пароль?» и отправьте запрос. Пароль и ссылку для восстановления не пересылайте в чат.",
-    ],
-    [
-      "Где мой чат?",
-      "После входа нажмите на персонажа в углу страницы. Через его имя можно сменить специальность, а через «История» открыть свои диалоги.",
-    ],
-  ];
-  return (
-    <section
-      className="chef-panel buddy-login"
-      aria-label="Помощь со входом"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") show(false);
-      }}
-    >
-      <header>
-        <CompanionFace kind="chef" />
-        <strong>Помощь со входом</strong>
-        <button
-          style={{ marginLeft: "auto" }}
-          aria-label="Свернуть помощника"
-          onClick={() => show(false)}
-        >
-          <Minus size={18} />
-        </button>
-      </header>
-      <div className="chef-scroll buddy-map">
-        {answer && <p role="status">{answer}</p>}
-        {topics.map(([q, a]) => (
-          <button key={q} onClick={() => reply(a)}>
-            {q}
-            <ArrowRight size={15} />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export default function Chef({
   view,
   project,

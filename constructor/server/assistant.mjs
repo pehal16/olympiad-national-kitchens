@@ -1,5 +1,6 @@
 import { openAIModel } from "../shared/assistant-chat.mjs";
 import express from "express";
+import { createGuestGuide } from "./guest-guide.mjs";
 import { createPhotoQuota } from "./assistant-photo-quota.mjs";
 import { createStandby } from "./assistant-standby.mjs";
 import { assistantStages } from "../shared/assistant-jobs.mjs";
@@ -52,12 +53,19 @@ const workerErrors = {
 
 export function registerAssistant(
   app,
-  { api, auth, wrap, send, service, workerToken },
+  { api, auth, wrap, send, service, workerToken, sameOrigin },
 ) {
   const enabled = /^[A-Za-z0-9_-]{43}$/.test(workerToken || "");
   const photos = enabled ? createPhotoQuota(service.store) : null;
   const expiry = photos && setInterval(photos.prune, 3600_000).unref();
   const jobs = new Map();
+  const guest = createGuestGuide();
+  app.post(api + "/public/assistant/guide", express.json({limit:"3kb"}), wrap(async (req,res)=>{
+    sameOrigin(req);
+    const busy = !enabled || [...jobs.values()].some(job => ["queued","running","preparing"].includes(job.state));
+    const topic = await guest.classify(req.body,res,busy);
+    if (!res.destroyed) send(res.set("Cache-Control","no-store"),{topic});
+  }));
   let lastReady = 0;
   let lastTestReady = 0;
   let lastWorkReady = 0;
@@ -352,7 +360,8 @@ export function registerAssistant(
           (!item.test || (ready && supportsTests)) &&
           (!item.work || (ready && supportsWork)),
       );
-      if (!job) return send(res, { job: null });
+      const guidance = guest.claim(ready && req.body?.supportsGuestGuide === true, !job);
+      if (!job) return send(res, { job: guidance });
       job.state = "running";
       job.stage = "plan";
       job.lease = token();
@@ -378,6 +387,7 @@ export function registerAssistant(
     express.json({ limit: "512kb" }),
     wrap((req, res) => {
       prune();
+      if (guest.complete(req.body)) return send(res, { received: true });
       const job = jobs.get(req.body?.id);
       fail(
         job?.lease && safeEqual(req.body?.lease || "", job.lease),
@@ -855,6 +865,7 @@ export function registerAssistant(
   return () => {
     if (timer) clearInterval(timer);
     if (expiry) clearInterval(expiry);
+    guest.close();
     history.close();
     jobs.clear();
   };

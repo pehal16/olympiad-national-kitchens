@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-30
 
+## Public companion for platform guidance (2026-12-30)
+
+- Guests can ask the same animated companion for help with sign-in, teacher applications, invitations, recovery, authoring, demo, grade sheets and certificates. The guide can open a public form or select a known section to open only after normal sign-in. The signed-in teacher chat and its permissions are unchanged. Participant help runs entirely in the browser and covers entry, saving, pauses and results. It cannot read a question or solve an assessment.
+- Public guidance uses reviewed instructions, direct topic matches and short follow-ups. For ambiguous questions outside play and verification, the browser can ask the iRU Qwen worker for one allowlisted topic. The guest route accepts only a short question, an enumerated screen and the previous public topic ID. The browser sends no credentials, invitation URL, form values or private chat history. No model prose, tools, account data, grade data, files or paid generation are exposed publicly.
+- The worker advertises supportsGuestGuide, with a separate ephemeral authenticated lease for one idle-time lookup. Teacher jobs take priority. The server limits public requests by address and expires abandoned lookups. If the worker is busy or offline the built-in help and navigation remain usable. The last twelve exchanges stay only in the current component and are cleared on login, reset or page reload.
+- Browser checks on an isolated cabinet included desktop and mobile registration and recovery, participant guidance, demo, a live Qwen lookup, a follow-up about printing a semester sheet and entry to the requested section after login. The public and signed-in chats stayed separate.
+
 ## OpenAI photos and a shared per-address allowance (2026-12-30)
 
 - The owner's updated choice supersedes local SDXL for cabinet photo creation. The iRU worker uses the existing private key through OpenAI Responses with GPT-6 Luna and the GPT Image 2.5 Flare image generation tool. A request produces one PNG per call. There is no paid retry or local fallback. The existing images.enabled switch now selects openai at worker launch. Teachers still need the worker online. Existing media and history stay on iRU. Local diagrams and web image lookup remain separate.
