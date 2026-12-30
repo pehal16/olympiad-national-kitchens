@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Store } from "../server/store.mjs";
 import { createPhotoQuota } from "../server/assistant-photo-quota.mjs";
+import { imageOptions } from "../shared/assistant-image.mjs";
 import { openAIImages } from "../ops/windows-assistant/openai-image.mjs";
 import { generateIntentChat } from "../ops/windows-assistant/worker.mjs";
 
@@ -123,6 +124,42 @@ test("the photo adapter pins a single OpenAI tool, strips context, and never ret
     { reason: "invalid_image", charged: true },
   );
   assert.equal(calls, 2);
+});
+
+test("Flare uses supported sizes on the first call and keeps the aspect ratio on edits", async (t) => {
+  const keyFile = path.join(folder(t), ".env.openai.local");
+  writeFileSync(keyFile, "OPENAI_API_KEY=sk-" + "x".repeat(40));
+  const calls = [];
+  const provider = openAIImages({ keyFile, async request(url, init) {
+    const tool = JSON.parse(init.body).tools[0];
+    calls.push(tool.size);
+    const [w, h] = tool.size.split("x").map(Number);
+    const header = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const end = Buffer.from("0000000049454e44ae426082", "hex");
+    const png = Buffer.concat([header, Buffer.alloc(17), end]);
+    png.writeUInt32BE(w, 16);
+    png.writeUInt32BE(h, 20);
+    return Response.json({
+      output: [{ type: "image_generation_call", result: png.toString("base64") }],
+    });
+  } });
+  for (const [requested, actual] of [
+    ["768x768", "1024x1024"], ["1024x1024", "1024x1024"],
+    ["1024x576", "1280x720"], ["576x1024", "720x1280"],
+    ["1024x768", "1024x768"], ["768x1024", "768x1024"],
+  ]) {
+    const message = "Сделай картинку яблока " + requested;
+    const result = await provider.generate({
+      ...imageOptions({ message }), message, owner: "teacher",
+      signal: AbortSignal.timeout(5000), timeout: 5000,
+    });
+    assert.equal(calls.at(-1), actual);
+    assert.equal(result.width + "x" + result.height, actual);
+    assert.ok(result.width * result.height >= 655360);
+    const edit = imageOptions({ message: "Сделай фон белым", priorImage: result.png });
+    assert.equal(edit.width + "x" + edit.height, actual);
+  }
+  assert.equal(calls.length, 6);
 });
 
 test("a quota refusal makes no paid call and a partial batch releases unused slots", async () => {

@@ -12,6 +12,8 @@ const supportedSizes = new Set([
   "768x1024",
   "1024x576",
   "576x1024",
+  "1280x720",
+  "720x1280",
 ]);
 const pngHeader = Buffer.from("89504e470d0a1a0a", "hex");
 const pngEnd = Buffer.from("0000000049454e44ae426082", "hex");
@@ -123,7 +125,7 @@ export function imageOptions(input) {
   if (!supportedSizes.has(size)) {
     throw imageError(
       "assistant_image_dimensions",
-      "Доступны размеры от 576×1024 до 1024×1024, включая 768×768.",
+      "Выберите квадратный, альбомный или портретный формат, например 1024×1024, 1280×720 или 720×1280.",
     );
   }
   const requested = message

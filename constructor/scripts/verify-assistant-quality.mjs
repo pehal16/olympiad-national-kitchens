@@ -149,7 +149,9 @@ try {
     teacher,
     "Мне нужна картинка одного красного яблока на белом фоне. Альбомный формат 1024×576.",
   );
-  const pictureBytes = await png(picture, teacher, 1024);
+  const pictureBytes = await png(picture, teacher, 1280);
+  assert.equal(picture.turn.picture.width, 1280);
+  assert.equal(picture.turn.picture.height, 720);
   console.log(
     "QUALITY_PICTURE " +
       JSON.stringify({

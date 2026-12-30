@@ -768,7 +768,11 @@ async function createPictures(input, intent, runtime, single = false) {
       signal.throwIfAborted();
       setStage("save");
       const id = history.storePicture(owner, thread, job.id, result.png, i);
-      pictures.push({ id, width: options.width, height: options.height });
+      pictures.push({
+        id,
+        width: result.width ?? options.width,
+        height: result.height ?? options.height,
+      });
     }
     return { pictures };
   } catch (error) {

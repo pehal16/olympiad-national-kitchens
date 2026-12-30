@@ -10,6 +10,15 @@ const imageModel = "gpt-image-2.5-flare";
 const endpoint = "https://api.openai.com/v1/responses";
 const maxPayload = Math.ceil(maxAssistantImageBytes / 3) * 4 + 512 * 1024;
 
+// Flare requires at least 655,360 pixels and sides divisible by 16.
+// Keep the original aspect ratio, including when editing older cabinet PNGs.
+function providerSize(width, height) {
+  if (width === 768 && height === 768) return [1024, 1024];
+  if (width === 1024 && height === 576) return [1280, 720];
+  if (width === 576 && height === 1024) return [720, 1280];
+  return [width, height];
+}
+
 async function readResult(response) {
   const reader = response.body.getReader();
   const chunks = [];
@@ -27,7 +36,9 @@ async function readResult(response) {
   return JSON.parse(Buffer.concat(chunks, total).toString("utf8"));
 }
 
-function rejected(status, code) {
+function rejected(status, code, message) {
+  if (status === 400 && code === "invalid_value" && /invalid size|pixel budget/i.test(message))
+    return "dimensions";
   if (status === 401 || status === 403 || status === 404) return "photo_access";
   if (code === "moderation_blocked" || code === "content_policy_violation")
     return "image_restricted";
@@ -53,6 +64,7 @@ export function openAIImages({
   }) {
     if (!key || !message || signal.aborted || timeout < 1000)
       return { reason: "photo_unavailable", charged: false };
+    [width, height] = providerSize(width, height);
     const prompt = [
       "Create exactly one classroom-safe image following the teacher's description. Use realistic photography for photo requests. Preserve the requested color, quantity, camera angle, scene and layout. No extra props, captions or logos unless explicitly requested. Never depict nudity or sexual content.",
       count > 1
@@ -123,7 +135,7 @@ export function openAIImages({
       if (!response.ok) {
         const data = await readResult(response).catch(() => null);
         return {
-          reason: rejected(response.status, data?.error?.code),
+          reason: rejected(response.status, data?.error?.code, data?.error?.message),
           charged: response.status >= 500 || response.status === 408,
         };
       }
@@ -151,7 +163,7 @@ export function openAIImages({
         return { reason: "image_size", charged: true };
       if (!actual || actual.width !== width || actual.height !== height)
         return { reason: "invalid_image", charged: true };
-      return { png, charged: true };
+      return { png, width, height, charged: true };
     } catch (error) {
       // No automatic retry. An interrupted request may already have generated a photo.
       return {

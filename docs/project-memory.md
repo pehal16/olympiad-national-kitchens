@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-30
 
+## Assistant image recovery on iRU (2026-12-30)
+
+- The live OpenAI tool rejected the legacy 768×768 canvas with HTTP 400 and invalid_value. The Flare adapter sends 1024×1024 for this canvas, 1280×720 for 1024×576 and 720×1280 for 576×1024. These preserve aspect ratios, meet the 655,360-pixel minimum and use multiples of 16. The worker records the validated PNG dimensions in the conversation and retains them on edits. Existing images, per-address quota and single-attempt policy are unchanged.
+- Install ops/windows-assistant/openai-image.mjs, ops/windows-assistant/worker.mjs and shared/assistant-image.mjs together under the installed assistant app. Preserve the private key, history and original scheduled task. The correction runs on iRU. No cabinet database or public UI change is required. The live quality script generates billable images, so use the ordinary photo tests for routine checks.
+- A separate teacher sandbox reproduced the size refusal and then returned a real OpenAI square PNG after the fix. Checked reopening and downloading it, cross-account denial, follow-up conversation, a diagram, a three-question student Word export and document citations. The public guide and the owner text provider were checked separately.
+
 ## A4 printing across the cabinet (2026-12-30)
 
 - The standard assessment forms still use the five original Word and PDF layouts. Multi-page lists now number only actual student rows. In the PM protocol, full names that narrowly miss the cell can use up to 10% horizontal compression at 12 pt, longer names still wrap. PDF and Word use the same row heights. Long commission and module text retains its original size.
