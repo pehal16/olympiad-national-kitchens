@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-30
 
+## A4 printing across the cabinet (2026-12-30)
+
+- The standard assessment forms still use the five original Word and PDF layouts. Multi-page lists now number only actual student rows. In the PM protocol, full names that narrowly miss the cell can use up to 10% horizontal compression at 12 pt, longer names still wrap. PDF and Word use the same row heights. Long commission and module text retains its original size.
+- Scholarship forms retain the six-column college grid, the curator's signature and the instruction page in the full Word version. The print-only Word option in preview and the Excel print copy omit the instructions. The same publication, group and revision checks apply when a colleague downloads a shared form. No marks or source rows are attached to the print copy.
+- Hours, annual and performance reports offer A4 Excel copies alongside the existing Word exports. The workbook uses the validated printable form, with real cells, repeated table headings when needed, signatures, and separate sheets for the two terms or annual tables. These are snapshots. Calculations remain in the cabinet. The semester student register continues to use its own formula workbook. No record migration or changes to the ready/draft rules.
+- Native print checks used synthetic data in Word and Excel, including a 35-person scholarship register, a 32-person PM protocol, a two-semester report with 26 entries per term and the yearly summary. Exceptionally long text can require additional pages.
+
 ## A4 pagination of semester exports (2026-12-30)
 
 - The register chooses portrait or landscape from the visible column widths and actual row heights. It fits one page across and one or two down. Only multi-page registers repeat rows 6–7. Reserving rows 1–7 for repetition even on one-page sheets caused Excel to shrink the table unnecessarily. Indicators have their own single landscape print area.

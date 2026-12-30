@@ -492,7 +492,7 @@ export default function TeacherReports({
     setSubject("");
     setPick(false);
   }
-  async function exportWord(both = false) {
+  async function exportFile(format: "docx" | "xlsx", both = false) {
     let draft = false;
     for (const part of both ? [1, 2] : [term]) {
       const review = reviewReport(book, mode, part);
@@ -508,7 +508,7 @@ export default function TeacherReports({
       route +
         "/" +
         year +
-        "/docx?mode=" +
+        "/" + format + "?mode=" +
         mode +
         "&term=" +
         (both ? 0 : term) +
@@ -524,7 +524,7 @@ export default function TeacherReports({
         (active.title.trim() ? " — " + active.title.trim().replace(/[\\/:*?"<>|]/g, "-") : "") +
         (annual ? "" : both ? " — оба семестра" : " — " + term + " семестр") +
         (draft ? " — черновик" : "") +
-        ".docx",
+        "." + format,
     );
   }
   const actions = (
@@ -543,13 +543,13 @@ export default function TeacherReports({
         <Eye size={16} />
         Предпросмотр
       </Button>
-      <Button
-        kind="primary"
-        disabled={busy || !hasRows}
-        onClick={() => run(exportWord)}
-      >
+      <Button disabled={busy || !hasRows} onClick={() => run(() => exportFile("docx"))}>
         <Download size={16} />
         {graded && warnings.length ? "Черновик для печати (Word)" : "Скачать Word"}
+      </Button>
+      <Button kind="primary" disabled={busy || !hasRows}
+        onClick={() => run(() => exportFile("xlsx"))}>
+        <Download size={16} /> Excel для печати
       </Button>
     </>
   );
@@ -1253,24 +1253,27 @@ export default function TeacherReports({
           {alerts}
           <div className="tr-actions">
             {!annual && data.some((r) => r.term !== term) && (
-              <Button
-                disabled={busy}
-                onClick={() => run(() => exportWord(true))}
-              >
-                <Download size={16} />
-                Оба семестра в Word
-              </Button>
+              <>
+                <Button disabled={busy} onClick={() => run(() => exportFile("docx", true))}>
+                  <Download size={16} /> Оба семестра в Word
+                </Button>
+                <Button disabled={busy} onClick={() => run(() => exportFile("xlsx", true))}>
+                  <Download size={16} /> Оба семестра в Excel
+                </Button>
+              </>
             )}
             <Button onClick={() => setPreview(false)}>
               Вернуться к редактированию
             </Button>
             <Button
-              kind="primary"
               disabled={busy}
-              onClick={() => run(exportWord)}
+              onClick={() => run(() => exportFile("docx"))}
             >
               <Download size={16} />
               {graded && warnings.length ? "Черновик для печати (Word)" : "Скачать Word"}
+            </Button>
+            <Button kind="primary" disabled={busy} onClick={() => run(() => exportFile("xlsx"))}>
+              <Download size={16} /> Excel для печати
             </Button>
           </div>
         </Modal>

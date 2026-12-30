@@ -6,6 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { load } from "cheerio";
+import ExcelJS from "exceljs";
+import { printTableWorkbook } from "../server/print-table-workbook.mjs";
 import { createApp, API } from "../server/index.mjs";
 import {
   gradesLine,
@@ -230,6 +232,42 @@ test("Word keeps original header grids, signatures and dynamic rows without exte
     if (kind === "grades") assert.match(xml, /85,7/u);
   }
 });
+test("Excel print copies preserve Word grids, signed totals and both semester headings", async () => {
+  const b = setupBook();
+  for (const [mode, term, widths] of [
+    ["term", 0, [16, 22]], ["year", 1, [5, 13]], ["grades", 0, [18, 18]],
+  ]) {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await printTableWorkbook(exportReport(b, mode, term), mode, term));
+    assert.deepEqual(book.worksheets.map((s) => s.columnCount), widths);
+    for (const sheet of book.worksheets) {
+      assert.equal(sheet.pageSetup.paperSize, 9);
+      assert.equal(sheet.pageSetup.fitToWidth, 1);
+      assert.equal(sheet.pageSetup.fitToHeight, 1);
+      assert.equal(sheet.pageSetup.printArea, "A1:" + sheet.lastColumn.letter + sheet.rowCount);
+      const content = sheet.getSheetValues().flat().join(" ");
+      assert.match(content, /2026-2027/u);
+      assert.match(content, /Проверка <A> & \{year\}/u);
+      if (mode === "grades") assert.match(content, /85\.7/u);
+    }
+  }
+});
+
+test("a long non-attestation list continues without clipping or double-counting", async () => {
+  const b = setupBook();
+  const absent = Array.from({ length: 45 }, (_, i) => "Примеровый" + i + " А.В.").join(", ");
+  Object.assign(b.grades[0], { absent, total: 45, counts: [0, 0, 0, 0, 45] });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await printTableWorkbook(exportReport(b, "grades", 1), "grades", 1));
+  const sheet = book.worksheets[0];
+  const printed = sheet.getColumn("P").values
+    .filter((_, r) => r >= 7 && !sheet.getCell(r, 16).isMerged).join("");
+  assert.equal(printed, absent);
+  assert.equal(sheet.getCell("B7").value, 45);
+  assert.equal(sheet.getCell("B8").value, null);
+  sheet.eachRow((row) => assert.ok(row.height < 409));
+});
+
 test("report data is scoped by teacher and year, with conflict protection and checked exports", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "gkts-report-test-"));
   const app = createApp({ storageDir: dir });
@@ -356,6 +394,16 @@ test("report data is scoped by teacher and year, with conflict protection and ch
     assert.equal((await call(teacher, path + 1)).status, 409);
     assert.equal((await call(owner, path + 2)).status, 404);
     const exported = await call(teacher, path + 2);
+    const excelPath = path.replace("/docx", "/xlsx");
+    assert.equal((await call(teacher, excelPath + 1)).status, 409);
+    assert.equal((await call(owner, excelPath + 2)).status, 404);
+    const excel = await call(teacher, excelPath + 2);
+    assert.equal(excel.status, 200);
+    assert.match(excel.headers.get("cache-control"), /no-store/u);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await excel.arrayBuffer());
+    assert.equal(workbook.worksheets.length, term ? 1 : 2);
+    assert.equal(workbook.worksheets[0].getCell("R7").value, 80);
     assert.equal(exported.status, 200);
     const xml = strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))["word/document.xml"]);
     assert.match(xml, /80/u);

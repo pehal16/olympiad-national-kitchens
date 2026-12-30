@@ -24,10 +24,10 @@ function ready(sheet) {
 }
 
 // These grants never confer curator or edit privileges. Check at each read,
-// including the Word request. No marks are sent to readers.
+// including both print formats. No marks are sent to readers.
 export function registerScholarshipAccess(
   app,
-  { path, auth, wrap, send, store, kind, take, validate, scholarshipDocx },
+  { path, auth, wrap, send, store, kind, take, validate, sendForm },
 ) {
   const access = path + "/access",
     shared = path + "/shared";
@@ -201,12 +201,12 @@ export function registerScholarshipAccess(
     }),
   );
   app.get(
-    shared + "/:key/word",
+    [shared + "/:key/word", shared + "/:key/xlsx"],
     auth,
     wrap((req, res) => {
       const sheet = readable(req);
       store.audit(req.user.id, "scholarship.downloaded", sheet.id);
-      res.attachment("scholarship.docx").send(scholarshipDocx(sheet));
+      return sendForm(req, res, sheet);
     }),
   );
 }

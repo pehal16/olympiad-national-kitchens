@@ -66,28 +66,30 @@ export function protocolHeading(sheet, subject, widthOf) {
     (sheet.group ? " (группа " + sheet.group + ")" : "") +
     " и постановила:";
   const module = wrapText(statement, 462, widthOf);
-  const names = sheet.rows.map(({ name }) =>
-    wrapText(name, 187, widthOf, 12, 187),
+  // A name a few points wider than the cell should not cost an extra
+  // line on every row. Keep 12 pt, allow up to 10% horizontal compression
+  // and wrap longer names at full width, identically in PDF and Word.
+  const names = sheet.rows.map(({ name }) => {
+    const text = name.trim().replace(/\s+/gu, " ");
+    if (widthOf(text) * 12 * 0.9 <= 187) return [text];
+    return wrapText(text, 187, widthOf, 12, 187);
+  });
+  const extra = names.reduce((n, lines) => n + (lines.length - 1) * 15, 0);
+  const rowHeight = Math.max(
+    15,
+    Math.min(19.5, Math.floor((600 - extra) / Math.max(1, names.length))),
   );
   return {
     fields,
     module,
     names,
+    heights: names.map((lines) => rowHeight + (lines.length - 1) * 15),
     flows:
       sheet.rows.length > capacity ||
       fields.some(({ lines }) => lines.length > 1) ||
       module.length > 3 ||
       names.some((lines) => lines.length > 1),
   };
-}
-
-export function protocolRowHeight(lines, count) {
-  // Preserve the original text size and allow 15 pt for every wrapped line.
-  const base =
-    count > capacity
-      ? Math.max(15, Math.min(19.5, Math.floor(600 / count)))
-      : 19.5;
-  return base + (Math.max(1, lines.length) - 1) * 15;
 }
 
 export function protocolStudent(row, index) {
@@ -188,7 +190,9 @@ export function moduleProtocol(sheet, heading, measured, widthOf, months) {
       put(page, String(offset + index + 1), [87, y, 29], 12, "Номер строки", {
         align: "center",
       });
-      put(page, row.name, [123, y, 191], 12, "Полные ФИО студента");
+      put(page, row.name, [123, y, 187], 12, "Полные ФИО студента", {
+        minScale: 90,
+      });
       put(page, gradeLabel(row.grade), [322, y, 109], 12, "Итоговая оценка", {
         align: "center",
       });

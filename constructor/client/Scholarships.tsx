@@ -3,7 +3,10 @@ import { StudentPosition } from "./StudentPosition";
 import { Download, Eye, Plus, Save, Trash2, X } from "lucide-react";
 import { api, blobRequest, download } from "./api";
 import { newStudent, result } from "../shared/scholarships.mjs";
-import { ScholarshipDesk, type Printable } from "./ScholarshipDesk";
+import {
+  ScholarshipDesk, scholarshipFilename,
+  type Printable, type DownloadScholarship, type ScholarshipFormat,
+} from "./ScholarshipDesk";
 import { rosterPath, type GradeRoster } from "./GradeRosterEditor";
 import {
   rosterAdditions,
@@ -74,11 +77,11 @@ function Sign({
 function Preview({
   s,
   close,
-  word,
+  downloadForm,
 }: {
   s: Printable;
   close: () => void;
-  word: () => void;
+  downloadForm: DownloadScholarship;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -88,9 +91,14 @@ function Preview({
     <dialog ref={ref} className="stipend-dialog" onClose={close}>
       <div className="stipend-tools">
         <strong>Предпросмотр</strong>
-        <button className="button primary" onClick={word}>
-          <Download size={16} />
-          Word
+        <button className="button primary" onClick={() => downloadForm("xlsx")}>
+          <Download size={16} /> Excel для печати
+        </button>
+        <button className="button" onClick={() => downloadForm("form")}>
+          <Download size={16} /> Бланк Word
+        </button>
+        <button className="button" onClick={() => downloadForm("word")}>
+          <Download size={16} /> Word с памяткой
         </button>
         <button className="button" aria-label="Закрыть" onClick={close}>
           <X size={16} />
@@ -162,7 +170,7 @@ function Preview({
         </section>
       </div>
       <p className="muted">
-        В Word после списка идёт памятка из бланка колледжа.
+        В Excel и в «Бланке Word» печатается только ведомость с подписью куратора.
       </p>
     </dialog>
   );
@@ -179,7 +187,7 @@ export default function Scholarships({
   const [tab, setTab] = useState<"personal" | "shared" | "access">("personal");
   const [reader, openReader] = useState<{
     s: Printable;
-    word: () => void;
+    downloadForm: DownloadScholarship;
   } | null>(null);
   const [s, set] = useState<Sheet | null>(null),
     [options, update] = useState<Options>({ groups: [], sheets: [] });
@@ -339,20 +347,13 @@ export default function Scholarships({
       );
     });
   }
-  function word() {
+  function downloadForm(format: ScholarshipFormat) {
     if (s)
       void run(async () => {
-        const file = await blobRequest(route + "/word", s);
-        download(
-          file,
-          "Стипендия " +
-            s.group +
-            " " +
-            s.year.replace("/", "-") +
-            " " +
-            s.term +
-            " семестр.docx",
-        );
+        const suffix = format === "xlsx" ? "/xlsx" :
+          format === "form" ? "/word?formOnly=1" : "/word";
+        const file = await blobRequest(route + suffix, s);
+        download(file, scholarshipFilename(s, format));
       });
   }
   const outcomes = s?.students.map((r) => result(s, r)) ?? [];
@@ -398,7 +399,7 @@ export default function Scholarships({
         <ScholarshipDesk
           key={tab}
           access={tab === "access"}
-          preview={(s, word) => openReader({ s, word })}
+          preview={(s, downloadForm) => openReader({ s, downloadForm })}
         />
       ) : (
         <>
@@ -661,22 +662,20 @@ export default function Scholarships({
                     <Save size={16} />
                     {dirty ? "Сохранить изменения" : "Сохранить"}
                   </button>
-                  <button
-                    className="button"
-                    disabled={!s.students.length}
-                    onClick={() => show(true)}
-                  >
-                    <Eye size={16} />
-                    Предпросмотр
-                  </button>
-                  <button
-                    className="button primary"
-                    disabled={!s.students.length}
-                    onClick={word}
-                  >
-                    <Download size={16} />
-                    Word
-                  </button>
+                  <div className="stipend-exports">
+                    <button className="button" disabled={!s.students.length}
+                      onClick={() => show(true)}>
+                      <Eye size={16} /> Предпросмотр
+                    </button>
+                    <button className="button" disabled={!s.students.length}
+                      onClick={() => downloadForm("word")}>
+                      <Download size={16} /> Word с памяткой
+                    </button>
+                    <button className="button primary" disabled={!s.students.length}
+                      onClick={() => downloadForm("xlsx")}>
+                      <Download size={16} /> Excel для печати
+                    </button>
+                  </div>
                 </div>
                 <p className="muted">
                   {s.published
@@ -834,9 +833,9 @@ export default function Scholarships({
         <Preview
           s={reader.s}
           close={() => openReader(null)}
-          word={() => {
+          downloadForm={(format) => {
             openReader(null);
-            reader.word();
+            reader.downloadForm(format);
           }}
         />
       )}
@@ -847,9 +846,9 @@ export default function Scholarships({
             students: s.students.map((r, i) => ({ ...r, ...outcomes[i] })),
           }}
           close={() => show(false)}
-          word={() => {
+          downloadForm={(format) => {
             show(false);
-            word();
+            downloadForm(format);
           }}
         />
       )}

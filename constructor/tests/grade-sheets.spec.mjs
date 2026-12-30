@@ -632,6 +632,34 @@ test("large groups share one A4 table with continuous numbering and a single sum
   }
 });
 
+test("split rosters have no duplicate blank numbers on consecutive pages", async () => {
+  for (const [type, layout] of Object.entries(formLayouts)) {
+    const rows = Array.from({ length: 41 }, (_, i) => ({
+      name: "Примеров" + i + " А.В.", grade: "", ticket: "",
+    }));
+    const sheet = { ...blankSheet(), type, rows };
+    const doc = load(strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]), { xml: true });
+    const numbers = doc("w\\:body > w\\:tbl").toArray().flatMap((t) =>
+      doc(t).children("w\\:tr").slice(layout.firstRow).toArray().map((r) =>
+        doc(r).children("w\\:tc").first().find("w\\:t").first().text()));
+    assert.deepEqual(numbers, rows.map((_, i) => String(i + 1)), type);
+    assert.equal((await PDFDocument.load(await sheetPdf(sheet))).getPageCount(), 2);
+  }
+});
+
+test("slightly wider full names fit on two PM pages without dropping any student", async () => {
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    name: "Проверочн" + String.fromCharCode(1040 + i) + "ая Александра Ивановна",
+    grade: "5", ticket: "",
+  }));
+  const sheet = { ...blankSheet(), type: "exam", subjects: ["ПМ.03 Профессиональный модуль"], rows };
+  const doc = load(strFromU8(unzipSync(sheetDocx(sheet))["word/document.xml"]), { xml: true });
+  const names = doc("w\\:tbl w\\:tr").slice(1).toArray().map((tr) =>
+    doc(tr).children("w\\:tc").eq(1).find("w\\:t").text());
+  assert.deepEqual(names, rows.map((row) => row.name));
+  assert.equal((await PDFDocument.load(await sheetPdf(sheet))).getPageCount(), 2);
+});
+
 test("a 30-student module exam continues the same protocol on page two", async () => {
   const sheet = {
     ...blankSheet(), type: "exam", subjects: ["ПМ.03 Проверочный модуль"],

@@ -6,6 +6,7 @@ import {
 } from "../shared/scholarships.mjs";
 import { combineRoster, scholarshipDocx } from "../server/scholarships.mjs";
 import { unzipSync, strFromU8 } from "fflate";
+import ExcelJS from "exceljs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -163,6 +164,7 @@ test("scholarship sources respect curator assignments and working lists remain p
   assert.deepEqual(await call(a, shared), []);
   await call(a, readerUrl(draft), 404);
   await call(a, readerUrl(draft, "/word"), 404);
+  await call(a, readerUrl(draft, "/xlsx"), 404);
   await publish(a, draft, true, 404);
   const saved = await publish(b, draft, true);
   await publish(b, draft, false, 409);
@@ -183,6 +185,24 @@ test("scholarship sources respect curator assignments and working lists remain p
     [saved.id],
   );
   const view = await call(a, readerUrl(saved));
+  const sharedExport = (suffix) => fetch(
+    "http://127.0.0.1:" + server.address().port + API + readerUrl(saved, suffix),
+    { headers: { Cookie: "constructor_session=" + a.token } },
+  );
+  const excel = await sharedExport("/xlsx");
+  assert.equal(excel.status, 200);
+  assert.match(excel.headers.get("cache-control"), /no-store/u);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await excel.arrayBuffer());
+  const page = book.worksheets[0];
+  assert.equal(book.worksheets.length, 1);
+  assert.equal(page.columnCount, 6);
+  assert.equal(page.pageSetup.printArea, "A1:F9");
+  assert.equal(page.pageSetup.fitToHeight, 1);
+  assert.equal(page.getCell("B6").text, fullNames[0]);
+  assert.equal(page.getCell("D7").text, "+");
+  assert.equal(page.getCell("F7").text, "отказ от стипендии");
+  assert.match(page.getCell("A9").text, /Куратор/u);
   assert.equal(view.students[1].orphan, "+");
   assert.equal(view.students[0].note, "отличник");
   assert.ok(!JSON.stringify(view).includes("marks"));
@@ -205,6 +225,7 @@ test("scholarship sources respect curator assignments and working lists remain p
   await call(owner, access, 200, "PUT", { ...entry, enabled: false });
   await call(a, readerUrl(saved), 404);
   await call(a, readerUrl(saved, "/word"), 404);
+  await call(a, readerUrl(saved, "/xlsx"), 404);
   await call(owner, access, 200, "PUT", grant);
   await call(owner, access, 409, "PUT", { ...entry, enabled: false });
   const incomplete = await call(b, base, 200, "POST", {
@@ -259,6 +280,12 @@ test("scholarship sources respect curator assignments and working lists remain p
   );
   assert.equal(xml.match(/<w:tr>/g).length, 5);
   assert.equal(xml.match(/<w:gridCol /g).length, 6);
+  assert.match(xml, /ОБРАТИТЬ ВНИМАНИЕ/u);
+  const print = strFromU8(unzipSync(scholarshipDocx(sheet, { formOnly: true }))["word/document.xml"]);
+  assert.doesNotMatch(print, /ОБРАТИТЬ ВНИМАНИЕ|pageBreakBefore/u);
+  assert.match(print, /Куратор/u);
+  assert.match(print, /w:keepNext/u);
+  assert.equal(print.match(/<w:cantSplit\/>/gu).length, 5);
   assert.ok(!xml.includes("Общежитие") && !xml.includes("Учебная Я.И."));
 });
 test("scholarship grade suggestions, empty or mixed results and manual decisions", () => {

@@ -315,7 +315,7 @@
   }
   .teacher-report > header .tr-actions {
     display: grid;
-    grid-template-columns: auto auto auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
     justify-content: stretch;
   }

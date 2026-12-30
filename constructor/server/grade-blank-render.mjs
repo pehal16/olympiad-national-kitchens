@@ -22,7 +22,6 @@ import {
   placeProtocolDates,
   protocolHeading,
   protocolResults,
-  protocolRowHeight,
   protocolStudent,
   protocolTextSize,
 } from "./grade-pm-protocol.mjs";
@@ -120,8 +119,10 @@ const tableBodies = {
   "complex-credit": [612.82, 230.9, 97.46, 540.6, 42],
 };
 
-function compactGrid(type, count, layout) {
-  if (count <= layout.rows.length) return null;
+function compactGrid(type, count, layout, multiplePages) {
+  // A partly filled pre-numbered blank must not repeat the start of the
+  // next page's numbering when a roster is split across two or more pages.
+  if (!multiplePages && count <= layout.rows.length) return null;
   const [top, originalBottom, left, right, space] = tableBodies[type];
   const extra = Math.min(
     space,
@@ -149,7 +150,7 @@ function collectPages(sheet) {
     offset += capacity
   ) {
     const rows = sheet.rows.slice(offset, offset + capacity);
-    const grid = compactGrid(sheet.type, rows.length, layout);
+    const grid = compactGrid(sheet.type, rows.length, layout, pageCount > 1);
     const fields = [];
     const put = (...args) => {
       const field = measured(...args);
@@ -320,9 +321,9 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     page.node.setFontDictionary(label, font);
     y = 785;
   };
-  const put = (text, x, baseline, width, size = 14, align) => {
+  const put = (text, x, baseline, width, size = 14, align, minScale = 100) => {
     const field = measured(text, [x, baseline, width], size, "Протокол ПМ", {
-      align,
+      align, minScale,
     });
     if (field) printFields(page, [field], label);
     return field;
@@ -373,9 +374,7 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     ["Вид", "деятельности", "Освоен/ не", "освоен"],
   ];
   const headerHeight = 81;
-  const heights = (heading.names.length ? heading.names : [[]]).map((lines) =>
-    protocolRowHeight(lines, sheet.rows.length),
-  );
+  const heights = heading.heights.length ? heading.heights : [19.5];
   for (let offset = 0; offset < heights.length;) {
     if (y - headerHeight - heights[offset] < 58) newPage();
     const top = y;
@@ -384,6 +383,15 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
     let limit = offset;
     while (limit < heights.length && end - heights[limit] >= 58) {
       end -= heights[limit++];
+    }
+    // Keep the last students with the decision and signatures if an
+    // unusually long protocol needs a third page.
+    if (offset && end - footer.height < 58 && heights.length - limit < 3) {
+      // Move rows only if they and the footer fit together on the next page.
+      const split = Math.max(offset + 1, heights.length - 3);
+      const tail = heights.slice(split).reduce((n, value) => n + value, 0);
+      if (tail + headerHeight + footer.height <= 785 - 58)
+        while (limit > split) end += heights[--limit];
     }
     for (const edge of edges) rule(edge, top, edge, end);
     rule(edges[0], top, edges[4], top);
@@ -415,7 +423,7 @@ async function flowingModulePdf(sheet, heading, pdf, font, label) {
         const nameLines = heading.names[index];
         const firstLine = baseline + (nameLines.length - 1) * 7.5;
         for (const [line, text] of nameLines.entries())
-          put(text, edges[1] + 4, firstLine - line * 15, 187, 12);
+          put(text, edges[1] + 4, firstLine - line * 15, 187, 12, "left", 90);
       }
       rowTop -= heights[index];
       rule(edges[0], rowTop, edges[4], rowTop);
@@ -545,35 +553,6 @@ export async function sheetPdf(sheet) {
         page.drawPage(footer, { x: 0, y: 52 - extra });
       }
       drawCompactGrid(page, info.grid, info.offset, label);
-    } else if (info.offset) {
-      for (const [row, [x, y, width, originalSize]] of layout.rows.entries()) {
-        page.drawRectangle({
-          x: x - 1,
-          y: y - 1.7,
-          width: width + 2,
-          height: originalSize * 0.83,
-          color: rgb(1, 1, 1),
-        });
-        const w =
-          layout.page < 2
-            ? layout.page
-              ? 53
-              : 77
-            : layout.page === 2
-              ? 52
-              : 23;
-        const left = x + width / 2 - w / 2;
-        const field = measured(
-          String(info.offset + row + 1),
-          [left + 2, y, w - 4],
-          originalSize,
-          "Номер строки",
-          { align: "center" },
-        );
-        field.font = PDFName.of("F5");
-        field.hex = Buffer.from(field.text, "ascii").toString("hex");
-        info.fields.push(field);
-      }
     }
     printFields(page, info.fields, label);
   }
@@ -588,9 +567,10 @@ function wordField(field, id) {
   const top = 842 - y - size * 0.89;
   return `<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${points(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${points(top)}</wp:posOffset></wp:positionV><wp:extent cx="${w}" cy="${h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="Поле ведомости ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(size * 22)}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:b w:val="0"/>${field.scale < 100 ? '<w:w w:val="' + field.scale + '"/>' : ""}<w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 }
-function protocolWordRun(text, size = protocolTextSize) {
+function protocolWordRun(text, size = protocolTextSize, scale = 100) {
   return (
     '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>' +
+    (scale < 100 ? '<w:w w:val="' + scale + '"/>' : "") +
     '<w:u w:val="none"/><w:sz w:val="' +
     size * 2 +
     '"/></w:rPr>' +
@@ -631,14 +611,19 @@ function flowingModuleDocx(sheet, heading, $, body) {
         .find("w\\:trHeight")
         .attr(
           "w:val",
-          String(protocolRowHeight(lines, sheet.rows.length) * 20),
+          String(heading.heights[index] * 20),
         );
+      if (index >= Math.max(1, sheet.rows.length - 3))
+        row.find("w\\:pPr").prepend("<w:keepNext/>");
       const cells = row.children("w\\:tc");
       cells
         .eq(1)
         .children("w\\:p")
         .first()
-        .append(lines.map((line) => protocolWordRun(line, 12)).join(lineBreak));
+        .append(lines.map((line) => {
+          const field = measured(line, [0, 0, 187], 12, "ФИО", { minScale: 90 });
+          return protocolWordRun(line, 12, field?.scale);
+        }).join(lineBreak));
       for (const column of [0, 2, 3]) {
         const field = measured(
           data[column],
@@ -803,16 +788,6 @@ export function sheetDocx(sheet) {
           offset,
           $,
         );
-      } else if (offset) {
-        const rows = blocks[layout.table - layout.first].children("w\\:tr");
-        for (let n = 0; n < layout.rows.length; n++)
-          rows
-            .eq(n + layout.firstRow)
-            .children("w\\:tc")
-            .first()
-            .find("w\\:t")
-            .first()
-            .text(String(offset + n + 1));
       }
       return blocks.map((node) => $.xml(node)).join("");
     })

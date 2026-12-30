@@ -35,6 +35,16 @@ export type Printable = {
   }[];
 };
 const path = "/scholarships";
+export type ScholarshipFormat = "word" | "form" | "xlsx";
+export type DownloadScholarship = (format: ScholarshipFormat) => void;
+export function scholarshipFilename(
+  sheet: { group: string; year: string; term: number },
+  format: ScholarshipFormat,
+) {
+  const title = "Стипендия " + sheet.group + " " + sheet.year.replace("/", "-") +
+    " " + sheet.term + " семестр";
+  return title + (format === "xlsx" ? ".xlsx" : format === "form" ? " — бланк.docx" : ".docx");
+}
 const key = (g: string) => groupKey(g).replace(/^ТИК26$/u, "1ТИК26");
 const groupSort = (a: string, b: string) =>
   a.localeCompare(b, "ru", { numeric: true });
@@ -45,7 +55,7 @@ export function ScholarshipDesk({
   preview,
 }: {
   access: boolean;
-  preview: (s: Printable, word: () => void) => void;
+  preview: (s: Printable, downloadForm: DownloadScholarship) => void;
 }) {
   const [people, setPeople] = useState<Access>(),
     [items, setItems] = useState<Item[]>([]);
@@ -109,21 +119,13 @@ export function ScholarshipDesk({
       notice(enabled ? "Доступ открыт" : "Доступ отозван");
     });
   }
-  function word(item: Item) {
+  function downloadForm(item: Item, format: ScholarshipFormat) {
     void run(async () => {
       const blob = await blobRequest(
-        path + "/shared/" + item.id + "/word?revision=" + item.revision,
+        path + "/shared/" + item.id + (format === "xlsx" ? "/xlsx" : "/word") +
+          "?revision=" + item.revision + (format === "form" ? "&formOnly=1" : ""),
       );
-      download(
-        blob,
-        "Стипендия " +
-          item.group +
-          " " +
-          item.year.replace("/", "-") +
-          " " +
-          item.term +
-          " семестр.docx",
-      );
+      download(blob, scholarshipFilename(item, format));
     });
   }
   const groups = [...new Set(items.map((x) => x.group))].sort(groupSort);
@@ -269,7 +271,7 @@ export function ScholarshipDesk({
                             "?revision=" +
                             item.revision,
                         ),
-                        () => word(item),
+                        (format) => downloadForm(item, format),
                       ),
                     )
                   }
@@ -280,7 +282,7 @@ export function ScholarshipDesk({
                 <button
                   className="button"
                   disabled={busy}
-                  onClick={() => word(item)}
+                  onClick={() => downloadForm(item, "word")}
                 >
                   <Download size={16} />
                   Word

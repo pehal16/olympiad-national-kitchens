@@ -1,6 +1,8 @@
 import { zipSync, unzipSync, strFromU8, strToU8 } from "fflate";
 import { withPlanTariff } from "../shared/report-tariff.mjs";
 import forms from "./teacher-report-forms.json" with { type: "json" };
+import { printWordTables } from "./word-print.mjs";
+import { printTableWorkbook } from "./print-table-workbook.mjs";
 import { fail } from "./util.mjs";
 import { currentSemesterPeriod } from "../shared/semester-sheet.mjs";
 import {
@@ -152,7 +154,7 @@ export function exportReport(book, mode, term) {
         .join("");
     },
   );
-  files[path] = strToU8(xml);
+  files[path] = strToU8(printWordTables(xml, mode));
   return Buffer.from(zipSync(files));
 }
 export function registerReports(app, { api, auth, wrap, send, store }) {
@@ -262,9 +264,9 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
     }),
   );
   app.get(
-    route + "/:year/docx",
+    [route + "/:year/docx", route + "/:year/xlsx"],
     auth,
-    wrap((req, res) => {
+    wrap(async (req, res) => {
       const book = read(req, queryYear(req));
       fail(book, "Сначала сохраните отчёт.", 404);
       fail(
@@ -272,9 +274,14 @@ export function registerReports(app, { api, auth, wrap, send, store }) {
         "Сохранённый отчёт изменился. Откройте его заново.",
         409,
       );
-      const file = exportReport(book, req.query.mode, Number(req.query.term));
+      const mode = req.query.mode, term = Number(req.query.term);
+      const file = exportReport(book, mode, term);
+      res.set("Cache-Control", "private, no-store");
+      if (req.path.endsWith("/xlsx")) {
+        const excel = await printTableWorkbook(file, mode, term);
+        return res.attachment("report.xlsx").send(excel);
+      }
       res
-        .set("Cache-Control", "private, no-store")
         .attachment("report.docx")
         .type(
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

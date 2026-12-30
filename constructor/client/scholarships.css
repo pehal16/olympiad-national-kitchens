@@ -283,6 +283,22 @@
   gap: 6px;
   font-size: 14px;
 }
+.stipend-exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  .stipend-exports {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stipend-exports .primary {
+    grid-column: 1 / -1;
+  }
+}
 .stipend-data .stipend-tools .button {
   padding: 7px 10px;
   font-size: 14px;

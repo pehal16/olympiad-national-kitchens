@@ -1,5 +1,7 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import form from "./scholarship-form.json" with { type: "json" };
+import { printWordTables } from "./word-print.mjs";
+import { printTableWorkbook } from "./print-table-workbook.mjs";
 import {
   expandRosterNames,
   rosterNameKey,
@@ -89,7 +91,7 @@ const xml = (value) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-export function scholarshipDocx(sheet) {
+export function scholarshipDocx(sheet, { formOnly = false } = {}) {
   const parts = unzipSync(Buffer.from(form.template, "base64"));
   const key = "word/document.xml",
     doc = strFromU8(parts[key]);
@@ -105,13 +107,14 @@ export function scholarshipDocx(sheet) {
       ),
     0,
   );
-  const compact = lines >= 24;
+  // If a second register page is unavoidable, return to the normal font.
+  const compact = lines >= 24 && lines <= 36;
   let row = doc.slice(start, end);
   if (compact) {
     // Keep space for the signature without changing the six column widths.
     const height =
-      lines <= 25 ? 254 : lines <= 28 ? 232 : lines <= 31 ? 209 : 202;
-    const font = lines <= 25 ? 24 : lines <= 28 ? 22 : 20;
+      lines <= 27 ? 262 : lines <= 30 ? 238 : lines <= 33 ? 218 : 208;
+    const font = lines <= 27 ? 24 : lines <= 30 ? 22 : 20;
     row = row
       .replaceAll(
         "<w:pPr>",
@@ -133,7 +136,7 @@ export function scholarshipDocx(sheet) {
     s.replace(/\{\{(term|year|curator|group)\}\}/gu, (_, name) =>
       xml(data[name]),
     );
-  parts[key] = strToU8(
+  const page =
     fill(doc.slice(0, start)) +
       rows.join("") +
       fill(
@@ -145,12 +148,24 @@ export function scholarshipDocx(sheet) {
                 '</w:tbl><w:p><w:pPr><w:spacing w:before="100"/>',
               )
           : doc.slice(end),
-      ),
-  );
+      );
+  parts[key] = strToU8(printWordTables(page, "scholarship", { formOnly, compact }));
   return Buffer.from(zipSync(parts));
 }
 
 // Never copy marks by row position. Ambiguous initials require manual review.
+async function sendForm(req, res, sheet) {
+  const excel = req.path.endsWith("/xlsx");
+  const file = scholarshipDocx(sheet, {
+    formOnly: excel || req.query.formOnly === "1",
+  });
+  if (excel) {
+    const bytes = await printTableWorkbook(file, "scholarship");
+    return res.attachment("scholarship.xlsx").send(bytes);
+  }
+  return res.attachment("scholarship.docx").send(file);
+}
+
 export function combineRoster(names, students) {
   const key = (name) => rosterNameKey(rosterInitials(name));
   const unique = (list) => {
@@ -300,7 +315,7 @@ export function registerScholarships(
     kind,
     take,
     validate,
-    scholarshipDocx,
+    sendForm,
   });
   app.get(
     path + "/:key",
@@ -339,12 +354,12 @@ export function registerScholarships(
     }),
   );
   app.post(
-    path + "/word",
+    [path + "/word", path + "/xlsx"],
     auth,
     wrap((req, res) => {
       const sheet = validate(req.body);
       fail(sheet.students.length, "Добавьте студентов.");
-      res.attachment("scholarship.docx").send(scholarshipDocx(sheet));
+      return sendForm(req, res, sheet);
     }),
   );
 }
