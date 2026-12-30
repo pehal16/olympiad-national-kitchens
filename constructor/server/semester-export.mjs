@@ -314,6 +314,16 @@ export async function exportSemesterWorkbook(sheet) {
     totalCols,
   );
   report.autoFilter = { from: "A7", to: `${letter(8)}${last}` };
+  // Reuse the spacer under the student rows. The sheet and the printed register
+  // must reflect the same marks, including when only part of the group is graded.
+  const groupRow = last + 1;
+  styleBody(report, groupRow, groupRow, [18], printCols);
+  labeledCell(report, groupRow, 1, 2, "Средний балл группы");
+  const groupMean = report.getCell(groupRow, fixed + 5);
+  formula(groupMean, `IF(ISNUMBER('Показатели'!B13),'Показатели'!B13,"")`, counts.grades.average);
+  groupMean.numFmt = "0.00";
+  groupMean.font = { name: "Arial", size: 10, bold: true };
+  report.getRow(groupRow).eachCell(cell => { cell.fill = summaryFill; });
   const footer = last + 2;
   for (const [i, mark] of [...markKinds, "н/а"].entries()) {
     const row = footer + i;
@@ -363,7 +373,7 @@ export async function exportSemesterWorkbook(sheet) {
     6,
     "Заведующий отделением ________________________",
   );
-  for (const row of [footer - 1, footer + 5, footer + 9])
+  for (const row of [footer + 5, footer + 9])
     report.getRow(row).height = 8;
   for (const row of [footer + 10, footer + 11]) report.getRow(row).height = 20;
   report.pageSetup.printArea = `A1:${letter(8)}${footer + 11}`;

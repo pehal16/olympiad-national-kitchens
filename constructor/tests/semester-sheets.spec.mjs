@@ -177,10 +177,36 @@ test("blank rows stay blank while completed students and individual subjects con
   assert.equal(summary.getCell("B4").result, undefined);
   assert.equal(summary.getCell("B5").result, undefined);
   assert.equal(summary.getCell("B13").result, 4);
+  assert.equal(early.getWorksheet("Ведомость").getCell("J11").result, 4);
   assert.equal(summary.getCell("N15").result, 1);
   assert.equal(summary.getCell("O15").result, 0.5);
   assert.equal(summary.getCell("N16").result, undefined);
   assert.match(early.getWorksheet("Ведомость").getCell("A19").text, /0 из 3/u);
+});
+
+test("group and individual means omit statuses and blanks, including after edits to an existing group", async () => {
+  const sample = structuredClone(example);
+  const [first, second, third] = sample.students;
+  first.marks = ["", "н/а", "зачт."];
+  second.marks = ["осв.", "", "н/я"];
+  third.marks = ["н/д", "н/зач.", ""];
+  assert.equal(semesterSummary(sample).grades.average, null);
+  const empty = new ExcelJS.Workbook();
+  await empty.xlsx.load(await exportSemesterWorkbook(sample));
+  const report = empty.getWorksheet("Ведомость");
+  assert.equal(report.getCell("J11").result, undefined);
+  assert.match(report.getCell("J11").formula, /Показатели/u);
+  assert.equal(report.getCell("J8").result, undefined);
+  first.marks[0] = "2";
+  second.marks = ["5", "5", "5"];
+  const filled = semesterSummary(sample);
+  assert.equal(filled.grades.average, 17 / 4);
+  assert.deepEqual(filled.students.map(s => s.average), [2, 5, null]);
+  sample.students.splice(1, 1);
+  const saved = new ExcelJS.Workbook();
+  await saved.xlsx.load(await exportSemesterWorkbook(sample));
+  assert.equal(saved.getWorksheet("Ведомость").getCell("J10").result, 2);
+  assert.equal(saved.getWorksheet("Показатели").getCell("B13").result, 2);
 });
 
 test("Excel export uses a printable register and leaves both attendance columns empty", async () => {
@@ -213,6 +239,13 @@ test("Excel export uses a printable register and leaves both attendance columns 
   assert.equal(sheet.pageSetup.fitToWidth, 1);
   assert.equal(sheet.pageSetup.printTitlesRow, "1:7");
   assert.ok(sheet.getColumn("N").hidden);
+  assert.equal(sheet.getCell("A11").value, "Средний балл группы");
+  assert.match(sheet.getCell("J11").formula, /ISNUMBER\('Показатели'!B13\)/u);
+  assert.equal(sheet.getCell("J11").result, 18 / 5);
+  assert.equal(sheet.getCell("J11").numFmt, "0.00");
+  assert.equal(sheet.getCell("J8").result, 4.5);
+  assert.equal(sheet.getCell("J9").result, 2.5);
+  assert.equal(sheet.getCell("J10").result, 4);
   assert.equal(sheet.getCell("A12").value, "Количество «5»");
   const totals = book.getWorksheet("Показатели");
   assert.equal(totals.views[0].ySplit || 0, 0);

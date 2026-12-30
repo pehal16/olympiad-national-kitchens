@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-30
 
+## Visible group average on semester sheets (2026-12-30)
+
+- The group mean is now next to the roster count and aligned beneath individual averages in the semester editor, print preview and first Excel sheet. The displayed value uses the existing summary of all numeric marks from 2 to 5, including partial rows. Blank cells, pass/fail and attendance or non-attestation statuses carry no numeric weight. With no numeric marks the screen shows a dash and Excel stays blank.
+- The first printed Excel sheet uses the previous spacer immediately after the final student. It references the existing formula on Показатели, B13. Student cells, grade counts, signatures, import boundaries and previously saved records remain unchanged. On existing sheets the values are derived again when opened or downloaded.
+- Verification included unequal numbers of marks, empty and partial records, status changes, deleting students, an Excel round trip and editing a saved example on desktop and mobile.
+
 ## Public companion for platform guidance (2026-12-30)
 
 - Guests can ask the same animated companion for help with sign-in, teacher applications, invitations, recovery, authoring, demo, grade sheets and certificates. The guide can open a public form or select a known section to open only after normal sign-in. The signed-in teacher chat and its permissions are unchanged. Participant help runs entirely in the browser and covers entry, saving, pauses and results. It cannot read a question or solve an assessment.

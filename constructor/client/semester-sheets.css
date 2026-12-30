@@ -853,7 +853,11 @@ body:has(.semester-expanded) :is(.app-header, .grade-sheet-tabs),
 
 .semester-student-add {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;font-size:.88rem}
 .semester-student-add input {border:1px solid var(--border);border-radius:.4rem;background:white;color:inherit;min-height:2.25rem;width:14rem;max-width:100%;padding:.4rem .65rem;font:inherit}
-.semester-student-add strong {margin-right:auto}
+.semester-student-summary {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .85rem;margin-right:auto}
+.semester-student-summary output {display:inline-flex;gap:.55rem;align-items:baseline;background:#e7f4ee;color:#155141;border-radius:.45rem;padding:.35rem .65rem}
+.semester-student-summary b {font-size:1.02rem;font-variant-numeric:tabular-nums}
+.semester-grade-grid .semester-mean-row :is(td,th:first-child) {background:#e7f4ee;color:#155141;font-weight:700;font-variant-numeric:tabular-nums}
+.semester-paper-table tfoot .semester-mean-row :is(th,td) {font-weight:bold}
 .semester-grade-grid .semester-name button {border:0;background:transparent;cursor:pointer;font:inherit;color:inherit;padding:2px;display:inline-flex}
 .semester-grade-grid .semester-name .semester-student-rename {min-width:0;text-align:left;overflow-wrap:anywhere;flex:1}
 .semester-grade-grid .semester-name .semester-student-rename:hover {text-decoration:underline}

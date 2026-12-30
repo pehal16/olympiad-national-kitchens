@@ -306,6 +306,12 @@ function RegisterPreview({
             ))}
           </tbody>
           <tfoot>
+            <tr className="semester-mean-row">
+              <th scope="row" colSpan={2}>Средний балл группы</th>
+              <td colSpan={sheet.subjects.length + SEMESTER_GRADE_TOTALS.length} />
+              <td>{mean(stats.grades.average)}</td>
+              <td colSpan={SEMESTER_ABSENCE_HEADERS.length} />
+            </tr>
             {[...SEMESTER_GRADE_TOTALS, "н/а"].map((mark) => (
               <tr key={mark}>
                 <th scope="row" colSpan={2}>
@@ -1463,7 +1469,12 @@ export default function SemesterSheets({
                 </footer>
               </div>
               <form className="semester-student-add" onSubmit={event=>{event.preventDefault();appendStudents([student]);}}>
-                <strong>Студенты · {sheet.students.length}</strong>
+                <div className="semester-student-summary">
+                  <strong>Студенты · {sheet.students.length}</strong>
+                  <output title="Учитываются все введённые оценки от 2 до 5. Пропуски и текстовые отметки не влияют на средний балл.">
+                    Средний балл группы <b>{mean(stats.grades.average)}</b>
+                  </output>
+                </div>
                 <input aria-label="Фамилия и инициалы студента" placeholder="Фамилия И. О." maxLength={160} required
                   value={student} onChange={e=>setStudent(e.target.value)}/>
                 <Button kind="secondary" type="submit" disabled={sheet.students.length>=MAX_SEMESTER_STUDENTS}>
@@ -1761,6 +1772,16 @@ export default function SemesterSheets({
                         </tr>
                       ))}
                     </tbody>
+                    {sheet.students.length > 0 && (
+                      <tfoot>
+                        <tr className="semester-mean-row">
+                          <th scope="row">Средний балл группы</th>
+                          {sheet.subjects.length > 0 && <td colSpan={sheet.subjects.length} />}
+                          <td>{mean(stats.grades.average)}</td>
+                          {showAttendance && <td colSpan={3} />}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               )}
